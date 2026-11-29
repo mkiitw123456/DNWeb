@@ -146,7 +146,7 @@ test("Taipei seven-day calendar handles month/year rollover and own participatio
   assert.equal(mine(s.raids[0], a.id), true);
   assert.equal(mine(s.raids[0], owner.id), false);
 });
-test("Discord format includes 24-hour Taipei time, countdown, eight slots, emoji and only participant mentions", () => {
+test("Private preview has three lines and plain-text nicknames and professions; public call retains emoji and tags", () => {
   const { s, owner, a, draft } = fixture();
   a.discordId = "123456789012345678";
   owner.discordId = "123456789012345679";
@@ -154,10 +154,12 @@ test("Discord format includes 24-hour Taipei time, countdown, eight slots, emoji
   action(s, owner, "raid.save", draft);
   const r = s.raids[0];
   r.startsAt = Date.parse("2026-11-10T12:30:00Z");
-  const message = raidMessage(s, r);
-  assert.match(message.content, /出團預告/);
-  assert.match(message.content, /2026-11-10 20:30/);
-  assert.match(message.content, /<t:1794313800:R>/);
+  a.nickname = "小狼";
+  r.slots[1].professionId = "";
+  const preview = raidMessage(s, r);
+  assert.equal(preview.content, `時間：2026-11-10 20:30（台灣時間）\n副本：${r.dungeonName}\n團員：小狼（${s.professions[0].name}）、未設定暱稱（未設定職業）`);
+  assert.deepEqual(preview.allowed_mentions, {parse: []});
+  const message = raidMessage(s, r, true);
   assert.match(message.content, /<:sword:123456789012345680>/);
   assert.match(message.content, /8\. 待補/);
   assert.deepEqual(message.allowed_mentions, {

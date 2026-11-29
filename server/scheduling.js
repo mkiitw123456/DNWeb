@@ -256,16 +256,27 @@ const escape = (value) =>
     .replace(/[\\*_~`>|@<#\[\]]/g, "\\$&")
     .replace(/[\r\n]/g, " ");
 export function raidMessage(s, r, joinNow = false) {
-  const timestamp = Math.floor(r.startsAt / 1000);
-  const local = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(r.startsAt);
+  if (!joinNow) {
+    const local = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(r.startsAt);
+    const names = r.slots.filter(Boolean).map(slot => {
+      const owner = s.users.find(user => user.id === slot.ownerId);
+      const profession = s.professions.find(p => p.id === slot.professionId);
+      const nickname = escape(owner?.nickname?.trim() || "未設定暱稱");
+      return `${nickname}（${escape(profession?.name || "未設定職業")}）`;
+    });
+    return {
+      content: `時間：${local}（台灣時間）\n副本：${escape(r.dungeonName)}\n團員：${names.join("、")}`,
+      allowed_mentions: { parse: [] },
+    };
+  }
   const mentions = [
     ...new Set(
       r.slots
@@ -281,9 +292,8 @@ export function raidMessage(s, r, joinNow = false) {
     const member = mentions.includes(owner?.discordId) ? `<@${owner.discordId}>` : escape(owner?.nickname || owner?.username || slot.username);
     return `${i + 1}. ${member} · ${escape(slot.name)} · ${profession?.discordEmoji || ""}${escape(profession?.name || "未設定職業")}`;
   });
-  const heading = joinNow ? "直接進隊" : `出團預告 · ${local}（台灣時間 · <t:${timestamp}:R>）`;
   return {
-    content: `${heading}\n**${escape(r.dungeonName)}**\n${rows.join("\n")}`,
+    content: `直接進隊\n**${escape(r.dungeonName)}**\n${rows.join("\n")}`,
     allowed_mentions: { parse: [], users: mentions },
   };
 }
