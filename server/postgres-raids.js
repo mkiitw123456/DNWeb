@@ -1,3 +1,4 @@
+import { validatePlayTimes } from "../shared/play-times.js";
 import { fail } from "./domain.js";
 import { audit, raidView, schedulingAction } from "./scheduling.js";
 import { claimDeliveries } from "./deliveries.js";
@@ -11,6 +12,19 @@ function actor(row, token) {
   if (!row) fail("公會資料尚未就緒", 503);
   if (!row.actor?.active || row.actor.version !== token.version) fail("登入已過期，請重新登入", 401);
   return row.actor;
+}
+
+export async function savePlayTimes(client, token, days) {
+  const error = validatePlayTimes(days);
+  if (error) fail(error);
+  const {rows} = await client.query(`update documents set body=jsonb_set(body,
+    array['users',(select (idx-1)::text from jsonb_array_elements(body->'users') with ordinality as a(u,idx)
+      where u->>'id'=$1 limit 1),'playTimes'],$3::jsonb)
+    where path='dnweb/state' and exists (select 1 from jsonb_array_elements(body->'users') u
+      where u->>'id'=$1 and u->'active'='true'::jsonb and u->>'version'=$2) returning 1`,
+    [token.id,String(token.version),JSON.stringify(days)]);
+  if (!rows.length) fail("登入已過期，請重新登入",401);
+  return {profilePatch:{playTimes:days}};
 }
 
 export async function linkedGuildUsers(client, token) {
@@ -70,12 +84,13 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
 export async function guildPanel(client, token, page) {
   if (!["characters","raids"].includes(page)) fail("未知分頁");
   const fields = page === "characters" ? `
+    (select u->'playTimes' from jsonb_array_elements(body->'users') u where u->>'id'=$1) as play_times,
     body->'quantityTypes' as quantities,
     (select jsonb_agg(c - 'hp' - 'attack' - 'fatigue' - 'day') from jsonb_array_elements(body->'characters') c
        where c->>'ownerId'=$1) as characters` : `
     body->'raids' as raids, case when a.actor->'admin'='true'::jsonb then body->'raidTemplates' end as templates,
     (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username',
-        'nickname',u->'nickname','discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
+        'nickname',u->'nickname','playTimes',case when a.actor->'admin'='true'::jsonb then u->'playTimes' end,'discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
       from jsonb_array_elements(body->'users') u where (a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists (
         select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id')))) as users,
     (select jsonb_agg(jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name','gear',c->'gear',
@@ -96,5 +111,5 @@ export async function guildPanel(client, token, page) {
       roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }
-  return {memberId:user.id,admin:!!user.admin,panel};
+  return {memberId:user.id,admin:!!user.admin,panel, ...(page === "characters" ? {profilePatch:{playTimes:row.play_times}} : {})};
 }

@@ -2215,3 +2215,10 @@ button.primary:disabled {
 .raid-profession-options span { min-width:0; overflow-wrap:anywhere; }
 .raid-profession-options svg { flex:none; margin-left:auto; }
 .raid-profession-options button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+
+.play-times fieldset { display: grid; gap: 12px; min-width: 0; border: 0; padding: 0; }
+.play-days { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 8px; }
+.play-times label { display: grid; gap: 4px; }
+.play-range { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; align-items: end; }
+.member-choice.time-conflict { outline: 2px solid #d74e51; outline-offset: -2px; border-radius: 8px; padding: 3px; }
+.member-choice.time-conflict > small { display: block; color: var(--text); padding: 2px 6px; }

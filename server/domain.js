@@ -1,3 +1,4 @@
+import { validatePlayTimes } from "../shared/play-times.js";
 import { removeUser } from "./user-deletion.js";
 import { emojiNamePattern } from "./emojis.js";
 import {
@@ -300,6 +301,12 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
   reset(s, now);
   if (type.startsWith("group.")) fail("群組功能已停用", 410);
   if (type === "user.delete") return removeUser(s, u, p);
+  if (type === "profile.playTimes") {
+    const error = validatePlayTimes(p.days);
+    if (error) fail(error);
+    u.playTimes = p.days;
+    return;
+  }
   if (type === "profile.nickname") {
     u.nickname = text(p.nickname, "暱稱", 30);
     return;

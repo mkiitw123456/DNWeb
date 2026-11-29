@@ -23,7 +23,7 @@ import { claimDeliveries, sendClaimedDeliveries } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
-import { guildPanel, linkedGuildUsers, saveRaidSeat } from "./postgres-raids.js";
+import { guildPanel, linkedGuildUsers, savePlayTimes, saveRaidSeat } from "./postgres-raids.js";
 import { readState, transact } from "./store.js";
 import { findEditorCreate, rememberEditorCreate } from "./editor-creates.js";
 import {
@@ -283,6 +283,8 @@ export default async function handler(req, res) {
       const users = await pgTransaction(c => linkedGuildUsers(c, token));
       return res.status(200).json({owners:await raidGuildOwners(users)});
     }
+    if (usePostgres() && type === "profile.playTimes")
+      return res.status(200).json(await pgTransaction(c => savePlayTimes(c, token, payload.days)));
     if (usePostgres() && type === "guildPanel.state")
       return res.status(200).json(await pgTransaction(c => guildPanel(c, token, payload.page)));
     if (usePostgres() && (type === "character.quickSave" ||

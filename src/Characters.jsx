@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, Trash2 } from "lucide-react";
 import { Heading, Button, Field, Modal, FormActions, Empty } from "./ui.jsx";
 import ProfessionIcon from "./ProfessionIcon.jsx";
 import GearPicker from "./GearPicker.jsx";
+import PlayTimesEditor from "./PlayTimesEditor.jsx";
 import CharacterCard from "./CharacterCard.jsx";
 import useRecordEditor from "./useRecordEditor.js";
 export default function Characters({
@@ -43,6 +44,7 @@ export default function Characters({
           </span>
           <small>台灣時間</small>
         </div>
+        <PlayTimesEditor days={data.me.playTimes} mutate={mutate} />
         <Button onClick={() => setGuideOpen(true)}>
           <BookOpen size={16} />
           使用指南

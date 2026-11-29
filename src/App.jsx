@@ -174,7 +174,7 @@ export default function App() {
           if (live && current === revision.current) {
             if (d?.panel) {
               if (d.memberId !== scope.memberId || d.admin !== scope.admin) return refresh(false,null);
-              setData(previous => previous?.me.id === d.memberId ? {...previous,...d.panel} : previous);
+              setData(previous => previous?.me.id === d.memberId ? {...previous,...d.panel,me:{...previous.me,...d.profilePatch}} : previous);
               return;
             }
             const memberId = d?.me?.id ?? null;
@@ -264,6 +264,7 @@ export default function App() {
           for (const slot of Object.keys(payload.gear || {})) characterSaves.clearField(payload.id, "gear", slot);
         }
         setData((current) => {
+          if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
           if (next?.characterPatch) return current && applyCharacterPatch(current, next.characterPatch);
           if (

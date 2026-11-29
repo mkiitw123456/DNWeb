@@ -12,6 +12,7 @@ import {
   searchRoster,
   raidAvailability,
 } from "../shared/scheduling.js";
+import { playTimeAt } from "../shared/play-times.js";
 const statusLabel = {
   unsent: "尚未通知",
   pending: "準備通知",
@@ -53,6 +54,7 @@ function CharacterPicker({
   data,
   available,
   availability,
+  startsAt,
   slots,
   index,
   onPick,
@@ -120,10 +122,13 @@ function CharacterPicker({
         只列出在出團當週還有此副本場次的角色。同一帳號每團限選一個角色。
       </p>
       <div className="roster-search-results">
-        {groups.flatMap((u) =>
-          u.characters.map((c) => (
+        {groups.flatMap((u) => {
+          const schedule = playTimeAt(u.playTimes, startsAt);
+          const conflict = schedule?.matches === false;
+          return u.characters.map((c) => (
             <button
-              className="member-choice"
+              className={conflict ? "member-choice time-conflict" : "member-choice"}
+              title={schedule?.hint}
               key={c.id}
               disabled={chosenOwners.has(u.id) || !availability(c).remaining}
               onClick={() => onPick(c.id)}
@@ -140,9 +145,10 @@ function CharacterPicker({
                     (chosenOwners.has(u.id) ? " · 已在團內" : "")
                 }
               />
+              {conflict && <small>時間不符</small>}
             </button>
-          )),
-        )}
+          ));
+        })}
         {!groups.length && (
           <p className="hint">
             {selectedProfessions.length
@@ -584,6 +590,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
               quickAvailability(c).remaining > 0 ||
               quickAvailability(c).reservedBy,
           )}
+          startsAt={quick.raid.startsAt}
           availability={quickAvailability}
           slots={quick.raid.slots.map((s) => s?.characterId)}
           index={quick.index}
@@ -807,6 +814,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
           guildOwners={guildOwners}
           data={data}
           available={available}
+          startsAt={startsAt}
           availability={availability}
           slots={draft.slots}
           index={picker}
