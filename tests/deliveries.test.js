@@ -40,7 +40,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
         dungeonId: s.dungeons[0].id,
         slots: [s.characters[0].id, ...Array(7).fill(null)],
       });
-      action(s, owner, "raid.notify", { id: s.raids[0].id, revision: 1 });
+      action(s, owner, "raid.notify", { id: s.raids[0].id, revision: 1, joinNow: true });
       return s.deliveries.map((e) => e.id);
     });
     globalThis.fetch = async (url, options) => {
@@ -58,7 +58,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
       return { ok: true };
     };
     const retry = await transact((s) => {
-      action(s, s.users[0], "raid.notify", { id: s.raids[0].id, revision: 1 });
+      action(s, s.users[0], "raid.notify", { id: s.raids[0].id, revision: 1, joinNow: true });
       return s.deliveries.at(-1).id;
     });
     await Promise.all([deliverEvents([retry]), deliverEvents([retry])]);
@@ -70,7 +70,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
     assert.equal(view.raids[0].notification, "sent");
     const missing = await transact((s) => {
       s.discordWebhooks.raid = "";
-      action(s, s.users[0], "raid.notify", { id: s.raids[0].id, revision: 1 });
+      action(s, s.users[0], "raid.notify", { id: s.raids[0].id, revision: 1, joinNow: true });
       return s.deliveries.at(-1).id;
     });
     await deliverEvents([missing]);
@@ -79,5 +79,61 @@ test("separate Discord channels persist success, failure, retry and missing conf
   } finally {
     globalThis.fetch = originalFetch;
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("preview privately delivers per member, reports failures to admins and retries only missed members", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "dnweb-preview-"));
+  const originalFetch = globalThis.fetch;
+  const oldDir = process.env.LOCAL_DATA_DIR, oldToken = process.env.DISCORD_BOT_TOKEN;
+  process.env.LOCAL_DATA_DIR = folder;
+  process.env.DISCORD_BOT_TOKEN = "test";
+  const ids = ["100000000000000001","100000000000000002",""];
+  let blocked = true;
+  const sends = [];
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url.endsWith("/users/@me/channels")) return {ok:true,json:async()=>({id:body.recipient_id})};
+    assert.match(url,/discord.com\/api\/v10\/channels\/\d+\/messages$/);
+    sends.push(url);
+    if (blocked && url.includes(ids[1])) return {ok:false,status:403,json:async()=>({code:50007})};
+    assert.deepEqual(body.allowed_mentions,{parse:[]});
+    return {ok:true};
+  };
+  try {
+    await transact(s => {
+      const slots = Array(8).fill(null);
+      for (const [i, discordId] of ids.entries()) {
+        const member = register(s,{username:"Member"+i,password:"test"});
+        member.raidOptIn = true;
+        member.discordId = discordId;
+        slots[i] = action(s, member, "character.save",{name:"Hero"+i});
+      }
+      action(s,s.users[0],"raid.save",{startsAt:new Date(Date.now()+3600000).toISOString(),dungeonId:s.dungeons[0].id,slots});
+    });
+    const send = async () => {
+      const id = await transact(s => {
+        action(s,s.users[0],"raid.notify",{id:s.raids[0].id,revision:1});
+        return s.raids[0].notificationEventId;
+      });
+      await deliverEvents([id]);
+      return transact(s => {
+        assert.equal(publicState(s,s.users[1]).raids[0].previewReport,undefined);
+        return publicState(s,s.users[0]).raids[0];
+      });
+    };
+    const first = await send();
+    assert.equal(first.notification,"partial");
+    assert.deepEqual(first.previewReport.members.map(m=>m.reason),["","Discord 不允許 Bot 私訊此成員","尚未綁定 Discord"]);
+    blocked=false;
+    const retry=await send();
+    assert.deepEqual(retry.previewReport.members.map(m=>m.reason),["","","尚未綁定 Discord"]);
+    assert.equal(sends.length,3);
+    assert.equal(sends.filter(url=>url.includes(ids[0])).length,1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldToken === undefined) delete process.env.DISCORD_BOT_TOKEN; else process.env.DISCORD_BOT_TOKEN=oldToken;
+    if (oldDir === undefined) delete process.env.LOCAL_DATA_DIR; else process.env.LOCAL_DATA_DIR=oldDir;
+    await rm(folder,{recursive:true,force:true});
   }
 });

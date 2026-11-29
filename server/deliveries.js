@@ -35,12 +35,14 @@ export function claimDeliveries(s, ids) {
       event.status = "obsolete";
       continue;
     }
-    event.status = url ? "sending" : "unconfigured";
+    const privatePreview = event.channel === "raid" && Array.isArray(event.recipients);
+    event.status = privatePreview || url ? "sending" : "unconfigured";
     if (raid) raid.notification = event.status;
-    if (url)
+    if (privatePreview || url)
       jobs.push({
         id,
-        url,
+        url: privatePreview ? undefined : url,
+        recipients: privatePreview ? event.recipients : undefined,
         message: event.message,
         attemptAt: event.attemptAt,
         channel: event.channel,
@@ -49,10 +51,48 @@ export function claimDeliveries(s, ids) {
   return jobs;
 }
 
+async function sendRaidPreview(member, message, nonce) {
+  if (member.alreadySent) return "";
+  if (!member.discordId) return "尚未綁定 Discord";
+  const token = process.env.DISCORD_BOT_TOKEN;
+  if (!token) return "尚未設定 Discord Bot";
+  const post = (path, body) => fetch("https://discord.com/api/v10/" + path, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(6000),
+    headers: { Authorization: "Bot " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const failure = async response => {
+    if (response.status === 429) return "Discord 限制傳送頻率，請稍後重試";
+    const detail = await response.json().catch(() => ({}));
+    return detail.code === 50007 ? "Discord 不允許 Bot 私訊此成員" : "Discord 傳送失敗";
+  };
+  try {
+    const channel = await post("users/@me/channels", { recipient_id: member.discordId });
+    if (!channel.ok) return await failure(channel);
+    const { id } = await channel.json();
+    if (!/^\d{17,20}$/.test(id)) return "無法建立私訊";
+    const sent = await post("channels/" + id + "/messages", {
+      content: message.content, allowed_mentions: { parse: [] }, nonce, enforce_nonce: true,
+    });
+    return sent.ok ? "" : await failure(sent);
+  } catch {
+    return "無法確認送達，請稍後重試";
+  }
+}
+
 export async function sendClaimedDeliveries(jobs) {
   if (!jobs.length) return;
   const results = await Promise.all(
-    jobs.map(async ({ id, url, message, attemptAt }) => {
+    jobs.map(async ({ id, url, message, attemptAt, recipients }) => {
+      if (recipients) {
+        const members = await Promise.all(recipients.map(async (member, index) => ({
+          ownerId: member.ownerId, name: member.name, character: member.character,
+          reason: await sendRaidPreview(member, message, id.slice(0, 20) + "-" + index),
+        })));
+        const received = members.filter(m => !m.reason).length;
+        const status = received === members.length ? "sent" : received ? "partial" : "failed";
+        return { id, attemptAt, status, members };
+      }
       let status = "failed";
       try {
         const response = await fetch(url, {
@@ -84,13 +124,14 @@ export async function sendClaimedDeliveries(jobs) {
     return;
   }
   await transact((s) => {
-    for (const { id, attemptAt, status } of results) {
+    for (const { id, attemptAt, status, members } of results) {
       const event = s.deliveries.find((e) => e.id === id);
       if (!event || event.attemptAt !== attemptAt) continue;
       event.status = status;
       const raid = currentRaid(s, event);
       if (raid) {
         raid.notification = status;
+        if (members) raid.previewReport = {revision:raid.revision, members};
         if (status === "sent") raid.notifiedAt = Date.now();
       }
     }

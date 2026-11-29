@@ -376,7 +376,8 @@ test("raid API enforces delegation, persists templates and records creation logs
     b.cookie,
   );
   assert.equal(notified.status, 200);
-  assert.equal(notified.data.raids[0].notification, "unconfigured");
+  assert.equal(notified.data.raids[0].notification, "failed");
+  assert.equal(notified.data.raids[0].previewReport.members[0].reason, "尚未綁定 Discord");
   const view = await fetch(url, { headers: { cookie: a.cookie } }).then((r) =>
     r.json(),
   );

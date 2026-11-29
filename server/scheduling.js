@@ -10,9 +10,11 @@ export function deliveryRetryable(event, now = Date.now()) {
       now - (event.attemptAt || event.createdAt) > 60000)
   );
 }
-export function raidView(s, r) {
+export function raidView(s, r, admin = false) {
+  const { previewReport, ...raid } = r;
   return {
-    ...r,
+    ...raid,
+    ...(admin && previewReport?.revision === r.revision ? {previewReport} : {}),
     slots: r.slots.map((slot) => {
       if (!slot) return null;
       const c = s.characters.find((c) => c.id === slot.characterId);
@@ -223,11 +225,23 @@ export function schedulingAction(s, u, type, p, now) {
       if (!remainingRaidRuns(s.characters.find(c => c.id === slot.characterId), dungeon, old.startsAt))
         fail(`${slot.name} 已無可用副本場次，請更新排班`, 409);
     }
+    const previous = old.previewReport;
+    const retryFailures = previous?.revision === old.revision && previous.members.some(m => m.reason);
+    const recipients = joinNow ? null : view.slots.filter(Boolean).map(slot => {
+      const owner = s.users.find(user => user.id === slot.ownerId);
+      return {
+        ownerId: owner.id,
+        name: owner.nickname || owner.username,
+        character: slot.name,
+        discordId: owner.discordId || "",
+        alreadySent: retryFailures && previous.members.some(m => m.ownerId === owner.id && !m.reason),
+      };
+    });
     old.notificationEventId = queueDelivery(
       s,
       "raid",
       raidMessage(s, view, joinNow),
-      { raidId: old.id, revision: old.revision },
+      { raidId: old.id, revision: old.revision, ...(recipients ? {recipients} : {}) },
       now,
     );
     old.joinNow = joinNow;

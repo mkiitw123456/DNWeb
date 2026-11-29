@@ -216,7 +216,7 @@ export function publicState(s, u) {
         ...c,
         gear: { ...emptyGear, ...c.gear },
       })),
-    raids: (s.raids || []).map((r) => raidView(s, r)),
+    raids: (s.raids || []).map((r) => raidView(s, r, u.admin)),
     raidTemplates: u.admin ? s.raidTemplates || [] : [],
     roster: u.admin
       ? s.characters

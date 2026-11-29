@@ -18,6 +18,7 @@ const statusLabel = {
   sending: "傳送中",
   sent: "已於 Discord 通知",
   failed: "通知失敗，可重試",
+  partial: "部分團員未收到私訊",
   unconfigured: "尚未設定出團 Webhook",
 };
 const gradeColors = { A: "#d8751f", S: "#9353d6", L: "#a82348" };
@@ -451,6 +452,14 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                 >
                   {statusLabel[r.notification] || "尚未通知"}
                 </span>
+                {data.me.admin && r.previewReport?.revision === r.revision && (
+                  <div className="raid-preview-report" role="status">
+                    <strong>預告私訊已送達 {r.previewReport.members.filter(m => !m.reason).length} / {r.previewReport.members.length} 人</strong>
+                    {r.previewReport.members.filter(m => m.reason).map(m => (
+                      <div key={m.ownerId}>{m.name}（{m.character}） · {m.reason}</div>
+                    ))}
+                  </div>
+                )}
                 {r.settledAt && <strong> · 已結算</strong>}
                 {data.me.admin && !r.settledAt && (
                   <div className="raid-actions">
@@ -519,7 +528,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                         onClick={async () => {
                           const prompt = joinNow
                             ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
-                            : `將「${r.dungeonName}」出團時間與名單發送至 Discord 出團頻道，並標記已綁定的團員？`;
+                            : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？若上次有失敗，這次只補送未送達者。`;
                           if (await ask(prompt))
                             await mutate(
                               "raid.notify",

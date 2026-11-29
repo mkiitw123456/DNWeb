@@ -103,7 +103,7 @@ export async function guildPanel(client, token, page) {
   else {
     const users = row.users || [];
     const active = new Set(users.filter(u=>u.active && u.raidOptIn === true).map(u=>u.id));
-    Object.assign(panel,{raids:(row.raids || []).map(r=>raidView({characters,users},r)),
+    Object.assign(panel,{raids:(row.raids || []).map(r=>raidView({characters,users},r,user.admin)),
       roster:user.admin ? characters.filter(c=>active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }

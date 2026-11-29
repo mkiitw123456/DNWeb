@@ -41,7 +41,7 @@ export default function DiscordSettings({ data, mutate, isSaving }) {
           [
             "raid",
             "出團通知",
-            "預告通知與直接進隊通知都發到這個頻道，並標記出團名單中已綁定 Discord 的成員。",
+            "直接進隊通知發到這個頻道，並標記已綁定的團員。出團預告由 Bot 個別私訊。",
           ],
         ].map(([key, label, description]) => (
           <form
