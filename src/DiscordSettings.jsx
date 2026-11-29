@@ -35,8 +35,8 @@ export default function DiscordSettings({ data, mutate, isSaving }) {
           ],
           [
             "important",
-            "重大通知",
-            "新成員註冊及管理員修改資料、權限、活動設定等操作",
+            "重大通知（TIP）",
+            "新註冊申請會標記已綁定 Discord 的現任管理員；此頻道也接收管理操作通知",
           ],
           [
             "raid",

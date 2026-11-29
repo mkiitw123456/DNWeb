@@ -47,6 +47,8 @@ test("Character writes and account/admin forms return committed data while Disco
   let sent = 0;
   const gate = new Promise((r) => (release = r));
   try {
+    await import("./fixtures/vip-discord.mjs");
+    process.env.DISCORD_BOT_TOKEN="test";process.env.DISCORD_GUILD_ID="810000000000000000";process.env.INITIAL_ADMIN_DISCORD_ID="810000000000000000";
     const login = await call("login", {
       username: "MrAirWolf",
       password: "isolated-latency-test",

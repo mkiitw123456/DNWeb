@@ -23,11 +23,12 @@ async function call(type, payload, cookie) {
 }
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "dnweb-activity-api-"));
-  child = spawn(process.execPath, ["server/dev.js"], {
+  child = spawn(process.execPath, ["--import","./tests/fixtures/vip-discord.mjs","server/dev.js"], {
     env: {
       ...process.env,
       PORT: "5184",
       LOCAL_DATA_DIR: folder,
+      DOTENV_CONFIG_PATH:join(folder,"unused"), DISCORD_GUILD_ID:"810000000000000000", DISCORD_BOT_TOKEN:"test", INITIAL_ADMIN_DISCORD_ID:"810000000000000000",
       INITIAL_ADMIN_PASSWORD: "test-admin",
       SESSION_SECRET: "test-activity-session",
       FIREBASE_SERVICE_ACCOUNT_JSON: "",
@@ -59,7 +60,8 @@ test("activity endpoints require session, bootstrap contains activity without di
     password: "test-admin",
   });
   assert.equal(admin.status, 200);
-  member = await call("register", {
+  await call("user.save",{username:"ActivityMember",password:"test-password",discordId:"810000000000000001"},admin.cookie);
+  member = await call("login", {
     username: "ActivityMember",
     password: "test-password",
   });

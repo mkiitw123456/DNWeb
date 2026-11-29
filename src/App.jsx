@@ -23,7 +23,6 @@ import {
   CalendarDays,
   Compass,
   Trophy,
-  Flag,
   UsersRound,
   Settings,
   ShieldCheck,
@@ -70,7 +69,7 @@ function pendingRecord(type, payload) {
 export default function App() {
   const [confirmed, setData] = useState(null),
     [loading, setLoading] = useState(true),
-    [page, setPage] = useState("lobby"),
+    [requestedPage, setPage] = useState("lobby"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [pendingWrites, setPendingWrites] = useState([]);
@@ -88,16 +87,17 @@ export default function App() {
     }
     return preview;
   }, [confirmed, pendingWrites]);
+  const page = data?.raidOnly ? "raids" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
   useEffect(() => {
-    syncStars(data?.me.id ?? null, starMember?.total, starMember?.lastRecordAt);
-  }, [data?.me.id, starMember?.total, starMember?.lastRecordAt, syncStars]);
+    syncStars(data?.raidOnly ? null : data?.me.id ?? null, starMember?.total, starMember?.lastRecordAt);
+  }, [data?.me.id, data?.raidOnly, starMember?.total, starMember?.lastRecordAt, syncStars]);
   const lock = useRef(false);
   const revision = useRef(0);
   const refreshShell = useRef(null);
   const panelScope = useRef(null);
-  panelScope.current = data?.storage === "Supabase" && ["characters","raids"].includes(page)
+  panelScope.current = !data?.raidOnly && data?.storage === "Supabase" && ["characters","raids"].includes(page)
     ? {page, memberId:data.me.id, admin:!!data.me.admin} : null;
   const tail = useRef(Promise.resolve());
   const writes = useRef([]);
@@ -182,13 +182,14 @@ export default function App() {
               authVersion.current++;
               sessionMember.current = memberId;
             }
-            setData(previous => previous && d && previous.me.id === d.me.id && previous.me.admin === d.me.admin
+            setData(previous => previous && d && previous.me.id === d.me.id && previous.me.admin === d.me.admin && !d.raidOnly && !previous.raidOnly
               ? { ...d, activity: d.activity ?? previous.activity } : d);
             setSessionChecked(true);
           }
         })
         .catch((e) => {
           if (live && current === revision.current) {
+            if (scope && e.status === 403) return refresh(false,null);
             if (e.status === 401) {
               invalidate(expected);
               setSessionChecked(true);
@@ -255,6 +256,10 @@ export default function App() {
         const next = await performRequest(type, partial ? {...payload,partial:true} : payload);
         if (authVersion.current !== version) return false;
         revision.current++;
+        if (type === "register" && next.review === "pending") {
+          setError("申請已送出，請等管理員審核通過後再登入。");
+          return true;
+        }
         if (auth) {
           authVersion.current++;
           sessionMember.current = next.me.id;
@@ -397,7 +402,7 @@ export default function App() {
           <h1>{registering ? "建立帳號" : "歡迎回來"}</h1>
           <p>
             {registering
-              ? "輸入帳號與密碼，註冊後立即登入。"
+              ? "填寫帳號、密碼和公會 Discord 名稱，管理員審核通過後即可登入。"
               : "登入，準備下一場冒險。"}
           </p>
           <form
@@ -409,7 +414,7 @@ export default function App() {
                 await mutate(
                   registering ? "register" : "login",
                   Object.fromEntries(form),
-                  registering ? "註冊成功，已登入" : "登入成功",
+                  registering ? "註冊申請已送出" : "登入成功",
                 )
               ) {
                 setPage("lobby");
@@ -424,6 +429,7 @@ export default function App() {
               maxLength={30}
               required
             />
+            {registering && <Field label="公會 Discord 名稱" name="discordName" maxLength={80} required />}
             <Field
               label="密碼"
               name="password"
@@ -443,7 +449,7 @@ export default function App() {
                   ? "註冊中…"
                   : "登入中…"
                 : registering
-                  ? "註冊並登入"
+                  ? "送出審核申請"
                   : "登入 DDStar"}
               <ChevronRight size={18} />
             </Button>
@@ -465,9 +471,7 @@ export default function App() {
   const nav = [
     ["lobby", "冒險大廳", Compass],
     ["characters", "角色資訊", UsersRound],
-    ["casino", "賭場", Compass],
     ["competitions", "比賽", Trophy],
-    ["racecourse", "賽馬場", Flag],
     ["raids", "出團排班", CalendarDays],
   ];
   return (
@@ -485,14 +489,14 @@ export default function App() {
             <strong>DDStar</strong>
           </div>
           <nav aria-label="主要導覽">
-            {nav.map(([id, label, Icon]) => (
+            {nav.filter(([id])=>!data.raidOnly || id === "raids").map(([id, label, Icon]) => (
               <button
                 key={id}
                 className={page === id ? "active" : ""}
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => {
                   setPage(id);
-                  if (data.storage === "Supabase" && ["raids","characters"].includes(id))
+                  if (!data.raidOnly && data.storage === "Supabase" && ["raids","characters"].includes(id))
                     refreshShell.current?.(false,{page:id,memberId:data.me.id,admin:!!data.me.admin});
                   else if (id === "raids" && data.me.admin) refreshShell.current?.();
                 }}
@@ -503,7 +507,7 @@ export default function App() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="personal-preferences" data-tour="preferences">
+            {!data.raidOnly && <div className="personal-preferences" data-tour="preferences">
               <button
                 className={page === "settings" ? "active" : ""}
                 aria-current={page === "settings" ? "page" : undefined}
@@ -512,7 +516,7 @@ export default function App() {
                 <Settings size={19} />
                 設定
               </button>
-            </div>
+            </div>}
             {data.me.admin && (
               <button
                 className={page === "admin" ? "active" : ""}
@@ -612,16 +616,16 @@ export default function App() {
             </RecordDraftContext.Provider>
           </div>
         </main>
-        {themeOpen && (
+        {!data.raidOnly && themeOpen && (
           <ThemeSettings
             userId={data.me.id}
             onClose={() => setThemeOpen(false)}
           />
         )}
-        {(discordOpen || discordNeeded) && (
+        {!data.raidOnly && (discordOpen || discordNeeded) && (
           <DiscordSetup {...shared} onClose={() => setDiscordOpen(false)} />
         )}
-        {!discordOpen && !discordNeeded && (tourOpen || tourNeeded) && (
+        {!data.raidOnly && !discordOpen && !discordNeeded && (tourOpen || tourNeeded) && (
           <GuidedTour
             setPage={setPage}
             busy={busy}

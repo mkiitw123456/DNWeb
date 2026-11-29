@@ -1,4 +1,4 @@
-import { fail, id, text } from "./domain.js";
+import { fail, id, text, reviewStatus } from "./domain.js";
 import { periods, raidAvailability, remainingRaidRuns } from "../shared/scheduling.js";
 export function isOwner(s, u) {
   return !!u.admin && s.adminOwnerId === u.id;
@@ -69,6 +69,8 @@ export function schedulingAction(s, u, type, p, now) {
     if (!target || !target.active) fail("帳號不存在或已停用", 404);
     if (target.id === s.adminOwnerId) fail("不能變更主要管理員權限");
     if (typeof p.admin !== "boolean") fail("權限設定不正確");
+    if (reviewStatus(target) !== "approved") fail("請先完成人工審核",409);
+    target.review = "approved";
     target.admin = p.admin;
     return true;
   }
@@ -325,6 +327,7 @@ export function queueDelivery(
 export function audit(s, u, type, p, now = Date.now()) {
   const labels = {
     register: "建立帳號",
+    "account.review": "審核帳號",
     login: "登入網站",
     logout: "登出網站",
     "user.delete": "刪除帳號",
@@ -402,9 +405,15 @@ export function audit(s, u, type, p, now = Date.now()) {
     queueDelivery(
       s,
       "important",
-      message,
+      type === "register" && u.review === "pending" ? reviewNotice(s,u) : message,
       { actorId: u.id, targetId: p.id || "" },
       now,
     );
   return logId;
+}
+
+function reviewNotice(s, applicant) {
+  const ids = [...new Set(s.users.filter(u => u.active && u.admin && /^\d{17,20}$/.test(u.discordId)).map(u=>u.discordId))];
+  return {content:`帳號審核申請 · ${escape(applicant.username)}（Discord：${escape(applicant.discordName)}）\n請至管理後台的「人工審核」處理。 ${ids.map(id=>"<@"+id+">").join(" ")}`,
+    allowed_mentions:{parse:[],users:ids}};
 }

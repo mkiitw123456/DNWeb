@@ -31,7 +31,9 @@ import {
   fail,
   id,
   matches,
+  text,
   publicState,
+  reviewStatus,
   register,
   reset,
 } from "./domain.js";
@@ -170,6 +172,29 @@ function auditJobs(s, user, type, payload) {
     s.deliveries.filter((e) => !previous.has(e.id)).map((e) => e.id),
   );
 }
+async function hasVip(user) {
+  try { return (await raidGuildOwners([user])).includes(user.id); }
+  catch { return false; }
+}
+
+function raidOnlyShell(state) {
+  const {id,username,nickname} = state.me;
+  return {me:{id,username,nickname,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
+    professions:state.professions, dungeons:state.dungeons, storage:state.storage,
+    roster:[], raidTemplates:[], users:[], characters:[]};
+}
+
+async function accessUser(token) {
+  const user = usePostgres() ? await pgTransaction(async c => (await c.query(`select
+      jsonb_build_object('id',u->'id','active',u->'active','admin',u->'admin','discordId',u->'discordId',
+        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname') as actor
+      from documents cross join lateral jsonb_array_elements(body->'users') u
+      where path='dnweb/state' and u->>'id'=$1 limit 1`,[token.id])).rows[0]?.actor)
+    : await readState(s=>s.users.find(u=>u.id===token.id));
+  if (!user?.active || user.version !== token.version || reviewStatus(user) !== "approved")
+    fail("登入已過期，請重新登入",401);
+  return user;
+}
 function pendingCasinoJobs(s) {
   return claimDeliveries(
     s,
@@ -218,27 +243,14 @@ export default async function handler(req, res) {
     if (type === "register") {
       if (!process.env.SESSION_SECRET) fail("請設定 SESSION_SECRET", 503);
       const result = await transact((s) => {
+        const discordName = text(payload.discordName, "Discord 名稱", 80);
         const user = register(s, payload);
+        Object.assign(user, {discordName, review:"pending", active:false, requestedAt:Date.now()});
         reset(s);
-        const jobs = auditJobs(s, user, "register", {
-          username: user.username,
-        });
-        return {
-          user,
-          state: publicState(s, user),
-          jobs,
-          members: s.users.map(({ id, username, nickname, active }) => ({
-            id,
-            username,
-            nickname,
-            active,
-          })),
-        };
+        return auditJobs(s, user, "register", {username:user.username});
       });
-      background(sendClaimedDeliveries(result.jobs));
-      result.state.activity = await activityView(result.user, result.members);
-      cookie(res, result.user);
-      return res.status(200).json(result.state);
+      background(sendClaimedDeliveries(result));
+      return res.status(202).json({review:"pending"});
     }
     if (type === "login") {
       if (
@@ -251,9 +263,12 @@ export default async function handler(req, res) {
         const u = s.users.find(
           (x) =>
             x.username.toLowerCase() ===
-              payload.username.trim().toLowerCase() && x.active,
+              payload.username.trim().toLowerCase(),
         );
         if (!u || !matches(payload.password, u.password)) return null;
+        if (reviewStatus(u) === "pending") fail("帳號等待管理員審核，通過後即可登入",403);
+        if (u.review === "rejected") fail("帳號申請未通過，請聯絡公會管理員",403);
+        if (!u.active) return null;
         reset(s);
         return {
           jobs: auditJobs(s, u, "login", {}),
@@ -269,12 +284,35 @@ export default async function handler(req, res) {
       });
       if (!result) fail("帳號或密碼錯誤", 401);
       background(sendClaimedDeliveries(result.jobs));
-      result.state.activity = await activityView(result.user, result.members);
+      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
+      else result.state = raidOnlyShell(result.state);
       cookie(res, result.user);
       return res.status(200).json(result.state);
     }
     const token = session(req);
     if (!token) fail("請先登入", 401);
+    const viewer = await accessUser(token);
+    if (!(await hasVip(viewer))) {
+      if (type === "raid.guildMembers.state") {
+        const owners = usePostgres() ? await pgTransaction(c => linkedGuildUsers(c,token,true)) : await readState(s => {
+          const seated = new Set(s.raids.flatMap(r => r.slots.filter(Boolean).map(slot => slot.ownerId)));
+          return s.users.filter(u => seated.has(u.id));
+        });
+        return res.status(200).json({owners:await raidGuildOwners(owners)});
+      }
+      if (!(type === "state" || (type === "guildPanel.state" && payload.page === "raids")))
+        fail("此功能限 DDS VIP 使用",403);
+      cookie(res,viewer);
+      if (usePostgres()) {
+        const {panel} = await pgTransaction(c=>guildPanel(c,token,"raids",true));
+        return res.status(200).json(raidOnlyShell({...panel,me:viewer,storage:"Supabase"}));
+      }
+      return res.status(200).json(await readState(s=>raidOnlyShell(publicState(s,{...viewer,admin:false}))));
+    }
+    if (type === "account.review" && payload.decision === "approve" && payload.discordId) {
+      if (!viewer.admin) fail("僅管理員可操作",403);
+      await verifyDiscordMember(payload.discordId);
+    }
     if (type.startsWith("license.")) {
       const store = type === "license.list" ? readState : transact;
       return res.status(200).json(await store(s => manageLicenses(s, token, type, payload)));
@@ -528,7 +566,8 @@ export default async function handler(req, res) {
       });
     }
     if (type === "state" && req.url?.includes("bootstrap=1"))
-      result.state.activity = await activityView(result.user, result.members);
+      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
+      else result.state = raidOnlyShell(result.state);
     if (result.user) cookie(res, result.user);
     else
       res.setHeader(

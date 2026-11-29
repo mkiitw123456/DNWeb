@@ -1,3 +1,4 @@
+import AccountReviews from "./AccountReviews.jsx";
 import OverlayLicenses from "./OverlayLicenses.jsx";
 import { useFeedback } from "./FeedbackHost.jsx";
 import ActivityAdmin from "./ActivityAdmin.jsx";
@@ -76,6 +77,7 @@ export default function Admin({
       <div className="tabs">
         {[
           ["users", "成員帳號"],
+          ["reviews", `人工審核（${data.users.filter(u=>u.review === "pending").length}）`],
           ["activities", "活動管理"],
           ["quiz", "快問快答"],
           ["dungeons", "副本設定"],
@@ -98,7 +100,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
+      {tab === "reviews" ? <AccountReviews users={data.users} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
         <VoiceStats request={request} onUnauthorized={onUnauthorized} />
       ) : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (
@@ -156,10 +158,10 @@ export default function Admin({
                   </small>
                 </div>
                 <span className="muted">
-                  {u.admin ? "管理員" : u.active ? "使用中" : "已停用"}
+                  {u.review === "pending" ? "待審核" : u.review === "rejected" ? "未通過" : u.admin ? "管理員" : u.active ? "使用中" : "已停用"}
                 </span>
                 <Button
-                  disabled={u.admin && !data.canDelegate}
+                  disabled={["pending","rejected"].includes(u.review) || (u.admin && !data.canDelegate)}
                   aria-label={`編輯帳號 ${u.username}`}
                   onClick={() => openEditor({ ...u, password: "" })}
                 >
@@ -181,7 +183,7 @@ export default function Admin({
                       刪除
                     </Button>
                   )}
-                {data.canDelegate && u.id !== data.me.id && u.active && (
+                {data.canDelegate && u.id !== data.me.id && u.active && u.review === "approved" && (
                   <Button
                     disabled={isSaving("user.role", { id: u.id })}
                     onClick={async () => {

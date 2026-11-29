@@ -1,8 +1,9 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
+import { initialState, register } from "../server/domain.js";
+import { randomUUID, createHmac } from "node:crypto";
+import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 let child, folder, adminCookie, memberCookie;
@@ -25,11 +26,18 @@ async function call(type, payload, cookie) {
 }
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "dnweb-test-"));
-  child = spawn(process.execPath, ["server/dev.js"], {
+  process.env.INITIAL_ADMIN_PASSWORD = "test-password";
+  process.env.INITIAL_ADMIN_DISCORD_ID = "810000000000000000";
+  const seed=initialState();
+  const legacy=register(seed,{username:"LegacyMember",password:"legacy-password"});
+  legacy.discordId="810000000000000024";
+  await writeFile(join(folder,"state.json"),JSON.stringify(seed));
+  child = spawn(process.execPath, ["--import","./tests/fixtures/vip-discord.mjs","server/dev.js"], {
     env: {
       ...process.env,
       PORT: "5174",
       LOCAL_DATA_DIR: folder,
+      DOTENV_CONFIG_PATH:join(folder,"unused"), DISCORD_GUILD_ID:"810000000000000000", DISCORD_BOT_TOKEN:"test", INITIAL_ADMIN_DISCORD_ID:"810000000000000000",
       INITIAL_ADMIN_PASSWORD: "test-password",
       SESSION_SECRET: "isolated-test-secret",
       FIREBASE_SERVICE_ACCOUNT_JSON: "",
@@ -50,86 +58,77 @@ before(async () => {
   assert.ok(ready, "test server started");
 });
 
-test("public registration logs in, prevents duplicate accounts and persists a renewable session", async () => {
-  const registered = await call("register", {
-    username: " NewMember ",
-    password: " password with spaces ",
-    admin: true,
-    active: false,
-    discordId: "123456789012345678",
-  });
-  assert.equal(registered.status, 200);
-  const token = JSON.parse(
-    Buffer.from(registered.cookie.split("=")[1].split(".")[0], "base64url"),
-  );
-  assert.equal(token.persistent, true);
-  assert.equal(token.exp, undefined);
-  assert.equal(registered.data.me.username, "NewMember");
-  assert.equal(registered.data.me.admin, false);
-  assert.equal(registered.data.me.active, true);
-  assert.equal(registered.data.me.discordId, "");
-  assert.equal(JSON.stringify(registered.data).includes("password"), false);
-  assert.match(
-    registered.setCookie,
-    /HttpOnly; SameSite=Lax; Max-Age=34560000/,
-  );
-  const restored = await fetch(url, { headers: { cookie: registered.cookie } });
-  assert.equal(restored.status, 200);
-  assert.equal((await restored.json()).me.id, registered.data.me.id);
-  assert.match(restored.headers.get("set-cookie"), /Max-Age=34560000/);
-  assert.equal(
-    (
-      await call(
-        "dungeon.save",
-        { name: "forbidden", max: 1 },
-        registered.cookie,
-      )
-    ).status,
-    403,
-  );
-  assert.equal(
-    (
-      await call("login", {
-        username: "newmember",
-        password: " password with spaces ",
-      })
-    ).status,
-    200,
-  );
-  assert.equal(
-    (await call("register", { username: "NEWMEMBER", password: "other" }))
-      .status,
-    409,
-  );
-  const concurrent = await Promise.all(
-    [1, 2].map(() =>
-      call("register", { username: "ConcurrentMember", password: "valid" }),
-    ),
-  );
-  assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 409]);
-  for (const payload of [
-    { username: "", password: "valid" },
-    { username: "x".repeat(31), password: "valid" },
-    { username: "Invalid", password: "   " },
-    { username: "Invalid", password: "x".repeat(129) },
-    { username: "Invalid", password: 123 },
-  ])
-    assert.equal((await call("register", payload)).status, 400);
-  const crossSite = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      origin: "https://wrong.example",
-    },
-    body: JSON.stringify({
-      type: "register",
-      payload: { username: "CrossSite", password: "valid" },
-    }),
-  });
-  assert.equal(crossSite.status, 403);
-  const logout = await call("logout", {}, registered.cookie);
-  assert.match(logout.setCookie, /Max-Age=0/);
-  assert.equal((await fetch(url)).status, 401);
+let fixtureId = 1;
+async function approved(payload) {
+  const signup = await call("register",{...payload,discordName:payload.username});
+  assert.equal(signup.status,202);
+  const list = await call("state",{},adminCookie);
+  const applicant = list.data.users.find(u=>u.username===payload.username && u.review==="pending");
+  const discordId = String(810000000000000000n+BigInt(fixtureId++));
+  assert.equal((await call("account.review",{id:applicant.id,decision:"approve",discordId},adminCookie)).status,200);
+  return call("login",payload);
+}
+test("signup waits for manual review; approved non-VIPs receive only the raid view",async()=>{
+  const login=await call("login",{username:"MrAirWolf",password:"test-password"});
+  adminCookie=login.cookie;
+  const payload={username:"NewMember",password:" password with spaces "};
+  assert.equal((await call("register",payload)).status,400);
+  const registration=await call("register",{...payload,discordName:"Discord Wolf",admin:true});
+  assert.equal(registration.status,202);
+  assert.equal(registration.cookie,undefined);
+  assert.deepEqual(registration.data,{review:"pending"});
+  assert.equal((await fetch(url)).status,401);
+  assert.equal((await call("login",payload)).status,403);
+  assert.equal((await call("register",{...payload,discordName:"Other"})).status,409);
+  const list=(await call("state",{},adminCookie)).data;
+  const applicant=list.users.find(u=>u.username===payload.username);
+  assert.equal(applicant.active,false);
+  const state=JSON.parse(await readFile(join(folder,"state.json"),"utf8"));
+  const notice=state.deliveries.find(e=>e.channel==="important" && e.message.content.includes("Discord Wolf"));
+  assert.deepEqual(notice.message.allowed_mentions.users,["810000000000000000"]);
+  assert.equal((await call("account.review",{id:applicant.id,decision:"approve"},adminCookie)).status,200);
+  const member=await call("login",payload);
+  assert.equal(member.data.raidOnly,true);
+  assert.equal(member.data.activity,undefined);
+  assert.equal(member.data.me.admin,false);
+  assert.equal((await call("guildPanel.state",{page:"raids"},member.cookie)).status,200);
+  for(const [type,p] of [["activity.state",{}],["competition.state",{}],["profile.discordRequest",{discordId:"810000000000000000"}],["guildPanel.state",{page:"characters"}],["account.review",{}],["character.save",{name:"hidden"}]])
+    assert.equal((await call(type,p,member.cookie)).status,403);
+  assert.match(member.setCookie,/HttpOnly; SameSite=Lax; Max-Age=34560000/);
+  const token = JSON.parse(Buffer.from(member.cookie.split("=")[1].split(".")[0], "base64url"));
+  assert.equal(token.persistent,true);
+  assert.equal(token.exp,undefined);
+  const restored = await fetch(url+"?bootstrap=1",{headers:{cookie:member.cookie}});
+  assert.equal((await restored.json()).me.id,member.data.me.id);
+  assert.match(restored.headers.get("set-cookie"),/Max-Age=34560000/);
+  for (const invalid of [{username:""},{username:"x".repeat(31)},{password:"   "},{password:"x".repeat(129)},{password:123}])
+    assert.equal((await call("register",{username:"Invalid",password:"valid",discordName:"name",...invalid})).status,400);
+  const crossSite=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",origin:"https://wrong.example"},
+    body:JSON.stringify({type:"register",payload:{username:"CrossSite",password:"valid",discordName:"name"}})});
+  assert.equal(crossSite.status,403);
+  const concurrency=await Promise.all([1,2].map(()=>call("register",{...payload,username:"Concurrent",discordName:"abc"})));
+  assert.deepEqual(concurrency.map(r=>r.status).sort(),[202,409]);
+  const rejected=(await call("state",{},adminCookie)).data.users.find(u=>u.username==="Concurrent");
+  await call("account.review",{id:rejected.id,decision:"reject"},adminCookie);
+  assert.equal((await call("login",{...payload,username:"Concurrent"})).status,403);
+  assert.match((await call("logout",{},member.cookie)).setCookie,/Max-Age=0/);
+});
+test("legacy VIP members and existing cookies stay locked until review, then retain their Discord link",async()=>{
+  const list=(await call("state",{},adminCookie)).data;
+  const member=list.users.find(u=>u.username==="LegacyMember");
+  assert.equal(member.review,"pending");
+  const payload={username:member.username,password:"legacy-password"};
+  const value=Buffer.from(JSON.stringify({id:member.id,version:0,persistent:true})).toString("base64url");
+  const sig=createHmac("sha256","isolated-test-secret").update(value).digest("base64url");
+  const oldCookie="dn_session="+value+"."+sig;
+  assert.equal((await call("state",{},oldCookie)).status,401);
+  assert.equal((await call("login",payload)).status,403);
+  assert.equal((await call("account.review",{id:member.id,decision:"approve"},adminCookie)).status,200);
+  assert.equal((await call("state",{},oldCookie)).status,401);
+  const login=await call("login",payload);
+  assert.equal(login.status,200);
+  assert.equal(login.data.me.discordId,member.discordId);
+  assert.ok(login.data.activity);
 });
 after(async () => {
   child?.kill();
@@ -295,8 +294,8 @@ test("API login, member permissions, simultaneous sell/claim and durable data", 
 });
 
 test("retired groups cannot reveal characters and onboarding persists per account", async () => {
-  const a = await call("register", { username: "GroupA", password: "test" });
-  const b = await call("register", { username: "GroupB", password: "test" });
+  const a = await approved({ username: "GroupA", password: "test" });
+  const b = await approved({ username: "GroupB", password: "test" });
   await call("character.save", { name: "SecretA", hp: 1, attack: 2 }, a.cookie);
   assert.equal(
     (await call("group.create", { name: "API group" }, a.cookie)).status,
@@ -326,11 +325,11 @@ test("raid API enforces delegation, persists templates and records creation logs
     username: "MrAirWolf",
     password: "test-password",
   });
-  const a = await call("register", {
+  const a = await approved({
     username: "RaidMember",
     password: "test",
   });
-  const b = await call("register", {
+  const b = await approved({
     username: "RaidDelegate",
     password: "test",
   });
@@ -377,7 +376,7 @@ test("raid API enforces delegation, persists templates and records creation logs
   );
   assert.equal(notified.status, 200);
   assert.equal(notified.data.raids[0].notification, "failed");
-  assert.equal(notified.data.raids[0].previewReport.members[0].reason, "尚未綁定 Discord");
+  assert.equal(notified.data.raids[0].previewReport.members[0].reason, "Discord 不允許 Bot 私訊此成員");
   const view = await fetch(url, { headers: { cookie: a.cookie } }).then((r) =>
     r.json(),
   );
@@ -476,7 +475,7 @@ test("editor create retries are scoped to actor and type and replay neither writ
       ),
     );
   }
-  const other = await call("register", {
+  const other = await approved({
     username: "OtherEditor",
     password: "retry-member",
   });
@@ -530,7 +529,7 @@ test("account cleanup backs up full data, promotes existing successor and signs 
     { ...logged.data.me, username: "Wolf" },
     logged.cookie,
   );
-  const successor = await call("register", {
+  const successor = await approved({
     username: "MrAirWolf",
     password: "successor-password",
   });

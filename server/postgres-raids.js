@@ -27,13 +27,13 @@ export async function savePlayTimes(client, token, days) {
   return {profilePatch:{playTimes:days}};
 }
 
-export async function linkedGuildUsers(client, token) {
+export async function linkedGuildUsers(client, token, readOnly = false) {
   const {rows:[row]} = await client.query(`select a.actor,
     (select jsonb_agg(jsonb_build_object('id',u->'id','discordId',u->'discordId','active',true))
      from jsonb_array_elements(body->'users') u where u->'active'='true'::jsonb and u->>'discordId'<>''
        and ((a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists
          (select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id'))))) as users
-    from documents cross join lateral (select ${actorProjection} as actor) a where path='dnweb/state'`, [token.id]);
+    from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, [token.id]);
   actor(row, token);
   return row.users || [];
 }
@@ -81,7 +81,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
 }
 
 // The shell already has the rest of the website. Project only the active panel on subsequent reads.
-export async function guildPanel(client, token, page) {
+export async function guildPanel(client, token, page, readOnly = false) {
   if (!["characters","raids"].includes(page)) fail("未知分頁");
   const fields = page === "characters" ? `
     (select u->'playTimes' from jsonb_array_elements(body->'users') u where u->>'id'=$1) as play_times,
@@ -98,7 +98,7 @@ export async function guildPanel(client, token, page) {
        from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
   const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
-    ${fields} from documents cross join lateral (select ${actorProjection} as actor) a where path='dnweb/state'`, [token.id]);
+    ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, [token.id]);
   const user = actor(row,token);
   const week = periods().week;
   const characters = (row.characters || []).map(c => c.week === week ? c : {...c,week,runs:{}});

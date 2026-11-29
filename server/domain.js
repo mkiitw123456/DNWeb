@@ -151,7 +151,7 @@ export function initialState() {
         id: founderId,
         username: "MrAirWolf",
         password: hash(process.env.INITIAL_ADMIN_PASSWORD),
-        discordId: "",
+        discordId: process.env.INITIAL_ADMIN_DISCORD_ID || "",
         admin: true,
         active: true,
         version: 0,
@@ -203,8 +203,12 @@ export function split(price, cost, taxed, ids) {
     })),
   };
 }
+// Active accounts created before manual review must be reviewed once.
+export function reviewStatus(user) {
+  return user?.review ?? (user?.admin ? "approved" : user?.active ? "pending" : "disabled");
+}
 export function publicState(s, u) {
-  const safeUser = ({ password, version, ...rest }) => rest;
+  const safeUser = ({ password, version, ...rest }) => ({...rest, review:reviewStatus(rest)});
   const displayName = (id) => {
     const user = s.users.find((x) => x.id === id);
     return user?.nickname || user?.username || "已刪除帳號";
@@ -307,6 +311,24 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     u.playTimes = p.days;
     return;
   }
+  if (type === "account.review") {
+    if (!u.admin) fail("僅管理員可審核",403);
+    const applicant = s.users.find(x => x.id === p.id);
+    if (reviewStatus(applicant) !== "pending") fail("這筆申請已處理或不存在",409);
+    if (!["approve","reject"].includes(p.decision)) fail("審核選項無效");
+    if (p.decision === "approve" && p.discordId) {
+      if (!/^\d{17,20}$/.test(p.discordId)) fail("Discord ID 無效");
+      if (s.users.some(x=>x.id !== p.id && x.discordId === p.discordId)) fail("此 Discord 已綁定其他帳號",409);
+      applicant.discordId = p.discordId;
+      applicant.discordSetupDone = true;
+    }
+    applicant.active = p.decision === "approve";
+    applicant.review = applicant.active ? "approved" : "rejected";
+    applicant.reviewedBy = u.id;
+    applicant.reviewedAt = now;
+    applicant.version++;
+    return;
+  }
   if (type === "profile.nickname") {
     u.nickname = text(p.nickname, "暱稱", 30);
     return;
@@ -324,6 +346,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     if (!/^\d{17,20}$/.test(discordId)) fail("Discord ID 應為 17–20 位數字");
     if (s.users.some((x) => x.id !== u.id && x.discordId === discordId))
       fail("此 Discord ID 已綁定其他帳號");
+    if (u.discordId && u.discordId !== discordId) fail("更換已綁定的 Discord 身分請聯絡管理員",403);
     if (verified.verifiedDiscordId !== discordId)
       fail("請重新確認 Discord 成員", 403);
     u.discordId = discordId;
@@ -493,6 +516,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     admin();
     const old = p.id ? s.users.find((x) => x.id === p.id) : null;
     if (p.id && !old) fail("找不到帳號");
+    if (old && ["pending","rejected"].includes(reviewStatus(old))) fail("此帳號尚未通過審核",409);
     if (old?.admin && !isOwner(s, u))
       fail("只有主要管理員可以修改管理員帳號", 403);
     if (p.admin !== undefined && p.admin !== (old?.admin || false))
@@ -524,6 +548,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
       discordId,
       password,
       admin: old?.admin || false,
+      review: old?.review || "approved",
       active: p.active !== false,
       version: (old?.version || 0) + (p.password ? 1 : 0),
     };

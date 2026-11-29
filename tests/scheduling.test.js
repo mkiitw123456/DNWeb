@@ -37,6 +37,8 @@ function fixture() {
 }
 test("only owner delegates roles; delegates cannot change owner or other administrators credentials", () => {
   const { s, owner, a, b } = fixture();
+  assert.throws(() => action(s, owner, "user.role", {id:a.id,admin:true}),{status:409});
+  for (const member of [a,b]) action(s, owner, "account.review", {id:member.id,decision:"approve"});
   action(s, owner, "user.role", { id: a.id, admin: true });
   assert.equal(a.admin, true);
   assert.equal(publicState(s, a).canDelegate, false);
