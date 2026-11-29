@@ -34,7 +34,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
         channel: "raid",
         url: "https://discord.com/api/webhooks/123456789012345678/raid-token",
       });
-      action(s, a, "profile.raidOptIn", {enabled:true});
+      action(s, a, "character.quickSave", {id:s.characters[0].id,details:{raidOptIn:true}});
       action(s, owner, "raid.save", {
         startsAt: new Date(Date.now() + 3600000).toISOString(),
         dungeonId: s.dungeons[0].id,
@@ -105,9 +105,9 @@ test("preview privately delivers per member, reports failures to admins and retr
       const slots = Array(8).fill(null);
       for (const [i, discordId] of ids.entries()) {
         const member = register(s,{username:"Member"+i,password:"test"});
-        member.raidOptIn = true;
         member.discordId = discordId;
         slots[i] = action(s, member, "character.save",{name:"Hero"+i});
+        action(s,member,"character.quickSave",{id:slots[i],details:{raidOptIn:true}});
       }
       action(s,s.users[0],"raid.save",{startsAt:new Date(Date.now()+3600000).toISOString(),dungeonId:s.dungeons[0].id,slots});
     });

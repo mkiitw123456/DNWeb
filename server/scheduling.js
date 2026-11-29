@@ -136,7 +136,7 @@ export function schedulingAction(s, u, type, p, now) {
       const c = s.characters.find(c => c.id === p.characterId);
       const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
       const dungeon = s.dungeons.find(d => d.id === old.dungeonId);
-      if (owner && owner.raidOptIn !== true && old.slots[p.index]?.characterId !== c.id) fail("此成員尚未開啟公會安排", 409);
+      if (owner && c.raidOptIn !== true && old.slots[p.index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
       if (!owner || !remainingRaidRuns(c, dungeon, old.startsAt)) fail("角色無法出團", 409);
       const availability = raidAvailability(c, dungeon, old.startsAt, s.raids, old.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);
@@ -177,7 +177,7 @@ export function schedulingAction(s, u, type, p, now) {
       const c = s.characters.find((c) => c.id === characterId);
       const owner = c && s.users.find((x) => x.id === c.ownerId && x.active);
       if (!c || !owner) fail("角色已刪除或帳號已停用，請重新選擇");
-      if (owner.raidOptIn !== true && old?.slots[index]?.characterId !== c.id) fail("此成員尚未開啟公會安排", 409);
+      if (c.raidOptIn !== true && old?.slots[index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
       if (!remainingRaidRuns(c, dungeon, startsAt)) fail(`${c.name} 的「${dungeon.name}」場次已用完，請更換角色`, 409);
       const availability = raidAvailability(c, dungeon, startsAt, s.raids, old?.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);

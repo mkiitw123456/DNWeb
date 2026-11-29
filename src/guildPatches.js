@@ -16,7 +16,10 @@ export function applyCharacterPatch(state, character) {
   else characters = [...state.characters, character];
 
   const {id,name,ownerId,professionId,gear,week,runs} = character;
-  const roster = state.roster.map(c => c.id === id ? {id,name,ownerId,professionId,gear,week,runs} : c);
+  const entry = {id,name,ownerId,professionId,gear,week,runs};
+  const roster = state.me.admin && character.raidOptIn === true
+    ? (state.roster.some(c => c.id === id) ? state.roster.map(c => c.id === id ? entry : c) : [...state.roster, entry])
+    : state.roster.filter(c => c.id !== id);
   const raids = state.raids.map(raid => {
     if (!raid.slots.some(slot => slot?.characterId === id)) return raid;
     return {...raid, slots:raid.slots.map(slot => slot?.characterId === id

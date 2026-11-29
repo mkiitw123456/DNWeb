@@ -16,9 +16,9 @@ test("a seat receipt updates just that seat, ignores older replies and preserves
 });
 
 test("character reassignment removes the old owner's card and marks the previously booked seat unavailable", () => {
-  const state = {me:{id:"a"},characters:[{id:"c",ownerId:"a"}],roster:[{id:"c"}],
+  const state = {me:{id:"a",admin:true},characters:[{id:"c",ownerId:"a"}],roster:[{id:"c"}],
     raids:[{slots:[{characterId:"c",ownerId:"a"},null]}]};
-  const c = {id:"c",name:"New",ownerId:"b",professionId:"p",week:3,runs:{},gear:{},note:"personal"};
+  const c = {id:"c",name:"New",ownerId:"b",professionId:"p",week:3,runs:{},gear:{},note:"personal",raidOptIn:true};
   const next = applyCharacterPatch(state,c);
   assert.deepEqual(next.characters,[]);
   assert.equal(next.raids[0].slots[0].unavailable,true);

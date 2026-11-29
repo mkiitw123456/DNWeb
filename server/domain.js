@@ -220,7 +220,7 @@ export function publicState(s, u) {
     raidTemplates: u.admin ? s.raidTemplates || [] : [],
     roster: u.admin
       ? s.characters
-          .filter((c) => s.users.some((x) => x.id === c.ownerId && x.active && x.raidOptIn === true))
+          .filter((c) => c.raidOptIn === true && s.users.some((x) => x.id === c.ownerId && x.active))
           .map(({ id, name, ownerId, professionId, week, runs, gear }) => ({
             week, runs, gear,
             id,
@@ -300,11 +300,6 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
   reset(s, now);
   if (type.startsWith("group.")) fail("群組功能已停用", 410);
   if (type === "user.delete") return removeUser(s, u, p);
-  if (type === "profile.raidOptIn") {
-    if (typeof p.enabled !== "boolean") fail("公會安排設定無效");
-    u.raidOptIn = p.enabled;
-    return;
-  }
   if (type === "profile.nickname") {
     u.nickname = text(p.nickname, "暱稱", 30);
     return;
@@ -605,9 +600,16 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     for (const [field, edits] of Object.entries(p)) {
       if (field === "id") continue;
       if (field === "details") {
-        if (!edits || Object.keys(edits).length !== 1 || typeof edits.note !== "string" || edits.note.length > 500)
-          fail("角色備註最多 500 字");
-        changes.note = edits.note;
+        if (!edits || typeof edits !== "object" || !Object.keys(edits).length) fail("角色更新內容無效");
+        for (const [key, value] of Object.entries(edits)) {
+          if (key === "note") {
+            if (typeof value !== "string" || value.length > 500) fail("角色備註最多 500 字");
+          } else if (key === "raidOptIn") {
+            if (c.ownerId !== u.id) fail("只能調整自己的公會安排", 403);
+            if (typeof value !== "boolean") fail("公會安排設定無效");
+          } else fail("角色更新欄位不正確");
+          changes[key] = value;
+        }
         continue;
       }
       if (!["gear", "runs", "quantities"].includes(field))
@@ -638,6 +640,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
       id: c.id,
       gear: applyGear(c.gear),
       quantities: c.quantities,
+      ...(Object.hasOwn(changes, "raidOptIn") ? {raidOptIn:c.raidOptIn} : {}),
       ...(Object.hasOwn(changes, "note") ? {note:c.note} : {}),
       runs: c.runs,
       week: c.week,

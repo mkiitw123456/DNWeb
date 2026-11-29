@@ -13,22 +13,11 @@ function actor(row, token) {
   return row.actor;
 }
 
-export async function saveRaidPreference(client, token, enabled) {
-  if (typeof enabled !== "boolean") fail("公會安排設定無效");
-  const result = await client.query(`update documents set body=jsonb_set(body,
-    array['users',(select (idx-1)::text from jsonb_array_elements(body->'users')
-      with ordinality as members(u,idx) where u->>'id'=$1 limit 1),'raidOptIn'],to_jsonb($3::boolean))
-    where path='dnweb/state' and exists (select 1 from jsonb_array_elements(body->'users') u
-      where u->>'id'=$1 and u->'active'='true'::jsonb and u->>'version'=$2) returning 1`, [token.id,String(token.version),enabled]);
-  if (!result.rows.length) fail("登入已過期，請重新登入", 401);
-  return {profilePatch:{raidOptIn:enabled}};
-}
-
 export async function linkedGuildUsers(client, token) {
   const {rows:[row]} = await client.query(`select a.actor,
     (select jsonb_agg(jsonb_build_object('id',u->'id','discordId',u->'discordId','active',true))
      from jsonb_array_elements(body->'users') u where u->'active'='true'::jsonb and u->>'discordId'<>''
-       and ((a.actor->'admin'='true'::jsonb and u->'raidOptIn'='true'::jsonb) or exists
+       and ((a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists
          (select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id'))))) as users
     from documents cross join lateral (select ${actorProjection} as actor) a where path='dnweb/state'`, [token.id]);
   actor(row, token);
@@ -37,7 +26,7 @@ export async function linkedGuildUsers(client, token) {
 
 export async function saveRaidSeat(client, token, p, now = Date.now()) {
   const {rows:[row]} = await client.query(`select ${actorProjection} as actor, r.raid, r.pos-1 as idx,
-    ch.person, (select jsonb_build_object('id',u->'id','active',u->'active','username',u->'username','raidOptIn',u->'raidOptIn')
+    ch.person, (select jsonb_build_object('id',u->'id','active',u->'active','username',u->'username')
       from jsonb_array_elements(body->'users') u where u->>'id'=ch.person->>'ownerId' limit 1) as owner,
     (select d from jsonb_array_elements(body->'dungeons') d where d->>'id'=r.raid->>'dungeonId' limit 1) as dungeon,
     (select jsonb_agg(jsonb_build_object('id',q->'id','startsAt',q->'startsAt','dungeonId',q->'dungeonId',
@@ -50,7 +39,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
     from documents left join lateral (select raid,pos from jsonb_array_elements(body->'raids')
       with ordinality as a(raid,pos) where raid->>'id'=$2 limit 1) r on true
     left join lateral (select jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name',
-      'professionId',c->'professionId','gear',c->'gear','week',c->'week','runs',c->'runs') as person from jsonb_array_elements(body->'characters') c
+      'raidOptIn',c->'raidOptIn','professionId',c->'professionId','gear',c->'gear','week',c->'week','runs',c->'runs') as person from jsonb_array_elements(body->'characters') c
       where c->>'id'=$3 limit 1) ch on true where path='dnweb/state' for update of documents`, [token.id,p.id,p.characterId]);
   const user = actor(row,token);
   if (row.person && row.person.week !== periods(now).week) {
@@ -86,12 +75,12 @@ export async function guildPanel(client, token, page) {
        where c->>'ownerId'=$1) as characters` : `
     body->'raids' as raids, case when a.actor->'admin'='true'::jsonb then body->'raidTemplates' end as templates,
     (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username',
-        'nickname',u->'nickname','raidOptIn',u->'raidOptIn','discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
-      from jsonb_array_elements(body->'users') u where (a.actor->'admin'='true'::jsonb and u->'raidOptIn'='true'::jsonb) or exists (
+        'nickname',u->'nickname','discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
+      from jsonb_array_elements(body->'users') u where (a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists (
         select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id')))) as users,
     (select jsonb_agg(jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name','gear',c->'gear',
-        'professionId',c->'professionId','runs',c->'runs','week',c->'week'))
-       from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'users') owner where owner->>'id'=c->>'ownerId' and owner->'raidOptIn'='true'::jsonb)) or exists (
+        'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
+       from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
   const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
     ${fields} from documents cross join lateral (select ${actorProjection} as actor) a where path='dnweb/state'`, [token.id]);
@@ -102,9 +91,9 @@ export async function guildPanel(client, token, page) {
   if (page === "characters") Object.assign(panel,{characters,quantityTypes:row.quantities || []});
   else {
     const users = row.users || [];
-    const active = new Set(users.filter(u=>u.active && u.raidOptIn === true).map(u=>u.id));
+    const active = new Set(users.filter(u=>u.active).map(u=>u.id));
     Object.assign(panel,{raids:(row.raids || []).map(r=>raidView({characters,users},r,user.admin)),
-      roster:user.admin ? characters.filter(c=>active.has(c.ownerId)) : [],
+      roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }
   return {memberId:user.id,admin:!!user.admin,panel};

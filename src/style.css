@@ -1767,21 +1767,9 @@ legend {
   flex-wrap: wrap;
   margin-bottom: 20px;
 }
-.raid-opt-in {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-.raid-opt-in input {
-  width: 1.2rem;
-  height: 1.2rem;
-  accent-color: var(--accent);
-}
-.raid-opt-in small {
-  display: block;
-  color: var(--muted);
-}
+.raid-opt-in, .raid-opt-in label { display: flex; align-items: center; gap: 8px; }
+.raid-opt-in label { cursor: pointer; }
+.raid-opt-in input { flex: none; }
 .personal-toolbar .compact-reset {
   margin: 0;
 }

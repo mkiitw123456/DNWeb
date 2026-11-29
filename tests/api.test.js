@@ -356,7 +356,7 @@ test("raid API enforces delegation, persists templates and records creation logs
     403,
   );
   assert.equal((await call("raid.save", draft, b.cookie)).status, 409);
-  await call("profile.raidOptIn", {enabled:true}, a.cookie);
+  await call("character.quickSave", {id:created.data.characters[0].id,details:{raidOptIn:true}}, a.cookie);
   const made = await call("raid.save", draft, b.cookie);
   assert.equal(made.status, 200);
   const r = made.data.raids[0];

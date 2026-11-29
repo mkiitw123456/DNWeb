@@ -36,12 +36,6 @@ export default function Characters({
         addLabel="新增角色"
       />
       <div className="personal-toolbar">
-        <label className="raid-opt-in">
-          <input type="checkbox" role="switch" checked={data.me.raidOptIn === true}
-            disabled={isSaving("profile.raidOptIn", {})}
-            onChange={e => mutate("profile.raidOptIn", { enabled: e.target.checked }, "公會安排偏好已儲存")} />
-          <span>公會安排<small>開啟後，管理員可將你有剩餘場次的角色排入出團。</small></span>
-        </label>
         <div className="compact-reset">
           <span>
             <CalendarDays size={14} />

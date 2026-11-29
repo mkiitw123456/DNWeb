@@ -68,6 +68,15 @@ export default function CharacterCard({
           </Button>
         )}
       </header>
+      {canEdit && <div className="raid-opt-in">
+        <label>
+          <input type="checkbox" role="switch" aria-label={c.name + " 公會安排"}
+            checked={pending?.details?.raidOptIn ?? failed?.details?.raidOptIn ?? c.raidOptIn ?? false}
+            onChange={e => change(c.id, "details", "raidOptIn", e.target.checked)} />
+          公會安排
+        </label>
+        {status("details", "raidOptIn")}
+      </div>}
       <GearPicker
         characterName={c.name}
         gear={{ ...c.gear, ...failed?.gear, ...pending?.gear }}

@@ -21,13 +21,13 @@ function fixture() {
   reset(s);
   const a = register(s, { username: "WolfPlayer", password: "test" }),
     b = register(s, { username: "Other", password: "test" });
-  for (const member of [a, b]) action(s, member, "profile.raidOptIn", {enabled:true});
   for (const [u, name, professionId] of [
     [a, "完全不同的名字", s.professions[0].id],
     [a, "Archer", s.professions[1].id],
     [b, "別人的角色", s.professions[0].id],
   ])
     action(s, u, "character.save", { name, professionId, hp: 1, attack: 1 });
+  for (const c of s.characters) action(s, c.ownerId === a.id ? a : b, "character.quickSave", {id:c.id,details:{raidOptIn:true}});
   const draft = {
     startsAt: new Date(Date.now() + 3600000).toISOString(),
     dungeonId: s.dungeons[0].id,
@@ -419,15 +419,19 @@ test("guild arrangement is opt-in and applies to new seats, saved teams and dire
   const { s, owner, a, b, draft } = fixture();
   action(s, owner, "raid.save", draft);
   const raid = s.raids[0];
-  action(s, a, "profile.raidOptIn", { enabled: false, id: b.id });
-  assert.equal(b.raidOptIn, true);
+  const setOptIn = (c, enabled) => action(s,a,"character.quickSave",{id:c.id,details:{raidOptIn:enabled}});
+  assert.throws(() => setOptIn(s.characters[2],false), {status:403});
+  setOptIn(s.characters[0],false);
+  a.raidOptIn = true; // A legacy account preference must not opt in a character.
+  assert.deepEqual(publicState(s,owner).roster.filter(c=>c.ownerId===a.id).map(c=>c.id),[s.characters[1].id]);
+  setOptIn(s.characters[1],false);
   assert.ok(publicState(s, owner).roster.every(c => c.ownerId !== a.id));
   assert.equal(publicState(s, a).raids[0].slots[0].characterId, draft.slots[0]);
   assert.throws(() => action(s, a, "raid.seat", {id:raid.id, revision:1, index:0, characterId:null}), {status:403});
   assert.throws(() => action(s, owner, "raid.save", draft), /公會安排/);
   assert.throws(() => action(s, owner, "raid.seat", {id:raid.id, revision:1, index:0, characterId:s.characters[1].id}), /公會安排/);
   action(s, owner, "raid.save", {...draft,id:raid.id,revision:1});
-  action(s, a, "profile.raidOptIn", {enabled:true});
+  setOptIn(s.characters[1],true);
   action(s, owner, "raid.seat", {id:raid.id,revision:2,index:0,characterId:s.characters[1].id});
   assert.equal(raid.slots[0].characterId,s.characters[1].id);
 });

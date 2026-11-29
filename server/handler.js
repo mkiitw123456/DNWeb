@@ -23,7 +23,7 @@ import { claimDeliveries, sendClaimedDeliveries } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
-import { guildPanel, linkedGuildUsers, saveRaidPreference, saveRaidSeat } from "./postgres-raids.js";
+import { guildPanel, linkedGuildUsers, saveRaidSeat } from "./postgres-raids.js";
 import { readState, transact } from "./store.js";
 import { findEditorCreate, rememberEditorCreate } from "./editor-creates.js";
 import {
@@ -279,8 +279,6 @@ export default async function handler(req, res) {
       const store = type === "license.list" ? readState : transact;
       return res.status(200).json(await store(s => manageLicenses(s, token, type, payload)));
     }
-    if (usePostgres() && type === "profile.raidOptIn")
-      return res.status(200).json(await pgTransaction(c => saveRaidPreference(c, token, payload.enabled)));
     if (usePostgres() && type === "raid.guildMembers.state") {
       const users = await pgTransaction(c => linkedGuildUsers(c, token));
       return res.status(200).json({owners:await raidGuildOwners(users)});
@@ -360,7 +358,7 @@ export default async function handler(req, res) {
         return {
           user,
           users: s.users.filter(member => type !== "raid.guildMembers.state" ||
-            (user.admin && member.raidOptIn === true) ||
+            (user.admin && s.characters.some(c => c.ownerId === member.id && c.raidOptIn === true)) ||
             s.raids.some(raid => raid.slots.some(slot => slot?.ownerId === member.id))).map(
             ({ id, username, nickname, active, discordId }) => ({
               id,
