@@ -220,7 +220,7 @@ export function publicState(s, u) {
     raidTemplates: u.admin ? s.raidTemplates || [] : [],
     roster: u.admin
       ? s.characters
-          .filter((c) => s.users.some((x) => x.id === c.ownerId && x.active))
+          .filter((c) => s.users.some((x) => x.id === c.ownerId && x.active && x.raidOptIn === true))
           .map(({ id, name, ownerId, professionId, week, runs, gear }) => ({
             week, runs, gear,
             id,
@@ -300,6 +300,11 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
   reset(s, now);
   if (type.startsWith("group.")) fail("群組功能已停用", 410);
   if (type === "user.delete") return removeUser(s, u, p);
+  if (type === "profile.raidOptIn") {
+    if (typeof p.enabled !== "boolean") fail("公會安排設定無效");
+    u.raidOptIn = p.enabled;
+    return;
+  }
   if (type === "profile.nickname") {
     u.nickname = text(p.nickname, "暱稱", 30);
     return;

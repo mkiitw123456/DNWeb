@@ -21,6 +21,7 @@ function fixture() {
   reset(s);
   const a = register(s, { username: "WolfPlayer", password: "test" }),
     b = register(s, { username: "Other", password: "test" });
+  for (const member of [a, b]) action(s, member, "profile.raidOptIn", {enabled:true});
   for (const [u, name, professionId] of [
     [a, "完全不同的名字", s.professions[0].id],
     [a, "Archer", s.professions[1].id],
@@ -154,6 +155,7 @@ test("Discord format includes 24-hour Taipei time, countdown, eight slots, emoji
   const r = s.raids[0];
   r.startsAt = Date.parse("2026-11-10T12:30:00Z");
   const message = raidMessage(s, r);
+  assert.match(message.content, /出團預告/);
   assert.match(message.content, /2026-11-10 20:30/);
   assert.match(message.content, /<t:1794313800:R>/);
   assert.match(message.content, /<:sword:123456789012345680>/);
@@ -409,4 +411,21 @@ test("retrying a raid creation after a lost reply does not reserve another run",
   action(s, owner, "raid.save", payload);
   assert.deepEqual(s.raids, [first]);
   assert.throws(() => action(s, owner, "raid.save", { ...payload, slots: Array(8).fill(null) }), { status: 409 });
+});
+
+test("guild arrangement is opt-in and applies to new seats, saved teams and direct requests", () => {
+  const { s, owner, a, b, draft } = fixture();
+  action(s, owner, "raid.save", draft);
+  const raid = s.raids[0];
+  action(s, a, "profile.raidOptIn", { enabled: false, id: b.id });
+  assert.equal(b.raidOptIn, true);
+  assert.ok(publicState(s, owner).roster.every(c => c.ownerId !== a.id));
+  assert.equal(publicState(s, a).raids[0].slots[0].characterId, draft.slots[0]);
+  assert.throws(() => action(s, a, "raid.seat", {id:raid.id, revision:1, index:0, characterId:null}), {status:403});
+  assert.throws(() => action(s, owner, "raid.save", draft), /公會安排/);
+  assert.throws(() => action(s, owner, "raid.seat", {id:raid.id, revision:1, index:0, characterId:s.characters[1].id}), /公會安排/);
+  action(s, owner, "raid.save", {...draft,id:raid.id,revision:1});
+  action(s, a, "profile.raidOptIn", {enabled:true});
+  action(s, owner, "raid.seat", {id:raid.id,revision:2,index:0,characterId:s.characters[1].id});
+  assert.equal(raid.slots[0].characterId,s.characters[1].id);
 });

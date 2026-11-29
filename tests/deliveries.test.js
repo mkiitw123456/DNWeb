@@ -34,6 +34,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
         channel: "raid",
         url: "https://discord.com/api/webhooks/123456789012345678/raid-token",
       });
+      action(s, a, "profile.raidOptIn", {enabled:true});
       action(s, owner, "raid.save", {
         startsAt: new Date(Date.now() + 3600000).toISOString(),
         dungeonId: s.dungeons[0].id,

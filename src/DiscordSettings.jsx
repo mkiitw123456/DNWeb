@@ -41,7 +41,7 @@ export default function DiscordSettings({ data, mutate, isSaving }) {
           [
             "raid",
             "出團通知",
-            "排班按下通知後，將副本、台灣時間與八人職業名單送到這個頻道，並標記已綁定 Discord 的成員",
+            "預告通知與直接進隊通知都發到這個頻道，並標記出團名單中已綁定 Discord 的成員。",
           ],
         ].map(([key, label, description]) => (
           <form

@@ -23,7 +23,7 @@ import { claimDeliveries, sendClaimedDeliveries } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
-import { guildPanel, linkedGuildUsers, saveRaidSeat } from "./postgres-raids.js";
+import { guildPanel, linkedGuildUsers, saveRaidPreference, saveRaidSeat } from "./postgres-raids.js";
 import { readState, transact } from "./store.js";
 import { findEditorCreate, rememberEditorCreate } from "./editor-creates.js";
 import {
@@ -279,6 +279,8 @@ export default async function handler(req, res) {
       const store = type === "license.list" ? readState : transact;
       return res.status(200).json(await store(s => manageLicenses(s, token, type, payload)));
     }
+    if (usePostgres() && type === "profile.raidOptIn")
+      return res.status(200).json(await pgTransaction(c => saveRaidPreference(c, token, payload.enabled)));
     if (usePostgres() && type === "raid.guildMembers.state") {
       const users = await pgTransaction(c => linkedGuildUsers(c, token));
       return res.status(200).json({owners:await raidGuildOwners(users)});
@@ -357,7 +359,9 @@ export default async function handler(req, res) {
         if (!user) fail("登入已過期，請重新登入", 401);
         return {
           user,
-          users: s.users.map(
+          users: s.users.filter(member => type !== "raid.guildMembers.state" ||
+            (user.admin && member.raidOptIn === true) ||
+            s.raids.some(raid => raid.slots.some(slot => slot?.ownerId === member.id))).map(
             ({ id, username, nickname, active, discordId }) => ({
               id,
               username,

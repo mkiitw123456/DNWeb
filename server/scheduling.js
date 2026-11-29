@@ -134,6 +134,7 @@ export function schedulingAction(s, u, type, p, now) {
       const c = s.characters.find(c => c.id === p.characterId);
       const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
       const dungeon = s.dungeons.find(d => d.id === old.dungeonId);
+      if (owner && owner.raidOptIn !== true && old.slots[p.index]?.characterId !== c.id) fail("此成員尚未開啟公會安排", 409);
       if (!owner || !remainingRaidRuns(c, dungeon, old.startsAt)) fail("角色無法出團", 409);
       const availability = raidAvailability(c, dungeon, old.startsAt, s.raids, old.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);
@@ -169,11 +170,12 @@ export function schedulingAction(s, u, type, p, now) {
     if (!Array.isArray(p.slots) || p.slots.length !== 8)
       fail("排班必須包含八個位置");
     const owners = new Set();
-    const slots = p.slots.map((characterId) => {
+    const slots = p.slots.map((characterId, index) => {
       if (characterId === null) return null;
       const c = s.characters.find((c) => c.id === characterId);
       const owner = c && s.users.find((x) => x.id === c.ownerId && x.active);
       if (!c || !owner) fail("角色已刪除或帳號已停用，請重新選擇");
+      if (owner.raidOptIn !== true && old?.slots[index]?.characterId !== c.id) fail("此成員尚未開啟公會安排", 409);
       if (!remainingRaidRuns(c, dungeon, startsAt)) fail(`${c.name} 的「${dungeon.name}」場次已用完，請更換角色`, 409);
       const availability = raidAvailability(c, dungeon, startsAt, s.raids, old?.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);
@@ -265,7 +267,7 @@ export function raidMessage(s, r, joinNow = false) {
     const member = mentions.includes(owner?.discordId) ? `<@${owner.discordId}>` : escape(owner?.nickname || owner?.username || slot.username);
     return `${i + 1}. ${member} · ${escape(slot.name)} · ${profession?.discordEmoji || ""}${escape(profession?.name || "未設定職業")}`;
   });
-  const heading = joinNow ? "直接進隊" : `${local}（台灣時間 · <t:${timestamp}:R>）`;
+  const heading = joinNow ? "直接進隊" : `出團預告 · ${local}（台灣時間 · <t:${timestamp}:R>）`;
   return {
     content: `${heading}\n**${escape(r.dungeonName)}**\n${rows.join("\n")}`,
     allowed_mentions: { parse: [], users: mentions },

@@ -237,6 +237,7 @@ export default function App() {
       signature: JSON.stringify(payload),
       actor: data?.me.id,
       profile: type === "profile.nickname" ? { nickname: payload.nickname.trim() }
+        : type === "profile.raidOptIn" ? { raidOptIn: payload.enabled }
         : type === "onboarding.tourComplete" ? { tourCompleted: true }
         : type === "onboarding.discordSkip" ? { discordSetupDone: true } : null,
       record: pendingRecord(type, payload),
@@ -264,6 +265,7 @@ export default function App() {
           for (const slot of Object.keys(payload.gear || {})) characterSaves.clearField(payload.id, "gear", slot);
         }
         setData((current) => {
+          if (next?.profilePatch) return current && {...current, me:{...current.me,...next.profilePatch}};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
           if (next?.characterPatch) return current && applyCharacterPatch(current, next.characterPatch);
           if (

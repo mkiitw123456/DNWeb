@@ -236,8 +236,11 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
   const eligibleIds = new Set(
     available.filter((c) => remaining(c) > 0).map((c) => c.id),
   );
+  const originalSeats = raids.find(r => r.id === draft?.id)?.slots || [];
+  const retainedSeat = (id, index) => originalSeats[index]?.characterId === id &&
+    !originalSeats[index].unavailable && !data.roster.some(c => c.id === id);
   const invalidSlots =
-    draft?.slots.filter((id) => id && !eligibleIds.has(id)).length || 0;
+    draft?.slots.filter((id, index) => id && !eligibleIds.has(id) && !retainedSeat(id, index)).length || 0;
   const close = () => {
     raidDialog.close();
     setPicker(null);
@@ -246,7 +249,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
     <div className="raids-page">
       <Heading
         title="出團排班"
-        description="台灣時間 · 一起準備下一場冒險"
+        description={data.me.admin ? "台灣時間 · 管理出團名單" : "台灣時間 · 可查看管理員安排的出團名單"}
         onAdd={data.me.admin ? add : undefined}
         addLabel="新增出團"
       />
@@ -516,7 +519,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                         onClick={async () => {
                           const prompt = joinNow
                             ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
-                            : `將「${r.dungeonName}」出團時間與名單發送至 Discord？`;
+                            : `將「${r.dungeonName}」出團時間與名單發送至 Discord 出團頻道，並標記已綁定的團員？`;
                           if (await ask(prompt))
                             await mutate(
                               "raid.notify",
@@ -527,9 +530,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       >
                         {joinNow
                           ? "通知直接進隊"
-                          : r.notification === "sent"
-                            ? "重新通知時間"
-                            : "於 DC 通知"}
+                          : "預告通知"}
                       </Button>
                     ))}
                     <Button
@@ -719,8 +720,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
             {step === 2 && (
               <>
                 <p className="hint">
-                  可先保留空位；儲存後可隨時編輯。修改已通知的名單後，請重新按「於
-                  DC 通知」。
+                  可先保留空位；儲存後可隨時編輯。修改已通知的名單後，請重新按「預告通知」。
                 </p>
                 {draft.skipped > 0 && (
                   <p role="status">
@@ -733,7 +733,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                 )}
                 <div className="raid-editor-slots">
                   {draft.slots.map((id, i) => {
-                    const c = data.roster.find((c) => c.id === id);
+                    const c = data.roster.find((c) => c.id === id) || (id && retainedSeat(id, i) ? originalSeats[i] : null);
                     return (
                       <div key={i}>
                         <button
@@ -746,7 +746,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                               member={c}
                               guildOwners={guildOwners}
                               professions={data.professions}
-                              subtitle={`剩 ${remaining(c)} 場`}
+                              subtitle={retainedSeat(id, i) ? "已排入此團" : `剩 ${remaining(c)} 場`}
                             />
                           ) : (
                             <>
