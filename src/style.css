@@ -1773,10 +1773,36 @@ legend {
 .personal-toolbar .compact-reset {
   margin: 0;
 }
+.characters-page .roster-summary {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.character-density {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.character-density select {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.personal-character-grid[data-density="compact"] {
+  --card-min: 280px;
+  --card-gap: 12px;
+}
+.personal-character-grid[data-density="dense"] {
+  --card-min: 238px;
+  --card-gap: 8px;
+}
+.personal-character-grid .compact-run > div {
+  max-width: 100%;
+}
 .personal-character-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, 330px)), 1fr));
+  gap: var(--card-gap, 16px);
   align-items: start;
 }
 .onboarding {

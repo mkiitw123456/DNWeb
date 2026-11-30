@@ -7,6 +7,17 @@ import GearPicker from "./GearPicker.jsx";
 import PlayTimesEditor from "./PlayTimesEditor.jsx";
 import CharacterCard from "./CharacterCard.jsx";
 import useRecordEditor from "./useRecordEditor.js";
+const densityKey = "ddstar.character-card-density";
+const densityLabels = {standard:"標準", compact:"緊湊", dense:"密集"};
+
+function readDensity() {
+  try {
+    const saved = localStorage.getItem(densityKey);
+    if (Object.hasOwn(densityLabels, saved)) return saved;
+  } catch { /* Storage may be disabled. */ }
+  return "standard";
+}
+
 export default function Characters({
   data,
   request,
@@ -20,6 +31,12 @@ export default function Characters({
   change,
 }) {
   const { editing, setEditing, openEditor, saveEditor } = useRecordEditor("character.save");
+  const [density,setDensity] = useState(readDensity);
+  function changeDensity(event) {
+    const value = event.target.value;
+    setDensity(value);
+    try { localStorage.setItem(densityKey,value); } catch { /* Still apply for this visit. */ }
+  }
   const [guideOpen, setGuideOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [memberView, setMemberView] = useState(null);
@@ -141,10 +158,15 @@ export default function Characters({
       {!own && !visible && <p role="status">讀取成員角色中…</p>}
       {visible?.error && <p role="alert">{visible.error} <Button onClick={()=>setAttempt(n=>n+1)}>重試</Button></p>}
       {(own || visible?.characters) && <div className="roster-summary">
-        {own ? "我的角色" : name+" 的角色"} · {characters.length} 個角色
+        <span>{own ? "我的角色" : name+" 的角色"} · {characters.length} 個角色</span>
+        <label className="character-density">卡片間距
+          <select value={density} onChange={changeDensity}>
+            {Object.entries(densityLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
       </div>}
       {characters.length ? (
-        <div className="personal-character-grid">
+        <div className="personal-character-grid" data-density={density}>
           {characters.map((c) => (
             <CharacterCard
               key={c.id}
