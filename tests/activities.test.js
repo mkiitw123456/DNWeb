@@ -511,3 +511,21 @@ test("late journey risk begins at 15 and reaches one win in ten", () => {
   assert.ok(start[1].stars < 0);
   assert.deepEqual(end.map(o => [o.chance, o.stars]), [[10, 4], [90, -3]]);
 });
+
+test("absolute star balances guard permissions, stale totals and duplicated saves", async () => {
+  const target = {id:"balance-target", username:"Test", active:false};
+  const accounts = [...users,target];
+  const read = actor => activityAction(actor,accounts,"activity.balance.state",{memberId:target.id},now);
+  const save = params => activityAction(admin,accounts,"activity.adjust",params,now);
+  await assert.rejects(()=>read(member),{status:403});
+  assert.equal((await read(admin)).total,0);
+  const edit = {memberId:target.id,targetTotal:123,expectedTotal:0,reason:"test",submissionId:crypto.randomUUID()};
+  const record = await save(edit);
+  assert.equal(record.after,123);
+  assert.deepEqual(await save(edit),record);
+  await assert.rejects(()=>save({...edit,submissionId:crypto.randomUUID(),targetTotal:70}),{status:409});
+  assert.equal((await read(admin)).total,123);
+  const zero = await save({...edit,submissionId:crypto.randomUUID(),expectedTotal:123,targetTotal:0});
+  assert.equal(zero.delta,-123);
+  assert.equal((await read(admin)).total,0);
+});

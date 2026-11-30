@@ -1,3 +1,4 @@
+import StarBalances from "./StarBalances.jsx";
 import AccountReviews from "./AccountReviews.jsx";
 import OverlayLicenses from "./OverlayLicenses.jsx";
 import { useFeedback } from "./FeedbackHost.jsx";
@@ -105,6 +106,7 @@ export default function Admin({
         {[
           ["users", "成員帳號"],
           ["reviews", `人工審核（${pending.length}）`],
+          ["stars", "星星管理"],
           ["activities", "活動管理"],
           ["quiz", "快問快答"],
           ["dungeons", "副本設定"],
@@ -127,7 +129,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
+      {tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
         <VoiceStats request={request} onUnauthorized={onUnauthorized} />
       ) : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (

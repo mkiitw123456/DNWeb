@@ -690,10 +690,17 @@ export async function activityAction(
       "activity.adjust",
       "activity.report",
       "activity.quizScores",
+      "activity.balance.state",
     ].includes(type) &&
     !user.admin
   )
     fail("僅管理員可操作", 403);
+  if (type === "activity.balance.state") {
+    if (!users.some(u => u.id === p.memberId)) fail("找不到成員",404);
+    return activityTransaction(async db => ({
+      total:(await db.get(`member_${p.memberId}`))?.total ?? 0,
+    }), { authenticatedUser:user });
+  }
   if (type === "activity.quizScores") {
     return activityTransaction(
       async (db) => ({
@@ -846,7 +853,8 @@ export async function activityAction(
         return existing.result;
       }
       const memberId = type === "activity.adjust" ? p.memberId : user.id;
-      if (!users.some((u) => u.id === memberId && u.active))
+      const settingTotal = type === "activity.adjust" && Object.hasOwn(p,"targetTotal");
+      if (!users.some((u) => u.id === memberId && (u.active || settingTotal)))
         fail("找不到使用中的成員", 404);
       const [savedMember, savedDay, savedBoard] = await Promise.all([
         db.get(`member_${memberId}`),
@@ -871,14 +879,19 @@ export async function activityAction(
         reason = "",
         contentId = null;
       if (type === "activity.adjust") {
-        if (
-          !Number.isSafeInteger(p.delta) ||
-          p.delta === 0 ||
-          Math.abs(p.delta) > 10000
-        )
-          fail("調整積分須為 -10000 至 10000 的非零整數");
+        if (settingTotal) {
+          if (!Number.isSafeInteger(p.targetTotal) || p.targetTotal < 0 ||
+              !Number.isSafeInteger(p.expectedTotal) || Object.hasOwn(p,"delta"))
+            fail("請輸入有效的星星總數");
+          if (member.total !== p.expectedTotal) fail("星星數量已變更，請確認最新餘額後再儲存",409);
+          delta = p.targetTotal - member.total;
+          if (!Number.isSafeInteger(delta) || !delta) fail("新總數必須與目前數量不同且在有效範圍內");
+        } else {
+          delta = p.delta;
+          if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 10000)
+            fail("調整積分須為 -10000 至 10000 的非零整數");
+        }
         reason = text(p.reason, "調整原因", 300);
-        delta = p.delta;
         summary = reason;
       } else {
         const a = config.activities.find(
