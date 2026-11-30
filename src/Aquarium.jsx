@@ -3,7 +3,9 @@ import NightSky from "./NightSky.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
-import ConstellationGuide, { StarMap } from "./ConstellationGuide.jsx";
+import ConstellationGuide from "./ConstellationGuide.jsx";
+import PixelConstellation from "./PixelConstellation.jsx";
+import StarDrawReveal from "./StarDrawReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import { Button, Modal } from "./ui.jsx";
 import { reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
@@ -198,6 +200,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
   const [starGuideOpen, setStarGuideOpen] = useState(false);
   const [drawResult, setDrawResult] = useState(null);
   const [drawBusy, setDrawBusy] = useState(false);
+  const [reveal, setReveal] = useState(null);
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
   const full = fishCount >= capacity;
   const tank = scene === "aquarium", sky = scene === "sky";
@@ -205,7 +208,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
   const { playing, toggle } = useSceneMotion(`ddstar-${scene}-motion`, !tank);
   const Icon = tank ? Fish : Stars;
   const catchOfDay = fishById.get(aquarium.todayFish);
-  const drawing = busy || drawBusy;
+  const drawing = busy || drawBusy || !!reveal;
   const canPay = constellation &&
     constellation.paidUsed < constellation.dailyPaidLimit &&
     stars >= constellation.cost;
@@ -217,7 +220,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
     setDrawBusy(true);
     try {
       const result = await onDraw(payload);
-      if (result) setDrawResult(result);
+      if (result) setReveal(result);
     } finally {
       setDrawBusy(false);
     }
@@ -280,11 +283,18 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
           onExchange={onExchange}
         />
       )}
+      {reveal && (
+        <StarDrawReveal
+          result={reveal}
+          entry={constellation?.entries.find((e) => e.id === reveal.constellationId)}
+          onDone={() => { setDrawResult(reveal); setReveal(null); }}
+        />
+      )}
       {drawResult && (
         <Modal title="觀星結果" className="constellation-result" onClose={()=>setDrawResult(null)}>
           <div className={`constellation-result-card tier-${drawResult.tier}`}>
             {constellation?.entries.find((e) => e.id === drawResult.constellationId) && (
-              <StarMap entry={{ ...constellation.entries.find((e) => e.id === drawResult.constellationId), lit: true }} />
+              <PixelConstellation entry={{ ...constellation.entries.find((e) => e.id === drawResult.constellationId), lit: true }} />
             )}
             <div>
               <small>{drawResult.tierName}星座 · {drawResult.free ? "免費觀星" : "星星觀星"}</small>

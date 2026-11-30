@@ -1,26 +1,7 @@
 import { useState } from "react";
 import { Button, Modal } from "./ui.jsx";
 import { Sparkles, Stars } from "lucide-react";
-
-export function StarMap({ entry }) {
-  const points = entry.starMap.map(([x, y]) => [x * 100, y * 100]);
-  return (
-    <svg className={`constellation-map${entry.lit ? " is-lit" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
-      <polyline
-        points={points.map((p) => p.join(",")).join(" ")}
-        fill="none"
-        stroke={entry.lit ? entry.color : "#8b90ad"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={entry.lit ? 1 : 0.35}
-      />
-      {points.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={entry.lit ? 3 : 2} fill={entry.lit ? "#fff4cf" : "#a6a9c2"} opacity={entry.lit ? 1 : 0.5} />
-      ))}
-    </svg>
-  );
-}
+import PixelConstellation from "./PixelConstellation.jsx";
 
 export default function ConstellationGuide({ constellation, stars, busy, onClose, onExchange }) {
   const [working, setWorking] = useState(null);
@@ -54,7 +35,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
             <div className="constellation-grid">
               {constellation.entries.filter((entry) => entry.tier === tier.id).map((entry) => (
                 <article key={entry.id} className={`constellation-entry${entry.lit ? " is-lit" : ""}`}>
-                  <StarMap entry={entry} />
+                  <PixelConstellation entry={entry} />
                   <strong>{entry.name}</strong>
                   <small>{entry.lit ? "已點亮" : `${entry.fragments} / ${entry.need} 碎片`}</small>
                   <div className="constellation-pips" aria-hidden="true">
