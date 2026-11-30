@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Button, Modal } from "./ui.jsx";
 import { Sparkles, Stars } from "lucide-react";
-import PixelConstellation from "./PixelConstellation.jsx";
 
 export default function ConstellationGuide({ constellation, stars, busy, onClose, onExchange }) {
   const [working, setWorking] = useState(null);
@@ -34,8 +33,9 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
             <h3>{tier.name} · 需 {tier.need} 碎片 · 權重 {tier.rate}%</h3>
             <div className="constellation-grid">
               {constellation.entries.filter((entry) => entry.tier === tier.id).map((entry) => (
-                <article key={entry.id} className={`constellation-entry${entry.lit ? " is-lit" : ""}`}>
-                  <PixelConstellation entry={entry} />
+                <article key={entry.id} className={`constellation-entry${entry.lit ? " is-lit" : ""}`}
+                  style={{ "--star-ink": entry.color }}>
+                  <img className="constellation-art" src={`/constellations/${entry.id}.webp`} alt="" loading="lazy" />
                   <strong>{entry.name}</strong>
                   <small>{entry.lit ? "已點亮" : `${entry.fragments} / ${entry.need} 碎片`}</small>
                   <div className="constellation-pips" aria-hidden="true">

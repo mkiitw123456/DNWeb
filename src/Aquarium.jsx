@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
-import PixelConstellation from "./PixelConstellation.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import { Button, Modal } from "./ui.jsx";
@@ -286,7 +285,6 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
       {reveal && (
         <StarDrawReveal
           result={reveal}
-          entry={constellation?.entries.find((e) => e.id === reveal.constellationId)}
           onDone={() => { setDrawResult(reveal); setReveal(null); }}
         />
       )}
@@ -294,7 +292,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
         <Modal title="觀星結果" className="constellation-result" onClose={()=>setDrawResult(null)}>
           <div className={`constellation-result-card tier-${drawResult.tier}`}>
             {constellation?.entries.find((e) => e.id === drawResult.constellationId) && (
-              <PixelConstellation entry={{ ...constellation.entries.find((e) => e.id === drawResult.constellationId), lit: true }} />
+              <img className="constellation-result-art" src={`/constellations/${drawResult.constellationId}.webp`} alt="" />
             )}
             <div>
               <small>{drawResult.tierName}星座 · {drawResult.free ? "免費觀星" : "星星觀星"}</small>

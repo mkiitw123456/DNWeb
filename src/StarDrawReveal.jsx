@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import PixelConstellation from "./PixelConstellation.jsx";
 
 // Deterministic motes: no Math.random so the animation is reproducible and
 // hydration-safe. 16 elements is enough for a dense shimmer without layout cost.
@@ -26,7 +25,7 @@ const SIGIL_TICKS = Array.from({ length: 12 }, (_, i) => {
   };
 });
 
-export default function StarDrawReveal({ result, entry, onDone }) {
+export default function StarDrawReveal({ result, onDone }) {
   const [phase, setPhase] = useState(0);
   const done = useRef(onDone);
   done.current = onDone;
@@ -89,7 +88,7 @@ export default function StarDrawReveal({ result, entry, onDone }) {
       <div className="star-reveal-beam" aria-hidden="true" />
       <div className="star-reveal-flash" aria-hidden="true" />
       <div className="star-reveal-card">
-        {entry && <PixelConstellation entry={{ ...entry, lit: true }} />}
+        <img className="star-reveal-art" src={`/constellations/${result.constellationId}.webp`} alt="" />
         <span className="star-reveal-tier">{legend ? "傳說 · 降臨" : result.tierName}</span>
         <strong className="star-reveal-name">{result.constellationName}</strong>
         <span className="star-reveal-note">{result.summary}</span>
