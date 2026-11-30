@@ -1,10 +1,11 @@
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import NightSky from "./NightSky.jsx";
 import { useEffect, useRef, useState } from "react";
-import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen } from "lucide-react";
+import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
+import ConstellationGuide, { StarMap } from "./ConstellationGuide.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
-import { Button } from "./ui.jsx";
+import { Button, Modal } from "./ui.jsx";
 import { reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
@@ -186,14 +187,17 @@ function AquariumScene({ total, capacity, day, playing, species }) {
   </>;
 }
 
-export default function Aquarium({ aquarium, onCheckIn, busy, memberId }) {
+export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, memberId }) {
   const [scene, chooseScene] = useLobbyScenery(memberId);
   if (!aquarium) return null;
-  return <SceneryCard key={scene} {...{ aquarium, onCheckIn, busy, scene, chooseScene }} />;
+  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, scene, chooseScene }} />;
 }
 
-function SceneryCard({ aquarium, onCheckIn, busy, scene, chooseScene }) {
+function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, scene, chooseScene }) {
   const [guideOpen, setGuideOpen] = useState(false);
+  const [starGuideOpen, setStarGuideOpen] = useState(false);
+  const [drawResult, setDrawResult] = useState(null);
+  const [drawBusy, setDrawBusy] = useState(false);
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
   const full = fishCount >= capacity;
   const tank = scene === "aquarium", sky = scene === "sky";
@@ -201,7 +205,23 @@ function SceneryCard({ aquarium, onCheckIn, busy, scene, chooseScene }) {
   const { playing, toggle } = useSceneMotion(`ddstar-${scene}-motion`, !tank);
   const Icon = tank ? Fish : Stars;
   const catchOfDay = fishById.get(aquarium.todayFish);
-  const population = tank ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾` : `已點亮 ${fishCount} 顆星，上限 ${capacity} 顆`;
+  const drawing = busy || drawBusy;
+  const canPay = constellation &&
+    constellation.paidUsed < constellation.dailyPaidLimit &&
+    stars >= constellation.cost;
+  const population = tank
+    ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`
+    : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 24} 座`;
+  const draw = async (payload = {}) => {
+    if (drawing || !onDraw) return;
+    setDrawBusy(true);
+    try {
+      const result = await onDraw(payload);
+      if (result) setDrawResult(result);
+    } finally {
+      setDrawBusy(false);
+    }
+  };
   return (
     <section className={`guild-aquarium scenery-${scene}`} aria-labelledby="aquarium-title">
       <div className="aquarium-copy">
@@ -211,9 +231,9 @@ function SceneryCard({ aquarium, onCheckIn, busy, scene, chooseScene }) {
         </div>
         <h2 id="aquarium-title">{tank ? "潮汐水族箱" : "山頂觀星台"}</h2>
         {tank && <p>{full ? "魚缸滿座了，新抽到的魚會接替一尾夥伴。" : "每天簽到抽一尾魚，加入公會魚缸與你的圖鑑。"}</p>}
-        {sky && <p>{full ? "今日星圖已點亮，簽到仍會計入今日紀錄。" : "每次公會簽到，都會在山脊上方點亮一顆星。"}</p>}
+        {sky && <p>每日簽到送一次免費觀星；用星星加抽，收集碎片點亮 24 座星座。</p>}
         <div className="aquarium-actions">
-          <Button primary={!checkedInToday} disabled={busy || checkedInToday} onClick={onCheckIn}>
+          <Button primary={!checkedInToday} disabled={drawing || checkedInToday} onClick={() => onCheckIn(scene)}>
             {checkedInToday ? <Check size={15} /> : <Icon size={15} />}
             {aquarium.checking ? "簽到同步中…" : checkedInToday ? "今日已簽到" : "今日簽到"}
           </Button>
@@ -221,21 +241,66 @@ function SceneryCard({ aquarium, onCheckIn, busy, scene, chooseScene }) {
             {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
             {playing ? "暫停" : "播放"}{motionName}
           </Button>
-          <Button type="button" onClick={()=>setGuideOpen(true)}><BookOpen size={14} />魚種圖鑑</Button>
+          {tank && <Button type="button" onClick={()=>setGuideOpen(true)}><BookOpen size={14} />魚種圖鑑</Button>}
+          {sky && <>
+            <Button primary disabled={drawing || !constellation?.freeAvailable} onClick={() => draw()}>
+              <Stars size={14} />{constellation?.freeAvailable ? "免費觀星" : "今日已免費觀星"}
+            </Button>
+            <Button disabled={drawing || !canPay} onClick={() => draw({ paid: true })}>
+              <Sparkles size={14} />星星觀星 · {constellation?.cost ?? 5} 星
+            </Button>
+            <Button type="button" disabled={drawing} onClick={()=>setStarGuideOpen(true)}><BookOpen size={14} />星座圖鑑</Button>
+          </>}
           <span aria-live="polite">今日 {totalCheckIns} 人次</span>
         </div>
-        {catchOfDay && <button type="button" className="daily-fish" onClick={()=>setGuideOpen(true)}
+        {tank && catchOfDay && <button type="button" className="daily-fish" onClick={()=>setGuideOpen(true)}
           style={{"--fish-ink":fishTiers[catchOfDay.tier].color}}>
           <FishPortrait species={catchOfDay} /><span><small>今日漁獲 · {fishTiers[catchOfDay.tier].name}</small><strong>{catchOfDay.name}</strong></span>
         </button>}
+        {sky && <div className="daily-star" aria-live="polite">
+          <Stars size={22} aria-hidden="true" />
+          <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? 24} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
+        </div>}
       </div>
       <div className="aquarium-stage">
-        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} /> : <NightSky count={fishCount} playing={playing} />}
+        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
         <span className="aquarium-population" aria-label={population}>
-          <Icon size={13} aria-hidden="true" />{fishCount}<span>/ {capacity}</span>
+          <Icon size={13} aria-hidden="true" />
+          {tank ? fishCount : constellation?.litCount ?? 0}
+          <span>/ {tank ? capacity : constellation?.total ?? 24}</span>
         </span>
       </div>
       {guideOpen && <FishGuide aquarium={aquarium} onClose={()=>setGuideOpen(false)} />}
+      {starGuideOpen && constellation && (
+        <ConstellationGuide
+          constellation={constellation}
+          stars={stars}
+          busy={drawing}
+          onClose={()=>setStarGuideOpen(false)}
+          onExchange={onExchange}
+        />
+      )}
+      {drawResult && (
+        <Modal title="觀星結果" className="constellation-result" onClose={()=>setDrawResult(null)}>
+          <div className={`constellation-result-card tier-${drawResult.tier}`}>
+            {constellation?.entries.find((e) => e.id === drawResult.constellationId) && (
+              <StarMap entry={{ ...constellation.entries.find((e) => e.id === drawResult.constellationId), lit: true }} />
+            )}
+            <div>
+              <small>{drawResult.tierName}星座 · {drawResult.free ? "免費觀星" : "星星觀星"}</small>
+              <h3>{drawResult.constellationName}</h3>
+              <p>{drawResult.summary}</p>
+              <p className="muted">{drawResult.details}</p>
+              <p className="constellation-result-progress">
+                碎片 {drawResult.fragments} / {drawResult.need}
+                {drawResult.dustDelta > 0 && ` · +${drawResult.dustDelta} 星塵`}
+                {drawResult.bonusStars > 0 && ` · 回饋 ${drawResult.bonusStars} 顆星星`}
+                {drawResult.forced && " · 傳說保底"}
+              </p>
+            </div>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

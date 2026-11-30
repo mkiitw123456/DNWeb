@@ -55,7 +55,8 @@ export default function Lobby({
     [encounterPhase, setEncounterPhase] = useState("waiting"),
     [choice, setChoice] = useState(null),
     [inEncounter, setInEncounter] = useState(false),
-    [result, setResult] = useState(null);
+    [result, setResult] = useState(null),
+    [starBusy, setStarBusy] = useState(false);
   const profile = useSubmitDialog();
   const { hold, collect, release } = useStarRewards();
   const rewardEmblem = useRef(null);
@@ -197,7 +198,7 @@ export default function Lobby({
   };
   const [checkingDay, setCheckingDay] = useState(null);
   const checkInFlight = useRef(null);
-  const checkIn = async () => {
+  const checkIn = async (scene = "aquarium") => {
     const { day, checkedInToday } = view.aquarium;
     if (checkedInToday || checkInFlight.current) return;
     checkInFlight.current = day;
@@ -206,9 +207,13 @@ export default function Lobby({
       const aquarium = await request("aquarium.checkIn", { day });
       ++viewRequest.current;
       onActivityChange(current => current?.aquarium.day === day
-        ? { ...current, aquarium } : current);
+        ? { ...current, aquarium, constellation: current.constellation
+            ? { ...current.constellation, freeAvailable: !current.constellation.freeUsed }
+            : current.constellation } : current);
       const found = fishById.get(aquarium.todayFish);
-      notify(found ? `今日簽到 · 抽到${fishTiers[found.tier].name}「${found.name}」` : "今日簽到完成");
+      notify(scene === "sky"
+        ? `今日簽到 · 山頂已點亮 ${aquarium.fishCount} 顆星`
+        : found ? `今日簽到 · 抽到${fishTiers[found.tier].name}「${found.name}」` : "今日簽到完成");
     } catch (e) {
       if (e.status === 401) onUnauthorized();
       if (mounted.current && (e.status === 409 || !e.status || e.status >= 500))
@@ -218,6 +223,33 @@ export default function Lobby({
       if (mounted.current) setCheckingDay(null);
     }
   };
+  const starLock = useRef(false);
+  const performStar = async (type, payload) => {
+    if (starLock.current) return null;
+    starLock.current = true;
+    setStarBusy(true);
+    setError("");
+    try {
+      const result = await request(type, {
+        ...payload,
+        day: view.aquarium.day,
+        submissionId: crypto.randomUUID(),
+      });
+      await refresh();
+      notify(type === "star.draw"
+        ? `觀星完成 · ${result.summary}`
+        : `${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
+      return result;
+    } catch (e) {
+      handleError(e);
+      return null;
+    } finally {
+      starLock.current = false;
+      setStarBusy(false);
+    }
+  };
+  const drawStars = (payload = {}) => performStar("star.draw", payload);
+  const exchangeStars = (payload) => performStar("star.exchange", payload);
   const continueAdventure = async () => {
     if (lock.current) return;
     lock.current = true;
@@ -360,7 +392,10 @@ export default function Lobby({
         {tab === "lobby" && (
           <Aquarium memberId={data.me.id} aquarium={checkingDay === view.aquarium.day && !view.aquarium.checkedInToday
             ? { ...view.aquarium, checking: true, checkedInToday: true }
-            : view.aquarium} onCheckIn={checkIn} busy={busy} />
+            : view.aquarium}
+            constellation={view.constellation} stars={view.member.total}
+            onCheckIn={checkIn} onDraw={drawStars} onExchange={exchangeStars}
+            busy={busy || starBusy} />
         )}
         <section
           className="adventure-stats"

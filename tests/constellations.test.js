@@ -1,0 +1,152 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { activityAction, activityView } from "../server/activities.js";
+import { activityTransaction } from "../server/activity-store.js";
+import { constellations } from "../shared/constellation-catalog.js";
+import {
+  STAR_DAILY_PAID_LIMIT,
+  STAR_DRAW_COST,
+  STAR_FRAGMENT_DUST,
+  STAR_LIGHT_DUST,
+} from "../server/constellations.js";
+
+let folder;
+const admin = { id: "star-admin", username: "Star Admin", active: true, admin: true };
+const users = [admin, ...Array.from({ length: 6 }, (_, i) => ({
+  id: `star-${i}`, username: `Star ${i}`, active: true,
+}))];
+const now = Date.parse("2026-11-30T12:00:00+08:00");
+const dayOf = async (user) => (await activityView(user, users, now)).aquarium.day;
+const viewOf = (user) => activityView(user, users, now);
+const draw = (user, day, payload = {}) => activityAction(user, users, "star.draw", {
+  day, submissionId: crypto.randomUUID(), ...payload,
+}, now);
+const checkIn = async (user) => {
+  const day = await dayOf(user);
+  await activityAction(user, users, "aquarium.checkIn", { day }, now);
+  return day;
+};
+const grant = (user, delta) => activityAction(admin, users, "activity.adjust", {
+  submissionId: crypto.randomUUID(), memberId: user.id, delta, reason: "test stars",
+}, now);
+const patchMember = (id, patch) => activityTransaction(async (db) => {
+  const member = (await db.get(`member_${id}`)) || { memberId: id, total: 0, count: 0 };
+  db.set(`member_${id}`, { ...member, ...patch });
+});
+
+before(async () => {
+  folder = await mkdtemp(join(tmpdir(), "dnweb-constellations-"));
+  process.env.LOCAL_DATA_DIR = folder;
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = "";
+});
+after(() => rm(folder, { recursive: true, force: true }));
+
+test("view exposes all 24 constellations and free draw unlocks after check-in", async () => {
+  const user = users[1];
+  const before = await viewOf(user);
+  assert.equal(before.constellation.total, 24);
+  assert.equal(before.constellation.entries.length, constellations.length);
+  assert.equal(before.constellation.freeAvailable, false);
+  await assert.rejects(draw(user, before.aquarium.day), { status: 409 });
+  const day = await checkIn(user);
+  const after = await viewOf(user);
+  assert.equal(after.constellation.day, day);
+  assert.equal(after.constellation.freeAvailable, true);
+  const result = await draw(user, day);
+  assert.equal(result.free, true);
+  assert.equal(result.delta, result.bonusStars);
+  assert.equal(result.duplicate, false);
+  assert.ok(result.fragments >= 1 && result.fragments <= result.need);
+  const updated = await viewOf(user);
+  assert.equal(updated.constellation.freeAvailable, false);
+  assert.equal(updated.constellation.drawsToday, 1);
+});
+
+test("paid draws cost stars, cap per day, and never alter the weekly board", async () => {
+  const user = users[2];
+  await checkIn(user);
+  await grant(user, 200);
+  const baseline = await viewOf(user);
+  const starting = baseline.member.total;
+  const results = [];
+  for (let i = 0; i < STAR_DAILY_PAID_LIMIT; i++) {
+    const result = await draw(users[2], await dayOf(user), { paid: true });
+    assert.equal(result.free, false);
+    assert.equal(result.delta, -STAR_DRAW_COST + result.bonusStars);
+    results.push(result);
+  }
+  const view = await viewOf(user);
+  assert.equal(view.member.total, starting + results.reduce((n, r) => n + r.delta, 0));
+  assert.equal(view.constellation.paidUsed, STAR_DAILY_PAID_LIMIT);
+  assert.equal(view.weekly, baseline.weekly);
+  assert.equal(view.weeklyCount, baseline.weeklyCount);
+  await assert.rejects(draw(user, await dayOf(user), { paid: true }), { status: 409 });
+});
+
+test("full collection turns new fragments into dust, which can buy fragments or light a constellation", async () => {
+  const user = users[3];
+  const all = Object.fromEntries(constellations.map((c) => [c.id, c.need]));
+  await patchMember(user.id, { constellations: all, starDust: 0, total: 100 });
+  const duplicate = await draw(user, await dayOf(user), { paid: true });
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(duplicate.dustDelta, 2);
+  assert.equal(duplicate.bonusStars, 0);
+  assert.equal((await viewOf(user)).constellation.dust, 2);
+
+  await patchMember(user.id, { constellations: {}, starDust: 100 });
+  const day = await dayOf(user);
+  const fragment = await activityAction(user, users, "star.exchange", {
+    day, submissionId: crypto.randomUUID(), mode: "fragment", constellationId: "aries",
+  }, now);
+  assert.equal(fragment.dust, 100 - STAR_FRAGMENT_DUST);
+  assert.equal(fragment.fragments, 1);
+  const light = await activityAction(user, users, "star.exchange", {
+    day, submissionId: crypto.randomUUID(), mode: "light", constellationId: "orion",
+  }, now);
+  assert.equal(light.dust, 100 - STAR_FRAGMENT_DUST - STAR_LIGHT_DUST);
+  assert.equal(light.lit, true);
+  assert.equal(light.bonusStars, 0);
+  assert.equal((await viewOf(user)).constellation.entries.find((e) => e.id === "orion").fragments, 3);
+  await assert.rejects(activityAction(user, users, "star.exchange", {
+    day, submissionId: crypto.randomUUID(), mode: "fragment", constellationId: "orion",
+  }, now), { status: 409 });
+});
+
+test("nine misses force a legendary constellation and reset pity", async () => {
+  const user = users[4];
+  await patchMember(user.id, { total: 100, starPity: 9, constellations: {} });
+  const result = await draw(user, await dayOf(user), { paid: true });
+  assert.equal(result.forced, true);
+  assert.equal(result.tier, "legend");
+  assert.equal(result.pity, 0);
+  assert.equal((await viewOf(user)).constellation.pity, 0);
+});
+
+test("replaying the same submission returns the original draw without spending twice", async () => {
+  const user = users[5];
+  await patchMember(user.id, { total: 100, constellations: {} });
+  const day = await dayOf(user);
+  const payload = { day, submissionId: "retry-star-draw-0001", paid: true };
+  const first = await activityAction(user, users, "star.draw", payload, now);
+  const second = await activityAction(user, users, "star.draw", { ...payload }, now);
+  assert.deepEqual(second, first);
+  assert.equal((await viewOf(user)).member.total, 100 + first.delta);
+  assert.equal((await viewOf(user)).constellation.drawsToday, 1);
+  await assert.rejects(activityAction(user, users, "star.draw", {
+    ...payload, paid: false,
+  }, now), { status: 409 });
+});
+
+test("invalid day, short balance and malformed submission are rejected", async () => {
+  const user = users[4];
+  await patchMember(user.id, { total: 0 });
+  const day = await dayOf(user);
+  await assert.rejects(draw(user, "2020-01-01"), { status: 409 });
+  await assert.rejects(draw(user, day, { paid: true }), { status: 409 });
+  await assert.rejects(activityAction(user, users, "star.draw", {
+    day, submissionId: "short",
+  }, now), { status: 400 });
+});

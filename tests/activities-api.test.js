@@ -155,6 +155,24 @@ test("HTTP submissions ignore spoofed owner and points; concurrent requests rema
     403,
   );
 });
+test("HTTP star draw requires check-in then returns the constellation result", async () => {
+  const state = await call("activity.state", {}, member.cookie);
+  const day = state.body.aquarium.day;
+  const locked = await call("star.draw", { day, submissionId: crypto.randomUUID() }, member.cookie);
+  assert.equal(locked.status, 409);
+  const checked = await call("aquarium.checkIn", { day }, member.cookie);
+  assert.equal(checked.status, 200);
+  const drawn = await call("star.draw", {
+    day, submissionId: crypto.randomUUID(),
+  }, member.cookie);
+  assert.equal(drawn.status, 200);
+  assert.equal(drawn.body.free, true);
+  assert.ok(drawn.body.constellationId);
+  assert.equal(drawn.body.memberId, member.body.me.id);
+  const after = await call("activity.state", {}, member.cookie);
+  assert.equal(after.body.constellation.entries.length, 24);
+  assert.equal(after.body.constellation.freeUsed, true);
+});
 test("disabled accounts cannot use persistent cookie for activities", async () => {
   const u = member.body.me;
   const result = await call(

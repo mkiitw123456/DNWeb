@@ -5,6 +5,7 @@ import { currentCampaign, scriptCatalog, validateCampaigns } from "./campaigns.j
 import { fail, text, number } from "./domain.js";
 import { activityTransaction, activityQuery } from "./activity-store.js";
 import { aquariumKey, aquariumView, checkInAquarium } from "./aquarium.js";
+import { constellationView, starAction } from "./constellations.js";
 import { diffActivityConfig, applyActivityPatch } from "../shared/activity-config-patch.js";
 export function activityPeriods(now = Date.now()) {
   const shifted = new Date(now + 8 * 3600000);
@@ -489,6 +490,7 @@ export async function activityView(user, users, now = Date.now()) {
         period,
         timezone: "Asia/Taipei",
         aquarium: aquariumView(daily.day, aquarium, today, member),
+        constellation: constellationView(daily.day, member, today?.aquariumCheckedIn === true),
         member,
         weekly: own?.points || 0,
         weeklyCount: own?.count || 0,
@@ -721,6 +723,34 @@ export async function activityAction(
     const { day } = dailyActivityPeriods(now);
     if (p.day !== day) fail("簽到日期已更新，請重新載入大廳", 409);
     return checkInAquarium(user, day, `day_${keyOf(user.id, day)}`, now, defaultMember(user.id));
+  }
+  if (type === "star.draw" || type === "star.exchange") {
+    const daily = dailyActivityPeriods(now);
+    const period = activityPeriods(now);
+    return activityTransaction(
+      async (db) => {
+        const [storedMember, today] = await Promise.all([
+          db.get(`member_${user.id}`),
+          db.get(`day_${keyOf(user.id, daily.day)}`),
+        ]);
+        const member = await ensureQuizStats(
+          db,
+          storedMember || defaultMember(user.id),
+          now,
+        );
+        return starAction(db, {
+          type,
+          user,
+          member,
+          day: daily.day,
+          week: period.week,
+          p,
+          now,
+          checkedInToday: today?.aquariumCheckedIn === true,
+        });
+      },
+      { authenticatedUser: user },
+    );
   }
   if (type === "activity.history") fail("個人明細已停用，請查看積分摘要", 410);
   if (type === "activity.report") {

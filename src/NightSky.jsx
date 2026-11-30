@@ -7,7 +7,7 @@ const stars = [
   [236,28],[249,19],[259,24],[270,13],[284,17],[292,27],[307,23],[313,11],
 ];
 
-export default function NightSky({ count, playing }) {
+export default function NightSky({ count, playing, constellations = null }) {
   const canvas = useRef(null);
   const clock = useRef({ seconds: 0, nextMeteor: 5 + Math.random() * 5, meteor: null });
   useEffect(() => {
@@ -25,6 +25,7 @@ export default function NightSky({ count, playing }) {
     }
     for (let i = 0; i < 74; i++)
       block((i * 83) % width, (i * 29) % 61, 1, 1, "#79809d");
+    ctx.globalAlpha = constellations ? 0.28 : 1;
     stars.slice(0, count).forEach(([x,y], i) => {
       if (i % 8) {
         ctx.strokeStyle = "#777b9e";
@@ -32,6 +33,30 @@ export default function NightSky({ count, playing }) {
       }
       block(x-2,y,5,1,"#ffdc94"); block(x,y-2,1,5,"#ffdc94"); block(x,y,1,1,"#fff6cf");
     });
+    ctx.globalAlpha = 1;
+
+    // Personal constellation grid: 8 columns x 3 rows, lit entries keep their tier color.
+    const litPoints = [];
+    if (constellations?.length) {
+      constellations.slice(0, 24).forEach((entry, i) => {
+        if (!Array.isArray(entry.starMap)) return;
+        const ox = (i % 8) * 40 + 4;
+        const oy = Math.floor(i / 8) * 19 + 5;
+        const points = entry.starMap.map(([x, y]) => [ox + x * 32, oy + y * 13]);
+        ctx.globalAlpha = entry.lit ? 0.95 : 0.16;
+        ctx.strokeStyle = entry.lit ? entry.color : "#9aa0bd";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        points.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.stroke();
+        points.forEach(([x, y]) => {
+          block(Math.round(x), Math.round(y), 1, 1, entry.lit ? "#fff4cf" : "#a8adc7");
+          if (entry.lit) litPoints.push([Math.round(x), Math.round(y)]);
+        });
+      });
+      ctx.globalAlpha = 1;
+    }
+
     for (let x = 0; x < width; x += 2) {
       const ridge = Math.round(65 + 8*Math.sin(x/21) - 5*Math.cos(x/12));
       block(x,ridge,2,height-ridge,"#413d5d");
@@ -62,6 +87,10 @@ export default function NightSky({ count, playing }) {
         ctx.globalAlpha = (1 + Math.sin(time.seconds * 1.2 + i * 2)) * 0.32;
         block(x-3,y,7,1,"#ffe8a6"); block(x,y-3,1,7,"#ffe8a6");
       }
+      litPoints.forEach(([x, y], i) => {
+        ctx.globalAlpha = (1 + Math.sin(time.seconds * 1.4 + i)) * 0.4;
+        block(x-1,y,3,1,"#fff8da"); block(x,y-1,1,3,"#fff8da");
+      });
       if (time.seconds >= time.nextMeteor) {
         time.meteor = { start: time.seconds, x: 75 + Math.random() * 235, y: 3 + Math.random() * 10 };
         time.nextMeteor = time.seconds + 14 + Math.random() * 16;
@@ -105,6 +134,6 @@ export default function NightSky({ count, playing }) {
       observer.disconnect();
       document.removeEventListener("visibilitychange", updatePlayback);
     };
-  }, [count, playing]);
+  }, [count, playing, constellations]);
   return <canvas ref={canvas} width="320" height="96" aria-hidden="true" />;
 }
