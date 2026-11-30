@@ -5,7 +5,7 @@ import { audit } from "./scheduling.js";
 
 // Called inside pgTransaction. A serialization retry re-selects the current
 // character and its array position before applying the user's field changes.
-export async function saveCharacterFields(client, token, type, payload, now = Date.now()) {
+export async function saveCharacterFields(client, token, type, payload, {selfOnly = false, now = Date.now()} = {}) {
   const { rows: [row] } = await client.query(`
     select
       (select jsonb_build_object('id', u->'id', 'active', u->'active', 'admin', u->'admin',
@@ -33,6 +33,7 @@ export async function saveCharacterFields(client, token, type, payload, now = Da
   if (!row) fail("公會資料尚未就緒", 503);
   const user = row.actor;
   if (!user?.active || user.version !== token.version) fail("登入已過期，請重新登入", 401);
+  if (selfOnly) user.admin = false;
   // Legacy migrations still use the normal path. action resets the selected character's week.
   if (!row.ready) return null;
   const s = {

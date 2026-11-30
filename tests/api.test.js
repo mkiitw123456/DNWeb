@@ -68,7 +68,7 @@ async function approved(payload) {
   assert.equal((await call("account.review",{id:applicant.id,decision:"approve",discordId},adminCookie)).status,200);
   return call("login",payload);
 }
-test("signup waits for manual review; approved non-VIPs receive only the raid view",async()=>{
+test("signup waits for manual review; approved non-VIPs receive their own characters and read-only raids",async()=>{
   const login=await call("login",{username:"MrAirWolf",password:"test-password"});
   adminCookie=login.cookie;
   const payload={username:"NewMember",password:" password with spaces "};
@@ -84,16 +84,40 @@ test("signup waits for manual review; approved non-VIPs receive only the raid vi
   const applicant=list.users.find(u=>u.username===payload.username);
   assert.equal(applicant.active,false);
   const state=JSON.parse(await readFile(join(folder,"state.json"),"utf8"));
+  const queue = await call("accountReviews.state",{},adminCookie);
+  assert.equal(queue.status,200);
+  assert.equal(queue.data.pending.find(u=>u.id===applicant.id).discordName,"Discord Wolf");
+  assert.ok(queue.data.pending.every(u=>!("password" in u)));
   const notice=state.deliveries.find(e=>e.channel==="important" && e.message.content.includes("Discord Wolf"));
   assert.deepEqual(notice.message.allowed_mentions.users,["810000000000000000"]);
   assert.equal((await call("account.review",{id:applicant.id,decision:"approve"},adminCookie)).status,200);
+  assert.ok(!(await call("accountReviews.state",{},adminCookie)).data.pending.some(u=>u.id===applicant.id));
   const member=await call("login",payload);
+  assert.equal((await call("accountReviews.state",{},member.cookie)).status,403);
   assert.equal(member.data.raidOnly,true);
   assert.equal(member.data.activity,undefined);
   assert.equal(member.data.me.admin,false);
   assert.equal((await call("guildPanel.state",{page:"raids"},member.cookie)).status,200);
-  for(const [type,p] of [["activity.state",{}],["competition.state",{}],["profile.discordRequest",{discordId:"810000000000000000"}],["guildPanel.state",{page:"characters"}],["account.review",{}],["character.save",{name:"hidden"}]])
+  for(const [type,p] of [["activity.state",{}],["competition.state",{}],["profile.discordRequest",{discordId:"810000000000000000"}],["raid.save",{}],["account.review",{}],["memberCharacters.state",{ownerId:applicant.id}]])
     assert.equal((await call(type,p,member.cookie)).status,403);
+  const made = await call("character.save",{name:"Member character"},member.cookie);
+  assert.equal(made.status,200);
+  const id = made.data.savedRecordId;
+  assert.equal(made.data.characters.find(c=>c.id===id).ownerId,applicant.id);
+  assert.equal(made.data.raidOnly,true);
+  const other = await call("character.save",{name:"Other character"},adminCookie);
+  assert.equal((await call("character.delete",{id:other.data.savedRecordId},member.cookie)).status,403);
+  const edited = await call("character.quickSave",{id,details:{raidOptIn:true}},member.cookie);
+  assert.equal(edited.status,200);
+  const days = [[["19:00","22:00"]],null,null,null,null,null,null];
+  assert.equal((await call("profile.playTimes",{days},member.cookie)).status,200);
+  const ownView = await call("guildPanel.state",{page:"characters"},member.cookie);
+  assert.equal(ownView.status,200);
+  assert.deepEqual(ownView.data.me.playTimes,days);
+  assert.deepEqual(ownView.data.characters.map(c=>c.id),[id]);
+  assert.equal(ownView.data.characters[0].raidOptIn,true);
+  assert.equal((await call("character.delete",{id},member.cookie)).status,200);
+  await call("character.delete",{id:other.data.savedRecordId},adminCookie);
   assert.match(member.setCookie,/HttpOnly; SameSite=Lax; Max-Age=34560000/);
   const token = JSON.parse(Buffer.from(member.cookie.split("=")[1].split(".")[0], "base64url"));
   assert.equal(token.persistent,true);

@@ -14,7 +14,7 @@ function Review({user, request, mutate, ask}) {
   }
   async function review(decision) {
     const member = matches?.find(m=>m.id===selected);
-    const prompt = decision === "reject" ? "拒絕這筆申請" : member ? "核准並綁定 @"+member.username : user.discordId ? "核准並沿用現有 Discord 綁定" : "核准為僅可查看排班的帳號";
+    const prompt = decision === "reject" ? "拒絕這筆申請" : member ? "核准並綁定 @"+member.username : user.discordId ? "核准並沿用現有 Discord 綁定" : "核准為可管理自己的角色並查看排班的帳號";
     if (!await ask(`${user.username}：${prompt}？`)) return;
     setBusy(true);
     try { await mutate("account.review",{id:user.id,decision,discordId:selected},"審核結果已儲存"); }
@@ -32,10 +32,10 @@ function Review({user, request, mutate, ask}) {
       {matches.map(m=><option key={m.id} value={m.id}>{m.displayName}（@{m.username}）</option>)}
     </select></label>}
     <div className="form-actions"><Button disabled={busy} onClick={()=>review("reject")}>拒絕</Button>
-      <Button primary disabled={busy} onClick={()=>review("approve")}>{selected ? "核准並綁定" : user.discordId ? "核准（沿用綁定）" : "核准（僅排班）"}</Button></div>
+      <Button primary disabled={busy} onClick={()=>review("approve")}>{selected ? "核准並綁定" : user.discordId ? "核准（沿用綁定）" : "核准（角色資訊與排班）"}</Button></div>
   </article>;
 }
-export default function AccountReviews({users,...props}) {
-  const pending = users.filter(u=>u.review==="pending").sort((a,b)=>(a.requestedAt || 0)-(b.requestedAt || 0));
-  return <section><h2>待審核帳號</h2>{pending.length ? pending.map(user=><Review key={user.id} user={user} {...props}/>) : <p>目前沒有待審核申請。</p>}</section>;
+export default function AccountReviews({pending,error,...props}) {
+  const ordered = [...pending].sort((a,b)=>(a.requestedAt || 0)-(b.requestedAt || 0));
+  return <section><h2>待審核帳號</h2>{error && <p role="status">待審核清單更新失敗，將自動重試。{error}</p>}{ordered.length ? ordered.map(user=><Review key={user.id} user={user} {...props}/>) : <p>目前沒有待審核申請。</p>}</section>;
 }

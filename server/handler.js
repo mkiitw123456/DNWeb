@@ -177,11 +177,17 @@ async function hasVip(user) {
   catch { return false; }
 }
 
-function raidOnlyShell(state) {
-  const {id,username,nickname} = state.me;
-  return {me:{id,username,nickname,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
+const memberCharacterActions = new Set([
+  "character.save", "character.delete", "character.quickSave", "character.gear",
+  "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",
+]);
+
+function limitedMemberShell(state) {
+  const {id,username,nickname,playTimes,onboardingCompleted} = state.me;
+  return {me:{id,username,nickname,playTimes,onboardingCompleted,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
     professions:state.professions, dungeons:state.dungeons, storage:state.storage,
-    roster:[], raidTemplates:[], users:[], characters:[]};
+    roster:[], raidTemplates:[], users:[], characters:state.characters.filter(c => c.ownerId === id),
+    quantityTypes:state.quantityTypes || [], ...(state.savedRecordId ? {savedRecordId:state.savedRecordId,savedCreateAttempt:state.savedCreateAttempt,savedCredentialInput:state.savedCredentialInput} : {})};
 }
 
 async function accessUser(token) {
@@ -285,14 +291,15 @@ export default async function handler(req, res) {
       if (!result) fail("帳號或密碼錯誤", 401);
       background(sendClaimedDeliveries(result.jobs));
       if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
-      else result.state = raidOnlyShell(result.state);
+      else result.state = limitedMemberShell(result.state);
       cookie(res, result.user);
       return res.status(200).json(result.state);
     }
     const token = session(req);
     if (!token) fail("請先登入", 401);
     const viewer = await accessUser(token);
-    if (!(await hasVip(viewer))) {
+    const restricted = !(await hasVip(viewer));
+    if (restricted) {
       if (type === "raid.guildMembers.state") {
         const owners = usePostgres() ? await pgTransaction(c => linkedGuildUsers(c,token,true)) : await readState(s => {
           const seated = new Set(s.raids.flatMap(r => r.slots.filter(Boolean).map(slot => slot.ownerId)));
@@ -300,14 +307,32 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({owners:await raidGuildOwners(owners)});
       }
-      if (!(type === "state" || (type === "guildPanel.state" && payload.page === "raids")))
-        fail("此功能限 DDS VIP 使用",403);
-      cookie(res,viewer);
-      if (usePostgres()) {
-        const {panel} = await pgTransaction(c=>guildPanel(c,token,"raids",true));
-        return res.status(200).json(raidOnlyShell({...panel,me:viewer,storage:"Supabase"}));
+      if (type === "state" || (type === "guildPanel.state" && ["raids","characters"].includes(payload.page))) {
+        cookie(res,viewer);
+        if (usePostgres()) {
+          const state = await pgTransaction(async c => {
+            const raids = await guildPanel(c,token,"raids",true);
+            const characters = await guildPanel(c,token,"characters",true);
+            return limitedMemberShell({...raids.panel,...characters.panel,me:{...viewer,...characters.profilePatch},storage:"Supabase"});
+          });
+          return res.status(200).json(state);
+        }
+        return res.status(200).json(await readState(s=>limitedMemberShell(publicState(s,{...viewer,admin:false}))));
       }
-      return res.status(200).json(await readState(s=>raidOnlyShell(publicState(s,{...viewer,admin:false}))));
+      if (!memberCharacterActions.has(type)) fail("此功能限 DDS VIP 使用",403);
+      if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
+    }
+    if (type === "accountReviews.state") {
+      if (!viewer.admin) fail("僅管理員可查看待審核帳號",403);
+      const pending = usePostgres() ? await pgTransaction(async c => (await c.query(`
+        select u->>'id' as id, u->>'username' as username, u->>'nickname' as nickname,
+          u->>'discordName' as "discordName", u->>'discordId' as "discordId", u->'requestedAt' as "requestedAt"
+        from documents cross join lateral jsonb_array_elements(body->'users') u
+        where path='dnweb/state' and (u->>'review'='pending' or
+          (u->>'review' is null and u->'active'='true'::jsonb and u->'admin' is distinct from 'true'::jsonb))
+      `)).rows) : await readState(s => s.users.filter(u => reviewStatus(u) === "pending").map(
+        ({id,username,nickname,discordName,discordId,requestedAt}) => ({id,username,nickname,discordName,discordId,requestedAt})));
+      return res.status(200).json({pending});
     }
     if (type === "memberCharacters.state") {
       if (!viewer.admin) fail("僅管理員可查看其他成員",403);
@@ -345,7 +370,7 @@ export default async function handler(req, res) {
         (type === "raid.seat" && payload.partial === true) ||
         (type === "character.gear" && Object.hasOwn(payload, "gear")))) {
       const saved = await pgTransaction(c => type === "raid.seat" ? saveRaidSeat(c, token, payload)
-        : saveCharacterFields(c, token, type, payload));
+        : saveCharacterFields(c, token, type, payload, {selfOnly:restricted}));
       if (saved) {
         background(sendClaimedDeliveries(saved.jobs));
         cookie(res, saved.user);
@@ -510,11 +535,12 @@ export default async function handler(req, res) {
             })),
           };
         }
-        const replay = findEditorCreate(s, u, type, payload);
+        const actor = restricted && type.startsWith("character.") ? {...u,admin:false} : u;
+        const replay = findEditorCreate(s, actor, type, payload);
         if (replay) return { state: replay, user: { ...u }, jobs: [] };
         const previousEvents = new Set(s.deliveries.map((e) => e.id));
         if (emojiCatalog) s.discordEmojis = emojiCatalog;
-        const result = action(s, u, type, payload, Date.now(), {
+        const result = action(s, actor, type, payload, Date.now(), {
           verifiedDiscordId,
         });
         audit(s, u, type, payload);
@@ -582,7 +608,8 @@ export default async function handler(req, res) {
     }
     if (type === "state" && req.url?.includes("bootstrap=1"))
       if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
-      else result.state = raidOnlyShell(result.state);
+      else result.state = limitedMemberShell(result.state);
+    if (restricted && result.state?.me) result.state = limitedMemberShell(result.state);
     if (result.user) cookie(res, result.user);
     else
       res.setHeader(

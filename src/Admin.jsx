@@ -54,6 +54,33 @@ export default function Admin({
   const [tab, setTab] = useState("users"),
     [memberSearch, setMemberSearch] = useState(""),
     [url, setUrl] = useState("");
+  const [queue,setQueue] = useState(null);
+  const pending = queue?.source === data.users ? queue.pending : data.users.filter(u => u.review === "pending");
+  useEffect(() => {
+    let live = true, loading = false;
+    async function refresh() {
+      if (document.hidden || loading) return;
+      loading = true;
+      try {
+        const {pending} = await request("accountReviews.state");
+        if (live) setQueue({source:data.users,pending});
+      } catch (e) {
+        if (live && e.status === 401) onUnauthorized();
+        else if (live) setQueue(previous => ({source:data.users,pending:previous?.source === data.users
+          ? previous.pending : data.users.filter(u => u.review === "pending"), error:e.message}));
+      } finally { loading = false; }
+    }
+    refresh();
+    const timer = setInterval(refresh,30000);
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("focus",refresh);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("focus",refresh);
+    };
+  },[data.users,request,onUnauthorized]);
   const editorType = tab === "users" ? "user.save" : "dungeon.save";
   const { editing, setEditing, openEditor, saveEditor } = useRecordEditor(editorType);
   useEffect(() => {
@@ -77,7 +104,7 @@ export default function Admin({
       <div className="tabs">
         {[
           ["users", "成員帳號"],
-          ["reviews", `人工審核（${data.users.filter(u=>u.review === "pending").length}）`],
+          ["reviews", `人工審核（${pending.length}）`],
           ["activities", "活動管理"],
           ["quiz", "快問快答"],
           ["dungeons", "副本設定"],
@@ -100,7 +127,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "reviews" ? <AccountReviews users={data.users} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
+      {tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
         <VoiceStats request={request} onUnauthorized={onUnauthorized} />
       ) : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (

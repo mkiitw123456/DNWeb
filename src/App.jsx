@@ -87,7 +87,7 @@ export default function App() {
     }
     return preview;
   }, [confirmed, pendingWrites]);
-  const page = data?.raidOnly ? "raids" : requestedPage;
+  const page = data?.raidOnly && requestedPage !== "characters" ? "raids" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
   useEffect(() => {
@@ -489,7 +489,7 @@ export default function App() {
             <strong>DDStar</strong>
           </div>
           <nav aria-label="主要導覽">
-            {nav.filter(([id])=>!data.raidOnly || id === "raids").map(([id, label, Icon]) => (
+            {nav.filter(([id])=>!data.raidOnly || ["raids","characters"].includes(id)).map(([id, label, Icon]) => (
               <button
                 key={id}
                 className={page === id ? "active" : ""}
