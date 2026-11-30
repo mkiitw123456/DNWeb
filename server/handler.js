@@ -309,6 +309,21 @@ export default async function handler(req, res) {
       }
       return res.status(200).json(await readState(s=>raidOnlyShell(publicState(s,{...viewer,admin:false}))));
     }
+    if (type === "memberCharacters.state") {
+      if (!viewer.admin) fail("僅管理員可查看其他成員",403);
+      const ownerId = text(payload.ownerId,"成員",80);
+      if (usePostgres()) {
+        const view = await pgTransaction(c => guildPanel(c,token,"characters",false,ownerId));
+        return res.status(200).json({characters:view.panel.characters,playTimes:view.profilePatch.playTimes});
+      }
+      const view = await readState(s => {
+        const owner = s.users.find(u=>u.id===ownerId);
+        if (!owner) fail("找不到這位成員",404);
+        reset(s);
+        return {characters:s.characters.filter(c=>c.ownerId===ownerId),playTimes:owner.playTimes};
+      });
+      return res.status(200).json(view);
+    }
     if (type === "account.review" && payload.decision === "approve" && payload.discordId) {
       if (!viewer.admin) fail("僅管理員可操作",403);
       await verifyDiscordMember(payload.discordId);

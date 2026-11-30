@@ -81,13 +81,13 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
 }
 
 // The shell already has the rest of the website. Project only the active panel on subsequent reads.
-export async function guildPanel(client, token, page, readOnly = false) {
+export async function guildPanel(client, token, page, readOnly = false, ownerId = token.id) {
   if (!["characters","raids"].includes(page)) fail("未知分頁");
   const fields = page === "characters" ? `
-    (select u->'playTimes' from jsonb_array_elements(body->'users') u where u->>'id'=$1) as play_times,
+    (select jsonb_build_object('playTimes',u->'playTimes') from jsonb_array_elements(body->'users') u where u->>'id'=$2) as owner,
     body->'quantityTypes' as quantities,
     (select jsonb_agg(c - 'hp' - 'attack' - 'fatigue' - 'day') from jsonb_array_elements(body->'characters') c
-       where c->>'ownerId'=$1) as characters` : `
+       where c->>'ownerId'=$2) as characters` : `
     body->'raids' as raids, case when a.actor->'admin'='true'::jsonb then body->'raidTemplates' end as templates,
     (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username',
         'nickname',u->'nickname','playTimes',case when a.actor->'admin'='true'::jsonb then u->'playTimes' end,'discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
@@ -98,8 +98,12 @@ export async function guildPanel(client, token, page, readOnly = false) {
        from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
   const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
-    ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, [token.id]);
+    ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, page === "characters" ? [token.id,ownerId] : [token.id]);
   const user = actor(row,token);
+  if (page === "characters") {
+    if (ownerId !== user.id && !user.admin) fail("僅管理員可查看其他成員",403);
+    if (!row.owner) fail("找不到這位成員",404);
+  }
   const week = periods().week;
   const characters = (row.characters || []).map(c => c.week === week ? c : {...c,week,runs:{}});
   const panel = {professions:row.professions || [],dungeons:row.dungeons || []};
@@ -111,5 +115,5 @@ export async function guildPanel(client, token, page, readOnly = false) {
       roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }
-  return {memberId:user.id,admin:!!user.admin,panel, ...(page === "characters" ? {profilePatch:{playTimes:row.play_times}} : {})};
+  return {memberId:user.id,admin:!!user.admin,panel, ...(page === "characters" ? {profilePatch:{playTimes:row.owner.playTimes}} : {})};
 }

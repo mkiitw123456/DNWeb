@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { weekdays } from "../shared/play-times.js";
+import { useEffect, useState } from "react";
 import { BookOpen, CalendarDays, Trash2 } from "lucide-react";
 import { Heading, Button, Field, Modal, FormActions, Empty } from "./ui.jsx";
 import ProfessionIcon from "./ProfessionIcon.jsx";
@@ -8,6 +9,7 @@ import CharacterCard from "./CharacterCard.jsx";
 import useRecordEditor from "./useRecordEditor.js";
 export default function Characters({
   data,
+  request,
   mutate,
   busy,
   ask,
@@ -19,8 +21,27 @@ export default function Characters({
 }) {
   const { editing, setEditing, openEditor, saveEditor } = useRecordEditor("character.save");
   const [guideOpen, setGuideOpen] = useState(false);
-  const characters = data.characters.filter((c) => c.ownerId === data.me.id);
-  const showGuide = guideOpen;
+  const [selected, setSelected] = useState("");
+  const [memberView, setMemberView] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const member = data.me.admin && data.users.find(u => u.id === selected && u.id !== data.me.id);
+  const ownerId = member?.id;
+  const own = !ownerId;
+  const visible = ownerId && memberView?.ownerId === ownerId ? memberView : null;
+  useEffect(() => {
+    if (!ownerId) return;
+    let live = true;
+    setMemberView(null);
+    request("memberCharacters.state",{ownerId}).then(result => {
+      if (live) setMemberView({...result,ownerId});
+    }).catch(error => {
+      if (live) setMemberView({error:error.message,ownerId});
+    });
+    return () => { live = false; };
+  }, [ownerId, request, attempt]);
+  const characters = own ? data.characters.filter(c => c.ownerId === data.me.id) : visible?.characters || [];
+  const name = member?.nickname || member?.username;
+  const showGuide = own && guideOpen;
   const add = () =>
     openEditor({
       name: "",
@@ -32,10 +53,18 @@ export default function Characters({
     <div className="characters-page">
       <Heading
         title="角色資訊"
-        description="管理自己的角色裝備與副本進度"
-        onAdd={add}
+        description={own ? "管理自己的角色裝備與副本進度" : `正在查看 ${name} 的角色資訊（唯讀）`}
+        onAdd={own ? add : undefined}
         addLabel="新增角色"
       />
+      {data.me.admin && <Field label="查看成員">
+        <select value={ownerId || ""} onChange={e=>{setSelected(e.target.value); setMemberView(null);}}>
+          <option value="">我的角色</option>
+          {data.users.filter(u=>u.id!==data.me.id).map(u=><option key={u.id} value={u.id}>
+            {u.nickname ? `${u.nickname}（${u.username}）` : u.username}
+          </option>)}
+        </select>
+      </Field>}
       <div className="personal-toolbar">
         <div className="compact-reset">
           <span>
@@ -44,11 +73,11 @@ export default function Characters({
           </span>
           <small>台灣時間</small>
         </div>
-        <PlayTimesEditor days={data.me.playTimes} mutate={mutate} />
-        <Button onClick={() => setGuideOpen(true)}>
+        {own && <PlayTimesEditor days={data.me.playTimes} mutate={mutate} />}
+        {own && <Button onClick={() => setGuideOpen(true)}>
           <BookOpen size={16} />
           使用指南
-        </Button>
+        </Button>}
       </div>
       {showGuide && (
         <section className="onboarding" aria-label="新手使用指南">
@@ -102,9 +131,18 @@ export default function Characters({
           </div>
         </section>
       )}
-      <div className="roster-summary">
-        我的角色 · {characters.length} 個角色
-      </div>
+      {!own && visible?.characters && <details>
+        <summary>每週可玩時間（台灣時間）</summary>
+        {weekdays.map((label,i)=>{
+          const ranges=visible.playTimes?.[i];
+          return <p key={label}>{label} · {ranges == null ? "未設定" : ranges.length ? ranges.map(([a,b])=>a+"–"+(b==="00:00" ? "24:00" : b)).join("、") : "整天無法遊玩"}</p>;
+        })}
+      </details>}
+      {!own && !visible && <p role="status">讀取成員角色中…</p>}
+      {visible?.error && <p role="alert">{visible.error} <Button onClick={()=>setAttempt(n=>n+1)}>重試</Button></p>}
+      {(own || visible?.characters) && <div className="roster-summary">
+        {own ? "我的角色" : name+" 的角色"} · {characters.length} 個角色
+      </div>}
       {characters.length ? (
         <div className="personal-character-grid">
           {characters.map((c) => (
@@ -114,7 +152,7 @@ export default function Characters({
               professions={data.professions || []}
               dungeons={data.dungeons}
               quantityTypes={data.quantityTypes}
-              canEdit={true}
+              canEdit={own}
               busy={busy}
               pending={pendingChanges[c.id]}
               failed={failedChanges[c.id]}
@@ -132,10 +170,10 @@ export default function Characters({
             />
           ))}
         </div>
-      ) : !showGuide ? (
+      ) : !showGuide && (own || visible?.characters) ? (
         <Empty
           title="尚未建立角色"
-          description="點選右上方「新增角色」，開始記錄你的角色資訊。"
+          description={own ? "點選右上方「新增角色」，開始記錄你的角色資訊。" : "這位成員尚未建立角色。"}
         />
       ) : null}
       {editing && (

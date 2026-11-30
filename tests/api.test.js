@@ -313,6 +313,13 @@ test("retired groups cannot reveal characters and onboarding persists per accoun
   const other = await fetch(url, { headers: { cookie: b.cookie } }).then((r) =>
     r.json(),
   );
+  const ownerId = own.me.id;
+  await call("character.quickSave",{id:own.characters[0].id,details:{raidOptIn:true,note:"出團用"}},a.cookie);
+  assert.equal((await call("memberCharacters.state",{ownerId},b.cookie)).status,403);
+  const snapshot=await call("memberCharacters.state",{ownerId},adminCookie);
+  assert.equal(snapshot.status,200);
+  assert.deepEqual(snapshot.data.characters.map(c=>[c.name,c.raidOptIn,c.note]),[["SecretA",true,"出團用"]]);
+  assert.equal((await call("memberCharacters.state",{ownerId:b.data.me.id},adminCookie)).data.characters.length,0);
   assert.equal(own.me.onboardingCompleted, true);
   assert.equal(other.me.onboardingCompleted, undefined);
   assert.equal(other.characters.length, 0);
