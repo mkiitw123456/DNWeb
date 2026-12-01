@@ -62,6 +62,6 @@ export default function Observatory(props) {
       document.removeEventListener("visibilitychange",sync);camp?.dispose();
     };
   },[flat]);
-  return <>{flat?<NightSky {...props}/>:<canvas ref={canvas} className="summit-view" role="img" tabIndex={0} aria-label="山頂營地，拖曳或用方向鍵轉頭環視"/>}
+  return <>{flat?<NightSky {...props}/>:<canvas ref={canvas} className="summit-view" role="img" tabIndex={0} aria-label="山頂營地，拖曳或用方向鍵轉動星空"/>}
     <button type="button" className="summit-switch" onClick={()=>setFlat(v=>!v)}>{flat?"切換立體":"切換平面"}</button></>;
 }

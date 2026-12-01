@@ -290,7 +290,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     stars >= constellation.cost;
   const population = tank
     ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`
-    : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 24} 座`;
+    : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 25} 座`;
   const draw = async (payload = {}) => {
     if (drawing || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
     const count = payload.count || 1;
@@ -313,7 +313,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </div>
         <h2 id="aquarium-title">{tank ? "潮汐水族箱" : "山頂觀星台"}</h2>
         {tank && <p>{full ? "魚缸滿座了，新抽到的魚會接替一尾夥伴。" : "每天簽到抽一尾魚，加入公會魚缸與你的圖鑑。"}</p>}
-        {sky && <p>每日簽到送一次免費觀星；用星星加抽，收集碎片點亮 24 座星座。</p>}
+        {sky && <p>每日簽到送一次免費觀星；用星星加抽，收集碎片點亮星座圖鑑。</p>}
         <div className="aquarium-actions">
           <Button primary={!checkedInToday} disabled={drawing || checkedInToday} onClick={() => onCheckIn(scene)}>
             {checkedInToday ? <Check size={15} /> : <Icon size={15} />}
@@ -323,18 +323,18 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
             {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
             {playing ? "暫停" : "播放"}{motionName}
           </Button>
-          {tank && <Button type="button" onClick={serve} disabled={busy || feeding || !!meal || !fishCount || stars < 1}
-            title="消耗 1 顆星星餵魚">{meal || feeding ? "餵食中…" : "餵魚 · 1 星"}</Button>}
+          {tank && <Button type="button" onClick={serve} disabled={busy || feeding || !!meal || !fishCount || stars < 3}
+            title="消耗 3 顆星星餵魚">{meal || feeding ? "餵食中…" : "餵魚 · 3 星"}</Button>}
           {tank && <Button type="button" onClick={()=>setGuideOpen(true)}><BookOpen size={14} />魚種圖鑑</Button>}
           {sky && <>
             <Button primary disabled={drawing || !constellation?.freeAvailable} onClick={() => draw()}>
               <Stars size={14} />{constellation?.freeAvailable ? "免費觀星" : "今日已免費觀星"}
             </Button>
             <Button disabled={drawing || !canPay} onClick={() => draw({ paid: true })}>
-              <Sparkles size={14} />抽取星卡消耗{(constellation?.cost ?? 5) === 5 ? "五" : constellation.cost}星
+              <Sparkles size={14} />抽取星卡消耗{constellation?.cost ?? 3}星
             </Button>
             <Button disabled={drawing || !constellation || stars < constellation.cost * 10} onClick={() => draw({ paid: true, count: 10 })}>
-              <Stars size={14}/>十連抽 · {(constellation?.cost ?? 5) * 10} 星
+              <Stars size={14}/>十連抽 · {(constellation?.cost ?? 3) * 10} 星
             </Button>
             <Button type="button" disabled={drawing} onClick={()=>setStarGuideOpen(true)}><BookOpen size={14} />星座圖鑑</Button>
           </>}
@@ -347,7 +347,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </button>}
         {sky && <div className="daily-star" aria-live="polite">
           <Stars size={22} aria-hidden="true" />
-          <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? 24} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
+          <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? 25} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
         </div>}
       </div>
       <div className="aquarium-stage">
@@ -355,7 +355,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}
-          <span>/ {tank ? capacity : constellation?.total ?? 24}</span>
+          <span>/ {tank ? capacity : constellation?.total ?? 25}</span>
         </span>
       </div>
       {guideOpen && <FishGuide aquarium={aquarium} onClose={()=>setGuideOpen(false)} />}

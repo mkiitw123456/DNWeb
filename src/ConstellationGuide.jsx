@@ -45,7 +45,8 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
                   <div className="constellation-pips" aria-hidden="true">
                     {Array.from({ length: entry.need }, (_, i) => <i key={i} className={i < entry.fragments ? "on" : ""} />)}
                   </div>
-                  {!entry.lit && (
+                  {entry.tier === "ancient" && <small>限抽卡蒐集</small>}
+                  {!entry.lit && entry.tier !== "ancient" && (
                     <div className="constellation-entry-actions">
                       <button
                         type="button"

@@ -43,10 +43,10 @@ before(async () => {
 });
 after(() => rm(folder, { recursive: true, force: true }));
 
-test("view exposes all 24 constellations and free draw unlocks after check-in", async () => {
+test("view exposes all 25 constellations and free draw unlocks after check-in", async () => {
   const user = users[1];
   const before = await viewOf(user);
-  assert.equal(before.constellation.total, 24);
+  assert.equal(before.constellation.total, 25);
   assert.equal(before.constellation.entries.length, constellations.length);
   assert.equal(before.constellation.freeAvailable, false);
   await assert.rejects(draw(user, before.aquarium.day), { status: 409 });
@@ -115,9 +115,9 @@ test("full collection turns new fragments into dust, which can buy fragments or 
 });
 
 test("unit rolls select tiers across all 100 percentile buckets", () => {
-  const counts = { common: 0, rare: 0, legend: 0 };
+  const counts = { common: 0, rare: 0, legend: 0, ancient: 0 };
   for (let i = 0; i < 100; i++) counts[tierFromRate((i + 0.5) / 100).id]++;
-  assert.deepEqual(counts, { common: 60, rare: 30, legend: 10 });
+  assert.deepEqual(counts, { common: 55, rare: 30, legend: 10, ancient: 5 });
   assert.equal(tierFromRate(0.6).id, "rare");
   assert.equal(tierFromRate(0.9).id, "legend");
 });
@@ -161,7 +161,7 @@ test("invalid day, short balance and malformed submission are rejected", async (
 test("ten draws guarantee two actual gold cards across every possible starting position", async () => {
   const user = users[5], day = await dayOf(user);
   for (let start = 0; start < 20; start++) {
-    await patchMember(user.id, {total:50, starPity:start});
+    await patchMember(user.id, {total:30, starPity:start});
     const payload = {paid:true,count:10,submissionId:crypto.randomUUID()};
     const result = await draw(user,day,payload);
     assert.equal(result.cards.length,10);
@@ -176,7 +176,7 @@ test("ten draws guarantee two actual gold cards across every possible starting p
     assert.deepEqual(await draw(user,day,payload),result);
     assert.equal((await viewOf(user)).member.total,result.after);
   }
-  await patchMember(user.id,{total:49});
+  await patchMember(user.id,{total:29});
   await assert.rejects(draw(user,day,{paid:true,count:10}),{status:409});
-  assert.equal((await viewOf(user)).member.total,49);
+  assert.equal((await viewOf(user)).member.total,29);
 });

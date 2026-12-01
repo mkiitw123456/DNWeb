@@ -96,7 +96,7 @@ export function feedAquarium(user,day,id,now,roll = randomInt) {
     if (previous) return previous.result;
     const [tank,member] = await Promise.all([readAquarium(db,day,true), db.get("member_"+user.id)]);
     if (!tank?.totalCheckIns) fail("魚缸裡還沒有魚",409);
-    if (!(member?.total >= 1)) fail("餵魚需要 1 顆星星",409);
+    if (!(member?.total >= 3)) fail("餵魚需要 3 顆星星",409);
     const before = Array.from({length:Math.min(capacity,tank.totalCheckIns)},(_,i)=>
       tank.species?.[i] ?? fishCatalog[(i + capacity*Math.floor((tank.totalCheckIns-1-i)/capacity))%4].id);
     const collection = {...member.fishCollection};
@@ -115,7 +115,7 @@ export function feedAquarium(user,day,id,now,roll = randomInt) {
     });
     const at = Math.max(now,(member.lastRecordAt || 0)+1);
     const feeds = (tank.feeds ?? 0)+1;
-    const result = {id,day,at,before,species,feeds,owners:tank.owners ?? [],collection,totalCheckIns:tank.totalCheckIns,balance:member.total-1};
+    const result = {id,day,at,before,species,feeds,owners:tank.owners ?? [],collection,totalCheckIns:tank.totalCheckIns,balance:member.total-3};
     db.set(currentTankKey,{...tank,day,species,feeds});
     db.set("member_"+user.id,{...member,feedProgress:guaranteed >= 0 ? 0 : feedProgress,fishCollection:collection,total:result.balance,lastRecordAt:at});
     db.set(receipt,{memberId:user.id,result,expiresAt:now+2*86400000});

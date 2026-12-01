@@ -15,10 +15,10 @@ export default function StarTenReveal({ result, onDone }) {
     if (!result || shown === 10) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(10); return; }
     const delay = shown === 0 ? Math.max(0, 950 - (performance.now() - started.current))
-      : latest.tier === "legend" ? 700 : latest.tier === "rare" ? 410 : 210;
+      : latest.tier === "ancient" ? 900 : latest.tier === "legend" ? 700 : latest.tier === "rare" ? 410 : 210;
     const timer = setTimeout(() => {
       const tier = result.cards[shown].tier;
-      playSound(tier === "legend" ? "jackpot" : tier === "rare" ? "coin" : "cardPass");
+      playSound(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "cardPass");
       setShown(shown + 1);
     }, delay);
     return () => clearTimeout(timer);

@@ -38,10 +38,11 @@ export default function NightSky({ count, playing, constellations = null }) {
     // Personal constellation grid: 8 columns x 3 rows, lit entries keep their tier color.
     const litPoints = [];
     if (constellations?.length) {
-      constellations.slice(0, 24).forEach((entry, i) => {
+      const columns = Math.ceil(constellations.length / 3);
+      constellations.forEach((entry, i) => {
         if (!Array.isArray(entry.starMap)) return;
-        const ox = (i % 8) * 40 + 4;
-        const oy = Math.floor(i / 8) * 19 + 5;
+        const ox = (i % columns) * (320 / columns) + 4;
+        const oy = Math.floor(i / columns) * 19 + 5;
         const points = entry.starMap.map(([x, y]) => [ox + x * 32, oy + y * 13]);
         ctx.globalAlpha = entry.lit ? 0.95 : 0.16;
         ctx.strokeStyle = entry.lit ? entry.color : "#9aa0bd";

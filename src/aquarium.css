@@ -440,7 +440,7 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .ten-front small { display:block; color:var(--shine); font-size:.75em; }
 .ten-slot.tier-rare { --shine:#f6cc70; }
 .ten-slot.tier-legend { --shine:#ff796f; }
-.ten-slot:is(.tier-rare,.tier-legend)::after { content:""; position:absolute; inset:0; border-radius:6px; pointer-events:none; box-shadow:0 0 15px 2px var(--shine); animation:star-ten-flash .75s ease-out both; }
+.ten-slot:is(.tier-rare,.tier-legend,.tier-ancient)::after { content:""; position:absolute; inset:0; border-radius:6px; pointer-events:none; box-shadow:0 0 15px 2px var(--shine); animation:star-ten-flash .75s ease-out both; }
 .ten-slot.tier-legend::after { animation-duration:1.2s; box-shadow:0 0 22px 4px var(--shine); }
 @keyframes star-deal { from { opacity:0; transform:translateY(-25%) rotate(-9deg) scale(.7); } to { opacity:1; transform:none; } }
 @keyframes star-ten-flash { 0%,15% { opacity:0; } 48% { opacity:1; } 100% { opacity:.35; } }
@@ -466,3 +466,14 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .summit-switch { position:absolute; top:8px; right:8px; border:1px solid #9baab477; border-radius:14px; padding:3px 10px; color:#e5edf9; background:#152038cc; cursor:pointer; font-size:.75rem; }
 .scenery-sky .aquarium-stage:has(.summit-view) { background:linear-gradient(#111b38,#3b4363 51%,#bd9084); }
 .scenery-sky .aquarium-stage::before { display:none; }
+
+.star-card-back.back-ancient {
+  --back-plate: url("/star-card-back-legend.webp");
+  filter: hue-rotate(165deg);
+  color: #ffb8ae;
+}
+.star-draw-slot.back-ancient { --edge: #67ead9; }
+.constellation-result-card.tier-ancient, .constellation-group.tier-ancient { --star-ink: #53dfd1; }
+.ten-slot.tier-ancient { --shine: #60eadb; }
+.reveal-ancient .solo-sky { --sky-light: #63f7db; }
+.reveal-ancient .star-burst { color: #91fff0; filter: drop-shadow(0 0 8px #44c6b8); }

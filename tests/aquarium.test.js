@@ -145,7 +145,7 @@ test("feeding charges once and awards only the feeder's eligible evolved fish", 
   await activityTransaction(async db=>{
     db.set("aquarium_current",{day,totalCheckIns:4,species:["mint","mint","mint","mint"],
       ownerIds:[a.id,b.id,null,a.id],owners:["A","B","A","A"]});
-    db.set("member_"+a.id,{total:2,fishCollection:{mint:2}});
+    db.set("member_"+a.id,{total:6,fishCollection:{mint:2}});
   });
   let rolls=0;
   const roll = limit => limit === 100 ? [5,4][rolls++] : 0;
@@ -154,7 +154,7 @@ test("feeding charges once and awards only the feeder's eligible evolved fish", 
   assert.deepEqual(result.species.slice(0,3),["mint","mint","mint"]);
   assert.ok(fishById.get(result.species[3]).tier>0);
   assert.deepEqual(result.collection,{mint:2,[result.species[3]]:1});
-  assert.equal(result.balance,1);
+  assert.equal(result.balance,3);
   assert.deepEqual(await feedAquarium(a,day,"feed-once",now,roll),result);
   await feedAquarium(a,day,"again",now,()=>99);
   await assert.rejects(()=>feedAquarium(a,day,"broke",now),{status:409});
@@ -168,7 +168,7 @@ test("the fifteenth feed banks a guaranteed evolution until an owned fish is eli
   const [a,b] = users, day="2030-02-02", now=Date.parse(day+"T12:00:00+08:00");
   await activityTransaction(async db=>{
     db.set("aquarium_current",{day,totalCheckIns:2,species:["mint","mint"],ownerIds:[b.id,b.id]});
-    db.set("member_"+a.id,{total:4,feedProgress:13});
+    db.set("member_"+a.id,{total:9,feedProgress:13});
   });
   const feed = id => feedAquarium(a,day,id,now,limit=>limit-1);
   await feed("feed14");

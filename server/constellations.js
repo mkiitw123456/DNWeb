@@ -9,7 +9,7 @@ import {
 } from "../shared/constellation-catalog.js";
 import { fail, text } from "./domain.js";
 
-export const STAR_DRAW_COST = 5;
+export const STAR_DRAW_COST = 3;
 export const STAR_FRAGMENT_DUST = 10;
 export const STAR_LIGHT_DUST = 40;
 export const STAR_DUPLICATE_DUST = 2;
@@ -147,6 +147,7 @@ function exchangeOutcome(member, p) {
   const constellationId = text(p.constellationId, "星座", 80);
   const chosen = constellationById.get(constellationId);
   if (!chosen) fail("找不到指定的星座", 404);
+  if (chosen.tier === "ancient") fail("上古星卡只能透過抽卡蒐集", 409);
   const fragments = fragmentsOf(member);
   if (isLit(fragments, chosen)) fail("此星座已點亮", 409);
   const dust = Number.isSafeInteger(member.starDust) ? member.starDust : 0;
@@ -225,7 +226,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
       : `${outcome.chosen.lore}（${outcome.fragments[outcome.chosen.id] || 0} / ${outcome.chosen.need}）`;
     if (count === 10) {
       title = "星卡十連抽";
-      summary = `十連抽 · ${gold} 張金卡、${cards.filter(c => c.tier === "legend").length} 張紅卡`;
+      summary = `十連抽 · ${gold} 張金卡、${cards.filter(c => c.tier === "legend").length} 張紅卡、${cards.filter(c => c.tier === "ancient").length} 張上古卡`;
       details = cards.map(c => c.constellationName).join("、");
     }
     member.starDraws = state;

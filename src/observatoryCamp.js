@@ -16,7 +16,10 @@ export function createCamp(canvas) {
   const camera = new T.PerspectiveCamera(59,1,.08,150);
   camera.position.set(0,1.7,6.7);
   camera.rotation.order="YXZ";
-  let yaw=0, pitch=.015;
+  camera.rotation.x=.015;
+  const skyDome=new T.Group();
+  skyDome.rotation.order="XYZ";
+  scene.add(skyDome);
   const materials=new Map();
   function material(color,lit=true) {
     const key=color+":"+lit;
@@ -44,6 +47,53 @@ export function createCamp(canvas) {
   moonlight.position.set(-6,9,4);scene.add(moonlight);
   // Closed, opaque terrain; the depth buffer resolves walls, feet and slopes.
   mesh(new T.CylinderGeometry(13,15,3,32),0x646557,0,-1.5,0);
+  // Give the meadow a continuous surface, leaving a worn track from the cabin to the fire.
+  let seed=3029;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  function grassCover(x,z){
+    const t=clamp(((x+2.26)*2.81+(z+.28)*1.83)/11.245,0,1);
+    const path=Math.hypot(x+2.26-2.81*t,z+.28-1.83*t)-.48;
+    const clearing=Math.hypot(x-.55,z-1.55)-.98;
+    return clamp(Math.min(path,clearing)*1.8,0,1);
+  }
+  const positions=[],colors=[];
+  const soil=new T.Color("#726953"),turf=new T.Color("#515f46");
+  const vertices=new Map();
+  function meadowCorner(i,j){
+    const key=i+":"+j;
+    if(!vertices.has(key)){
+      const x=i*.5+(random()-.5)*.22,z=j*.5+(random()-.5)*.22;
+      const shade=soil.clone().lerp(turf,grassCover(x,z)).multiplyScalar(.85+.23*random());
+      vertices.set(key,{x,z,shade});
+    }
+    return vertices.get(key);
+  }
+  for(let i=-22;i<22;i++)for(let j=-22;j<14;j++){
+    if(Math.hypot(i*.5,j*.5)>11)continue;
+    const a=meadowCorner(i,j),b=meadowCorner(i+1,j),c=meadowCorner(i,j+1),d=meadowCorner(i+1,j+1);
+    for(const v of [a,c,b,b,c,d]){positions.push(v.x,.009,v.z);colors.push(v.shade.r,v.shade.g,v.shade.b);}
+  }
+  const meadow=new T.BufferGeometry();
+  meadow.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  meadow.setAttribute("color",new T.Float32BufferAttribute(colors,3));meadow.computeVertexNormals();
+  const meadowMaterial=new T.MeshLambertMaterial({vertexColors:true});
+  // Kept separate from the solid-color meshes, which have no color attribute.
+  const grassBlades=[],bladeColors=[];
+  for(let i=0;i<530;i++){
+    const x=random()*17-8.5,z=random()*13-8;
+    if(grassCover(x,z)<.65 || (Math.sin(x*2+z)+Math.cos(z*1.7-x))<-.6)continue;
+    const hue=new T.Color(["#68805a","#819069","#5c765a"][i%3]);
+    for(let j=0;j<5;j++){
+      const a=random()*circle,dx=Math.cos(a),dz=Math.sin(a),w=.018+random()*.035;
+      const bx=x+.11*dx,bz=z+.11*dz;
+      grassBlades.push(bx-dz*w,.012,bz+dx*w,bx+dz*w,.012,bz-dx*w,bx+.09*dx,.08+random()*.15,bz+.09*dz);
+      for(const light of [.62,.72,1.15])bladeColors.push(hue.r*light,hue.g*light,hue.b*light);
+    }
+  }
+  const blades=new T.BufferGeometry();
+  blades.setAttribute("position",new T.Float32BufferAttribute(grassBlades,3));
+  blades.setAttribute("color",new T.Float32BufferAttribute(bladeColors,3));
+  const bladeMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   for(let i=0;i<42;i++){
     const a=i*2.39996,r=32+i%6*2, h=5+(i*17%13);
     const mt=mesh(new T.ConeGeometry(8+i%5,h,5),["#626784","#737995","#444e68"][i%3],r*Math.cos(a),h/2-2,r*Math.sin(a));
@@ -115,6 +165,7 @@ export function createCamp(canvas) {
     scene.add(new T.Mesh(mergeGeometries(geometries),surface));
     geometries.forEach(g=>g.dispose());
   }
+  scene.add(new T.Mesh(meadow,meadowMaterial),new T.Mesh(blades,bladeMaterial));
   const flames=Array.from({length:5},(_,i)=>{
     const a=i*2.4;return mesh(new T.ConeGeometry(i ? .14 : .25,i ? .47 : .78,5),["#ff9d41","#ffce6b","#ff7636"][i%3],
       i ? .21*Math.cos(a) : 0,i ? .39 : .54,i ? .14*Math.sin(a) : 0,fire,false);
@@ -127,11 +178,11 @@ export function createCamp(canvas) {
     const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
     return new T.Points(g,new T.PointsMaterial({color,size,sizeAttenuation:false,fog:false}));
   }
-  const starfield=points(stars,"#d5dfef",1.5);scene.add(starfield);
-  const moon=mesh(new T.IcosahedronGeometry(2.3,1),"#ffe9b8",0,0,0,scene,false);moon.position.copy(skyPoint(.58,.36,92));
-  const skyGroup=new T.Group();scene.add(skyGroup);
+  const starfield=points(stars,"#d5dfef",1.5);skyDome.add(starfield);
+  const moon=mesh(new T.IcosahedronGeometry(2.3,1),"#ffe9b8",0,0,0,skyDome,false);moon.position.copy(skyPoint(.58,.36,92));
+  const skyGroup=new T.Group();skyDome.add(skyGroup);
   const meteor=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(2,1,0)]),
-    new T.LineBasicMaterial({color:0xffedca,fog:false}));scene.add(meteor);
+    new T.LineBasicMaterial({color:0xffedca,fog:false}));skyDome.add(meteor);
   let entries=null,count=-1,newStar=null,arrival=-2;
   const releaseGeometry=obj=>{obj.geometry?.dispose();if(obj.material && !obj.isMesh)obj.material.dispose();};
   function updateSky(data,time){
@@ -139,7 +190,7 @@ export function createCamp(canvas) {
     const added=count>=0 && count<data.count && data.playing;
     entries=data.constellations;count=data.count;
     skyGroup.traverse(releaseGeometry);skyGroup.clear();newStar=null;
-    (entries||[]).slice(0,24).forEach((e,i)=>{
+    (entries||[]).forEach((e,i)=>{
       if(!e.starMap?.length)return;
       const coords=e.starMap.map(([x,y])=>skyPoint(i%12*circle/12-.16+x*.25,.14+Math.floor(i/12)*.23+y*.14));
       const color=e.lit?e.color:"#65738e";
@@ -161,10 +212,10 @@ export function createCamp(canvas) {
     sparks.forEach((spark,i)=>{const t=(time*.75+i/6)%1;spark.position.set(.14*Math.sin(i*9+t*4),.33+t*.94,.13*Math.cos(i*5+t*3));spark.scale.setScalar(Math.sin(t*Math.PI));});
     firelight.intensity=13+1.2*Math.sin(time*7);
     const t=time%16;meteor.visible=t<.85;if(meteor.visible)meteor.position.copy(skyPoint(.48-t*.42,.45-t*.22,86));
-    camera.rotation.set(pitch,yaw,0,"YXZ");renderer.render(scene,camera);
+    renderer.render(scene,camera);
   }
-  return {paint,turn(dx,dy){yaw+=dx;pitch=clamp(pitch+dy,-.6,1.1);},
+  return {paint,turn(dx,dy){skyDome.rotation.y-=dx;skyDome.rotation.x=clamp(skyDome.rotation.x-dy,-.6,.6);},
     resize(w,h){renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5,1200/w));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();},
-    dispose(){scene.traverse(releaseGeometry);materials.forEach(m=>m.dispose());renderer.dispose();}
+    dispose(){scene.traverse(releaseGeometry);materials.forEach(m=>m.dispose());meadowMaterial.dispose();bladeMaterial.dispose();renderer.dispose();}
   };
 }

@@ -66,7 +66,7 @@ export default function StarDrawReveal({ result, onDone }) {
       if (winnerFace.current) winnerFace.current.hidden = angle < 630;
       if (progress === 1 && winnerFace.current) {
         const tier = confirmed.current.tier;
-        playSound(tier === "legend" ? "jackpot" : tier === "rare" ? "coin" : "steady");
+        playSound(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "steady");
         setFinished(true);
       }
       else frame = requestAnimationFrame(paint);
@@ -79,7 +79,7 @@ export default function StarDrawReveal({ result, onDone }) {
     if (finished) onDone();
     else if (result) skip.current = true;
   }
-  const sparks = result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
+  const sparks = result?.tier === "ancient" ? 38 : result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
     <dialog className={`star-draw reveal-${result?.tier || "pending"}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); advance(); }}>

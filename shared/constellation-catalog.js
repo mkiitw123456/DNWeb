@@ -1,8 +1,9 @@
 // 24 constellations are permanent collection entries: id is stored on the member.
 export const constellationTiers = [
-  { id: "common", name: "普通", rate: 60, need: 2, color: "#8bbba5" },
+  { id: "common", name: "普通", rate: 55, need: 2, color: "#8bbba5" },
   { id: "rare", name: "稀有", rate: 30, need: 3, color: "#71c4ed" },
   { id: "legend", name: "傳說", rate: 10, need: 5, color: "#edbd65" },
+  { id: "ancient", name: "上古", rate: 5, need: 10, color: "#53dfd1" },
 ];
 
 const tierById = new Map(constellationTiers.map((t) => [t.id, t]));
@@ -36,6 +37,7 @@ export const constellations = [
   star("draco", "天龍座", "legend", [[0.1,0.74],[0.24,0.5],[0.42,0.38],[0.6,0.46],[0.76,0.28],[0.9,0.42],[0.7,0.72]], "長長的星軀盤過北斗，龍頭藏在織女附近。"),
   star("perseus", "英仙座", "legend", [[0.14,0.7],[0.32,0.44],[0.5,0.28],[0.68,0.44],[0.86,0.7],[0.5,0.6]], "大陵五會週期性變暗，像神祇眨眼。"),
   star("pavo", "孔雀座", "legend", [[0.12,0.56],[0.32,0.32],[0.5,0.5],[0.68,0.28],[0.88,0.56],[0.5,0.78]], "南天尾羽張開時，幾顆亮星像鑲在羽尖。"),
+  star("she-yilang", "蛇一郎", "ancient", [[0.18,0.7],[0.43,0.78],[0.58,0.58],[0.35,0.4],[0.51,0.22],[0.78,0.13]], "藍白色的小守衛盤起尾巴，舉起比自己還高的古劍。劍鋒掠過夜空時，群星便映出一道青光。"),
 ];
 
 export const constellationById = new Map(constellations.map((c) => [c.id, c]));
