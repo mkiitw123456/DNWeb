@@ -279,9 +279,9 @@ export default function Lobby({
             dust: result.dust, pity: result.pity, ...(result.free ? { freeUsed: true, freeAvailable: false } : {}) } };
       });
       if (mounted.current) refresh().catch(handleError);
-      notify(type === "star.draw"
-        ? `觀星完成 · ${result.summary}`
-        : `${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
+      if (type === "star.exchange") {
+        notify(`${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
+      }
       return result;
     } catch (e) {
       if (e.status >= 400 && e.status < 500 && e.status !== 408) pendingStarRequests.current.delete(key);
