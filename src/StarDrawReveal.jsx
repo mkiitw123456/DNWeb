@@ -1,80 +1,82 @@
 import { StarCardBack } from "./StarCard.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { constellations, constellationById, constellationsByTier, tierFromRate } from "../shared/constellation-catalog.js";
-
-// Fifteen slots at five per second, then three more at a declining speed.
-const landing = 18;
-const slowStart = 3000;
-const stop = 4200;
-const spinDuration = 1500;
 
 export default function StarDrawReveal({ result, onDone }) {
   const dialog = useRef(null);
   const track = useRef(null);
   const winnerFace = useRef(null);
+  const confirmed = useRef(null);
+  const skip = useRef(false);
+  const [landing, setLanding] = useState(-1);
   const [finished, setFinished] = useState(false);
-  const [deck] = useState(() => Array.from({ length: constellations.length }, (_, index) => {
-    if (index === landing) return constellationById.get(result.constellationId);
-    const tier = tierFromRate(Math.random());
-    const pool = constellationsByTier.get(tier.id);
+  const [deck] = useState(() => constellations.map(() => {
+    const pool = constellationsByTier.get(tierFromRate(Math.random()).id);
     return pool[Math.floor(Math.random() * pool.length)];
   }));
-  const count = constellations.length;
+  useLayoutEffect(() => { confirmed.current = result; }, [result]);
 
   useEffect(() => {
     const modal = dialog.current;
     modal.showModal();
-    return () => modal.close();
-  }, []);
-
-  useEffect(() => {
     const slots = Array.from(track.current.children);
+    const count = slots.length;
     const start = performance.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame;
+    let brakeAt, winner, frame;
     function paint(now) {
-      const elapsed = finished || motion.matches ? stop + spinDuration : now - start;
-      const t = Math.min(1, Math.max(0, (elapsed - slowStart) / (stop - slowStart)));
-      const position = elapsed < slowStart ? elapsed / 200 : landing - 3 * (1 - t) ** 2;
-      const progress = Math.min(1, Math.max(0, (elapsed - stop) / spinDuration));
+      const elapsed = now - start;
+      if (confirmed.current && brakeAt === undefined) {
+        brakeAt = Math.max(3000, Math.ceil(elapsed / 200) * 200);
+        winner = (brakeAt / 200 + 3) % count;
+        setLanding(winner);
+      }
+      const fastFinish = confirmed.current && (skip.current || motion.matches);
+      const t = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt) / 1200 || 0));
+      const position = t > 0 ? brakeAt / 200 + 3 - 3 * (1 - t) ** 2 : motion.matches ? 0 : elapsed / 200;
+      const progress = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt - 1200) / 1500 || 0));
       const angle = 720 * (1 - (1 - progress) ** 2);
-      for (const [index, slot] of slots.entries()) {
-        const offset = (index - position + count * 1.5) % count - count / 2;
+      slots.forEach((slot, index) => {
+        const offset = ((index - position + count / 2) % count + count) % count - count / 2;
         const distance = Math.abs(offset);
         slot.hidden = distance >= 1.6;
-        if (slot.hidden) continue;
-        const turn = index === landing ? angle : 0;
-        slot.style.transform = `translate(-50%,-50%) translateX(${offset * 114}%) scale(${1 - Math.min(1, distance) * .12}) rotateY(${-offset * 23 + turn}deg)`;
+        if (slot.hidden) return;
+        slot.style.transform = `translate(-50%,-50%) translateX(${offset * 114}%) scale(${1 - Math.min(1, distance) * .12}) rotateY(${-offset * 23 + (index === winner ? angle : 0)}deg)`;
         slot.style.opacity = String(Math.min(1, (1.6 - distance) * 2.5));
         slot.style.zIndex = String(10 - Math.round(distance * 4));
-      }
-      // Exchange surfaces edge-on during the final turn.
-      winnerFace.current.hidden = angle < 630;
-      if (progress < 1) frame = requestAnimationFrame(paint);
-      else setFinished(true);
+      });
+      if (winnerFace.current) winnerFace.current.hidden = angle < 630;
+      if (progress === 1 && winnerFace.current) setFinished(true);
+      else frame = requestAnimationFrame(paint);
     }
     paint(start);
-    return () => cancelAnimationFrame(frame);
-  }, [count, finished]);
+    return () => { cancelAnimationFrame(frame); modal.close(); };
+  }, []);
 
   function advance() {
     if (finished) onDone();
-    else setFinished(true);
+    else if (result) skip.current = true;
   }
-
+  const sparks = result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
-    <dialog className="star-draw" ref={dialog} aria-label="觀星結果"
+    <dialog className={`star-draw reveal-${result?.tier || "pending"}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); advance(); }}>
+      <div className="star-draw-stage">
       <div className="star-draw-track" ref={track} aria-hidden="true">
-        {deck.map((entry, index) => {
+        {deck.map((decoy, index) => {
+          const entry = index === landing && result ? constellationById.get(result.constellationId) : decoy;
           return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
             <StarCardBack entry={entry} />
-            {index === landing && <img hidden ref={winnerFace} src={`/constellations/${result.constellationId}.webp`} alt="" />}
+            {index === landing && <img hidden ref={winnerFace} src={`/constellations/${entry.id}.webp`} alt="" />}
           </div>;
         })}
       </div>
+      {finished && <div className="star-burst" aria-hidden="true">
+        {Array.from({ length: sparks }, (_, i) => <i key={i} style={{"--direction": `${360*i/sparks}deg`, "--delay": `${i%3*55}ms`, "--reach": `${72 + i%5*16}px`}} />)}
+      </div>}
+      </div>
       <div className="star-draw-caption" aria-live="polite">
-        {finished && <>
+        {finished && result && <>
           <small>{result.tierName} · {result.free ? "免費觀星" : "星卡抽取"}{result.forced && " · 傳說保底"}</small>
           <h2>{result.constellationName}</h2>
           <p>{result.summary}</p>
@@ -82,7 +84,7 @@ export default function StarDrawReveal({ result, onDone }) {
           <small>碎片 {result.fragments} / {result.need}{result.dustDelta > 0 && ` · +${result.dustDelta} 星塵`}{result.bonusStars > 0 && ` · 回饋 ${result.bonusStars} 顆星星`}</small>
         </>}
       </div>
-      <button className="star-draw-action" type="button" onClick={advance}>{finished ? "收下星光" : "略過動畫"}</button>
+      <button className="star-draw-action" type="button" disabled={!result} onClick={advance}>{finished ? "收下星光" : result ? "略過動畫" : "抽取中…"}</button>
     </dialog>
   );
 }

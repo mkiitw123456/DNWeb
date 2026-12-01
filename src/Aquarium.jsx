@@ -285,11 +285,12 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`
     : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 24} 座`;
   const draw = async (payload = {}) => {
-    if (drawing || !onDraw) return;
+    if (drawing || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
     setDrawBusy(true);
+    setReveal({ result: null });
     try {
       const result = await onDraw(payload);
-      if (result) setReveal(result);
+      setReveal(result ? { result } : null);
     } finally {
       setDrawBusy(false);
     }
@@ -357,7 +358,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
       )}
       {reveal && (
         <StarDrawReveal
-          result={reveal}
+          result={reveal.result}
           onDone={() => setReveal(null)}
         />
       )}

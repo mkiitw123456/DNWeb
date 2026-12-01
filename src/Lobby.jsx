@@ -249,23 +249,45 @@ export default function Lobby({
     }
   };
   const starLock = useRef(false);
+  const pendingStarRequests = useRef(new Map());
   const performStar = async (type, payload) => {
     if (starLock.current) return null;
     starLock.current = true;
     setStarBusy(true);
     setError("");
+    const day = view.aquarium.day;
+    const key = JSON.stringify([day, type, payload]);
+    const submissionId = pendingStarRequests.current.get(key) || crypto.randomUUID();
+    pendingStarRequests.current.set(key, submissionId);
+    const cost = type === "star.draw" && payload.paid ? view.constellation.cost : 0;
+    if (cost) onActivityChange(current => current && ({
+      ...current, member: { ...current.member, total: current.member.total - cost, pendingDraw: submissionId }
+    }));
     try {
       const result = await request(type, {
         ...payload,
-        day: view.aquarium.day,
-        submissionId: crypto.randomUUID(),
+        day, submissionId,
       });
-      await refresh();
+      pendingStarRequests.current.delete(key);
+      onActivityChange(current => {
+        if (!current || current.aquarium.day !== day) return current;
+        const guide = current.constellation;
+        const entries = guide.entries.map(entry => entry.id === result.constellationId
+          ? { ...entry, fragments: result.fragments, lit: result.fragments >= entry.need } : entry);
+        return { ...current, member: { ...current.member, total: result.after, pendingDraw: undefined },
+          constellation: { ...guide, entries, litCount: entries.filter(entry => entry.lit).length,
+            dust: result.dust, pity: result.pity, ...(result.free ? { freeUsed: true, freeAvailable: false } : {}) } };
+      });
+      if (mounted.current) refresh().catch(handleError);
       notify(type === "star.draw"
         ? `觀星完成 · ${result.summary}`
         : `${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
       return result;
     } catch (e) {
+      if (e.status >= 400 && e.status < 500 && e.status !== 408) pendingStarRequests.current.delete(key);
+      if (cost) onActivityChange(current => current?.member.pendingDraw === submissionId
+        ? { ...current, member: { ...current.member, total: current.member.total + cost, pendingDraw: undefined } } : current);
+      if (mounted.current) refresh().catch(handleError);
       handleError(e);
       return null;
     } finally {

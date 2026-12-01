@@ -394,3 +394,35 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .star-viewer-card .star-card-back { transform: rotateY(180deg); }
 .star-viewer > p { text-align: center; color: var(--panel-muted); font-size: .85rem; }
 @media (prefers-reduced-motion: reduce) { .star-viewer-card { transition: none; } }
+.star-viewer-grip:disabled { opacity: 1; cursor: default; filter: none; }
+.star-viewer-stage { border-radius: 8px; min-height: min(58dvh, 470px); }
+.star-zoom { display: flex; gap: .75rem; align-items: center; justify-content: center; }
+.star-zoom button { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 50%; width: 2rem; height: 2rem; cursor: pointer; }
+.star-zoom output { min-width: 3rem; text-align: center; }
+.star-draw-stage { position: relative; isolation: isolate; overflow: hidden; }
+.star-burst { position: absolute; inset: 0; pointer-events: none; color: #bbdbff; }
+.reveal-rare .star-burst { color: #ffe09a; }
+.reveal-legend .star-burst { color: #ffad9c; }
+.star-burst i { position: absolute; left: 50%; top: 50%; width: 8px; height: 12px; background: currentColor; opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: constellation-flare 1s ease-out var(--delay) both; }
+@keyframes constellation-flare {
+  from { opacity: 0; transform: rotate(var(--direction)) translateY(-28px) scale(.25); }
+  24% { opacity: 1; }
+  to { opacity: 0; transform: rotate(var(--direction)) translateY(calc(-1 * var(--reach))) scale(1.35); }
+}
+.reveal-rare .star-burst::before, .reveal-legend .star-burst::before, .reveal-legend .star-burst::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: var(--card-width); aspect-ratio: 1; border-radius: 50%;
+  border: 1px solid currentColor; box-shadow: 0 0 14px currentColor, inset 0 0 8px currentColor;
+  animation: constellation-halo 1.1s ease-out both;
+}
+.reveal-legend .star-burst::after { animation-delay: .22s; border-style: dashed; }
+@keyframes constellation-halo {
+  from { opacity: 0; transform: translate(-50%,-50%) scale(.3); }
+  22% { opacity: .85; }
+  to { opacity: 0; transform: translate(-50%,-50%) scale(2.2); }
+}
+@media(prefers-reduced-motion: reduce) {
+  .star-burst { box-shadow: inset 0 0 20px -10px currentColor; }
+  .star-burst::before, .star-burst::after, .star-burst i { display: none; }
+}
