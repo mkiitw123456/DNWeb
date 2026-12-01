@@ -10,7 +10,7 @@ import {
   Compass,
   Sparkles,
   BookOpen,
-  Map,
+  Map as MapIcon,
   Trophy,
   ArrowRight,
   Check,
@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Button, Field, Modal } from "./ui.jsx";
 import "./activities.css";
-const icons = { fortune: Sparkles, quiz: BookOpen, event: Map };
+const icons = { fortune: Sparkles, quiz: BookOpen, event: MapIcon };
 function resultSound(record) {
   if (record.delta < 0) return "penalty";
   if (record.quizCorrect === false) return "smallGain";
