@@ -1,10 +1,17 @@
-.guild-music { position: fixed; top: 14px; right: 184px; z-index: 12; }
-.guild-music > button { width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.guild-music-panel { position: fixed; top: 64px; right: 22px; width: min(360px, calc(100vw - 24px)); padding: 12px; box-sizing: border-box; display: grid; gap: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px #0004; }
-.guild-music-video { aspect-ratio: 16 / 9; min-height: 200px; background: #101014; }
-.guild-music-panel label, .guild-music-panel a { display: flex; align-items: center; gap: 8px; }
-.guild-music-panel input { flex: 1; min-width: 0; }
-.guild-music-panel a { color: var(--accent); overflow-wrap: anywhere; }
+.guild-music { position: fixed; top: 14px; right: 184px; z-index: 12; display: flex; align-items: center; gap: 6px; }
+.guild-music > a, .guild-music-controls, .guild-volume label, .guild-music > small { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; }
+.guild-music > a { display: inline-flex; align-items: center; gap: 5px; padding: 7px 10px; color: var(--accent); max-width: 15em; font-size: .82rem; }
+.guild-music > a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guild-music-controls { display: flex; position: relative; }
+.guild-music-controls button { width: 34px; height: 36px; display: grid; place-items: center; color: inherit; border: 0; background: transparent; cursor: pointer; }
+.guild-music-controls button:disabled { opacity: .55; cursor: default; }
+.guild-volume { position: absolute; top: 100%; right: 0; padding-top: 4px; }
+.guild-volume label { display: flex; align-items: center; gap: 7px; white-space: nowrap; padding: 8px 12px; }
+.guild-volume input { width: 90px; accent-color: var(--accent); }
+.guild-music > small { position: absolute; top: 100%; right: 0; width: max-content; max-width: 70vw; padding: 6px 10px; }
 .guild-music-settings { display: grid; gap: 16px; max-width: 650px; }
 .guild-music-settings button { justify-self: start; }
-@media (max-width: 600px) { .guild-music { top: 10px; right: 146px; } .guild-music-panel { right: 12px; } }
+@media (max-width: 600px) {
+  .guild-music { top: 10px; right: 146px; max-width: calc(100vw - 158px); }
+  .guild-music > a { min-width: 0; max-width: 7em; }
+}

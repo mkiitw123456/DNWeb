@@ -1,14 +1,15 @@
-export const defaultGuildMusic = { id: "kmK86I9dqnY", source: "느린달팽이 @SlowSnails" };
-
-export function youtubeId(input) {
+export function httpsUrl(value) {
   try {
-    const url = new URL(input);
-    if (url.protocol !== "https:") return null;
-    let id;
-    if (url.hostname === "youtu.be") id = url.pathname.slice(1);
-    else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname)) {
-      id = url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.match(/^\/embed\/([^/]+)$/)?.[1];
-    }
-    return /^[\w-]{11}$/.test(id || "") ? id : null;
-  } catch { return null; }
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return url;
+  } catch {}
+  return null;
+}
+
+export function guildMusic(track) {
+  return {
+    source: track?.source || "느린달팽이 @SlowSnails",
+    sourceUrl: track?.sourceUrl || "https://www.youtube.com/watch?v=" + (track?.id || "kmK86I9dqnY"),
+    audioUrl: track?.audioUrl || "",
+  };
 }
