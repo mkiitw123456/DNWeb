@@ -12,6 +12,7 @@ const brakeMs = 2 * brakeSlots * slotMs;
 
 export default function StarDrawReveal({ result, onDone }) {
   const dialog = useRef(null);
+  const title = useRef(null);
   const track = useRef(null);
   const winnerFace = useRef(null);
   const confirmed = useRef(null);
@@ -27,22 +28,24 @@ export default function StarDrawReveal({ result, onDone }) {
   useEffect(() => {
     const modal = dialog.current;
     modal.showModal();
+    title.current.focus({preventScroll: true});
     const slots = Array.from(track.current.children);
     const count = slots.length;
     const start = performance.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let brakeAt, brakeSlot, winner, frame;
+    let brakeAt, brakeSlot, winner, resultAt, frame;
     let lastTick = 0;
     function paint(now) {
       const elapsed = now - start;
       if (confirmed.current && brakeAt === undefined) {
+        resultAt = now;
         brakeAt = Math.max(3000, Math.ceil(elapsed / slotMs) * slotMs);
         brakeSlot = rampSlots + (brakeAt - rampMs) / slotMs;
         winner = (brakeSlot + brakeSlots) % count;
         setLanding(winner);
       }
-      const fastFinish = confirmed.current && (skip.current || motion.matches);
-      const t = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt) / brakeMs || 0));
+      const fastFinish = confirmed.current && (skip.current || (motion.matches && now - resultAt >= 900));
+      const t = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (elapsed - brakeAt) / brakeMs || 0));
       let position = 0;
       if (t > 0) position = brakeSlot + brakeSlots * (1 - (1 - t) ** 2);
       else if (!motion.matches) position = elapsed < rampMs
@@ -51,7 +54,7 @@ export default function StarDrawReveal({ result, onDone }) {
       const crossed = Math.floor(position);
       if (crossed > lastTick && !fastFinish) playSound("cardPass");
       lastTick = crossed;
-      const progress = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt - brakeMs) / 1500 || 0));
+      const progress = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (elapsed - brakeAt - brakeMs) / 1500 || 0));
       const angle = 720 * (1 - (1 - progress) ** 2);
       slots.forEach((slot, index) => {
         const offset = ((index - position + count / 2) % count + count) % count - count / 2;
@@ -84,8 +87,8 @@ export default function StarDrawReveal({ result, onDone }) {
   const sparks = result?.tier === "ancient" ? 38 : result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
     <dialog className={`star-draw celestial-draw reveal-${finished ? result.tier : "pending"}`} ref={dialog} aria-label="觀星結果"
-      onCancel={event => { event.preventDefault(); advance(); }}>
-      <header className="atlas-header"><span aria-hidden="true">✧</span><strong>觀星</strong><span aria-hidden="true">✧</span></header>
+      onCancel={event => { event.preventDefault(); if (finished) onDone(); }}>
+      <header className="atlas-header"><span aria-hidden="true">✧</span><strong ref={title} tabIndex={-1}>觀星</strong><span aria-hidden="true">✧</span></header>
       <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>
       <SkyDial />
       {finished && <DrawConstellation entry={winnerEntry} />}

@@ -93,7 +93,7 @@ export default function App() {
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
   useEffect(() => {
-    syncStars(data?.raidOnly ? null : data?.me.id ?? null, starMember?.total, starMember?.lastRecordAt);
+    syncStars(data?.me.id ?? null, starMember?.total, starMember?.lastRecordAt, !data?.raidOnly);
   }, [data?.me.id, data?.raidOnly, starMember?.total, starMember?.lastRecordAt, syncStars]);
   const lock = useRef(false);
   const revision = useRef(0);
@@ -577,6 +577,11 @@ export default function App() {
           </div>
         </aside>
         <main className="main">
+          {!data.raidOnly && (
+            <p className="motion-help">
+              抽卡或魚缸沒動畫？在 Windows 11 的「設定 → 協助工具 → 視覺效果」開啟「動畫效果」。魚缸若已暫停，按「播放魚群」。
+            </p>
+          )}
           <div key={`${data.me.id}/${page}`} className="view-transition">
             <RecordDraftContext.Provider value={editorDrafts}>
               <Suspense fallback={<div className="loading">正在開啟頁面…</div>}>

@@ -250,6 +250,16 @@ small {
   padding: 30px 32px 60px;
   max-width: 1840px;
 }
+.motion-help {
+  display: grid;
+  align-content: center;
+  min-height: 50px;
+  margin: -70px 0 20px;
+  padding-inline-end: 210px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .heading {
   display: flex;
   align-items: center;
@@ -1332,6 +1342,11 @@ legend {
   .main {
     margin: 0;
     padding: 25px 16px 48px;
+  }
+  .motion-help {
+    min-height: 0;
+    margin: -58px 0 18px;
+    padding-inline-end: 0;
   }
   .heading {
     gap: 10px;

@@ -64,6 +64,7 @@ dialog.celestial-draw {
 .ten-progress i.tier-legend { background:#ff796f; }
 .ten-progress i.tier-ancient { background:#6fe9de; }
 .celestial-draw .ten-flip { transition:transform .52s cubic-bezier(.19,.74,.2,1); }
+.celestial-draw .ten-slot[aria-current="step"] { outline:2px solid var(--shine); outline-offset:2px; }
 .celestial-draw .ten-front { border:1px solid var(--shine); }
 .celestial-draw .ten-front>span { padding:19% 2px 4px; line-height:1.25; background:linear-gradient(transparent,#080d1cf5 65%); }
 .ten-foil {
@@ -85,6 +86,9 @@ dialog.celestial-draw {
   .draw-sky-sign { left:2%; width:18%; }
 }
 @media(prefers-reduced-motion:reduce) {
+  .celestial-draw .ten-flip { transition:none; }
+  .celestial-draw .ten-slot { animation:none; }
+  .celestial-draw .ten-slot::before,.celestial-draw .ten-slot::after { display:none; }
   .celestial-draw .atlas-engraving,.celestial-draw .ten-foil,.celestial-draw .draw-sky-sign * { animation:none; }
   .celestial-draw .ten-foil { display:none; }
 }

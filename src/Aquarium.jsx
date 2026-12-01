@@ -2,7 +2,6 @@ import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import Observatory from "./Observatory.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
-import AquariumMusicPreview from "./AquariumMusicPreview.jsx";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
@@ -325,7 +324,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           <div className="aquarium-season">{tank ? <Waves size={15} /> : <Icon size={15} />}公會簽到 · 每日上午 9 點更新</div>
           <ScenerySelect value={scene} onChange={chooseScene} />
         </div>
-        {tank ? <AquariumMusicPreview /> : <h2 id="aquarium-title">山頂觀星台</h2>}
+        <h2 id="aquarium-title">{tank ? "潮汐水族箱" : "山頂觀星台"}</h2>
         {tank && <p>{full ? "魚缸滿座了，新抽到的魚會接替一尾夥伴。" : "每天簽到抽一尾魚，加入公會魚缸與你的圖鑑。"}</p>}
         {sky && <p>每日簽到送一次免費觀星；用星星加抽，收集碎片點亮星座圖鑑。</p>}
         <div className="aquarium-actions">

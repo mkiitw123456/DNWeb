@@ -1,4 +1,5 @@
 import { playSound } from "./sounds.js";
+import AquariumMusicPlayer from "./AquariumMusicPlayer.jsx";
 import { animateStarTransfer } from "./star-motion.js";
 import {
   createContext,
@@ -18,6 +19,7 @@ export const STAR_ASSET = "/ddstar-reward-star.png";
 export default function StarRewardsProvider({ children }) {
   const [wallet, setWallet] = useState({
     user: null,
+    showStars: false,
     total: 0,
     shown: 0,
     lastRecordAt: 0,
@@ -40,13 +42,14 @@ export default function StarRewardsProvider({ children }) {
   }, []);
 
   const sync = useCallback(
-    (user, total, lastRecordAt = 0) => {
+    (user, total, lastRecordAt = 0, showStars = true) => {
       const w = current.current;
-      if (user !== w.user) {
+      if (user !== w.user || showStars !== w.showStars) {
         cancel();
         setAnnouncement("");
         update({
           user,
+          showStars,
           total: total ?? 0,
           shown: total ?? 0,
           lastRecordAt,
@@ -212,12 +215,15 @@ export default function StarRewardsProvider({ children }) {
       {children}
       {wallet.user && (
         <div ref={layer} popover="manual" className="star-reward-layer">
-          <div className="star-wallet" aria-label={`累積星星 ${wallet.shown}`}>
-            <img ref={target} src={STAR_ASSET} width="34" height="34" alt="" />
-            <div>
-              <small>累積星星</small>
-              <strong>{wallet.shown.toLocaleString("zh-TW")}</strong>
-            </div>
+          <div className="guild-top-tools">
+            <AquariumMusicPlayer key={wallet.user} />
+            {wallet.showStars && <div className="star-wallet" aria-label={`累積星星 ${wallet.shown}`}>
+              <img ref={target} src={STAR_ASSET} width="34" height="34" alt="" />
+              <div>
+                <small>累積星星</small>
+                <strong title={wallet.shown.toLocaleString("zh-TW")}>{wallet.shown.toLocaleString("zh-TW")}</strong>
+              </div>
+            </div>}
           </div>
           <span className="star-announcement" role="status" aria-live="polite">
             {announcement}

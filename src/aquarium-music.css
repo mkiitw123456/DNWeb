@@ -1,0 +1,95 @@
+.guild-player { pointer-events: auto; }
+.guild-player-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--panel-background, var(--surface));
+  color: var(--panel-text, var(--text));
+  box-shadow: 0 4px 14px #0002;
+}
+.guild-player-toggle[aria-expanded="true"], .guild-player-toggle[data-playing="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.guild-player-toggle[data-playing="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.guild-player-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 84px);
+  overflow: auto;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-background, var(--surface));
+  color: var(--panel-text, var(--text));
+  box-shadow: 0 12px 40px #0004;
+}
+.guild-player-panel h2 {
+  display: flex; gap: 8px; align-items: center;
+  margin: 0 0 12px; font-size: 15px; letter-spacing: .04em;
+}
+.guild-player-panel h2 svg { color: var(--accent); }
+.guild-loop-mode {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+  color: var(--panel-muted, var(--muted)); font-size: 11px; font-weight: 400; letter-spacing: 0;
+}
+.guild-track-list { display: grid; gap: 4px; }
+.guild-track-list .guild-track {
+  justify-content: flex-start; gap: 12px; width: 100%; padding: 8px 10px;
+  text-align: start; border: 1px solid transparent; border-radius: 9px;
+  color: inherit; box-shadow: none; background: transparent;
+}
+.guild-track-list .guild-track:hover, .guild-track-list .guild-track:focus-visible {
+  background: var(--hover);
+}
+.guild-track-list .guild-track[aria-current="true"] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.guild-track[aria-current="true"] > svg { color: var(--accent); }
+.guild-track span { min-width: 0; }
+.guild-track strong, .guild-track small { display: block; overflow-wrap: anywhere; }
+.guild-track small { font-size: 11px; color: var(--panel-muted, var(--muted)); }
+.guild-scrub, .guild-volume {
+  display: flex; align-items: center; gap: 9px; min-height: 29px;
+  font-size: 11px; font-variant-numeric: tabular-nums;
+  color: var(--panel-muted, var(--muted));
+}
+.guild-scrub { margin-top: 9px; }
+.guild-volume { margin: 9px 0 5px; }
+.guild-scrub + .guild-volume { margin-top: 0; }
+.guild-player-panel input[type="range"] {
+  flex: 1; width: 0; min-width: 0; min-height: 24px; margin: 0; padding: 0;
+  cursor: pointer; accent-color: var(--accent);
+}
+.guild-player-links {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 4px 10px; border-top: 1px solid var(--border); padding-top: 5px;
+}
+.guild-player-links a, .guild-player-links button {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: 12px;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--panel-muted, var(--muted)); text-underline-offset: 3px;
+}
+.guild-player-links :is(button,a):hover { color: var(--accent); }
+.guild-player-panel .guild-music-error { margin: 6px 0 0; font-size: 12px; }
