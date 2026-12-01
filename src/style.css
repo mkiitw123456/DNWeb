@@ -255,10 +255,17 @@ small {
   align-content: center;
   min-height: 50px;
   margin: -70px 0 20px;
-  padding-inline-end: 210px;
+  padding-inline-end: 280px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
+}
+@media (min-width: 701px) and (max-width: 980px) {
+  .motion-help {
+    min-height: 0;
+    margin: -6px 0 16px;
+    padding-inline-end: 0;
+  }
 }
 .heading {
   display: flex;
