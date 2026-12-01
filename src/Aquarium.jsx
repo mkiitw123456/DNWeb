@@ -280,7 +280,6 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const catchOfDay = fishById.get(aquarium.todayFish);
   const drawing = busy || drawBusy || !!reveal;
   const canPay = constellation &&
-    constellation.paidUsed < constellation.dailyPaidLimit &&
     stars >= constellation.cost;
   const population = tank
     ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`

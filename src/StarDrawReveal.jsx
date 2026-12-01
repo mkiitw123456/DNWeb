@@ -1,5 +1,6 @@
+import { StarCardBack } from "./StarCard.jsx";
 import { useEffect, useRef, useState } from "react";
-import { constellations } from "../shared/constellation-catalog.js";
+import { constellations, constellationById, constellationsByTier, tierFromRate } from "../shared/constellation-catalog.js";
 
 // Fifteen slots at five per second, then three more at a declining speed.
 const landing = 18;
@@ -12,7 +13,12 @@ export default function StarDrawReveal({ result, onDone }) {
   const track = useRef(null);
   const winnerFace = useRef(null);
   const [finished, setFinished] = useState(false);
-  const winner = constellations.findIndex(entry => entry.id === result.constellationId);
+  const [deck] = useState(() => Array.from({ length: constellations.length }, (_, index) => {
+    if (index === landing) return constellationById.get(result.constellationId);
+    const tier = tierFromRate(Math.random());
+    const pool = constellationsByTier.get(tier.id);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }));
   const count = constellations.length;
 
   useEffect(() => {
@@ -60,16 +66,9 @@ export default function StarDrawReveal({ result, onDone }) {
     <dialog className="star-draw" ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); advance(); }}>
       <div className="star-draw-track" ref={track} aria-hidden="true">
-        {constellations.map((_, index) => {
-          const entry = constellations[(winner + index - landing + count) % count];
-          const points = entry.starMap.map(([x, y]) => [x * 100, y * 100]);
-          return <div key={entry.id} className={`star-draw-slot back-${entry.tier}`} hidden>
-            <div className="star-draw-back">
-              <svg viewBox="0 0 100 100" fill="currentColor">
-                <polyline points={points.map(p => p.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.1" />
-                {points.map(([x,y], i) => <circle key={i} cx={x} cy={y} r="2.6" />)}
-              </svg>
-            </div>
+        {deck.map((entry, index) => {
+          return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
+            <StarCardBack entry={entry} />
             {index === landing && <img hidden ref={winnerFace} src={`/constellations/${result.constellationId}.webp`} alt="" />}
           </div>;
         })}

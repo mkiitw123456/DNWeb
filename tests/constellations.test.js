@@ -5,9 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { activityAction, activityView } from "../server/activities.js";
 import { activityTransaction } from "../server/activity-store.js";
-import { constellations } from "../shared/constellation-catalog.js";
+import { constellations, tierFromRate } from "../shared/constellation-catalog.js";
 import {
-  STAR_DAILY_PAID_LIMIT,
   STAR_DRAW_COST,
   STAR_FRAGMENT_DUST,
   STAR_LIGHT_DUST,
@@ -65,14 +64,14 @@ test("view exposes all 24 constellations and free draw unlocks after check-in", 
   assert.equal(updated.constellation.drawsToday, 1);
 });
 
-test("paid draws cost stars, cap per day, and never alter the weekly board", async () => {
+test("paid draws cost stars beyond the former daily limit, and never alter the weekly board", async () => {
   const user = users[2];
   await checkIn(user);
   await grant(user, 200);
   const baseline = await viewOf(user);
   const starting = baseline.member.total;
   const results = [];
-  for (let i = 0; i < STAR_DAILY_PAID_LIMIT; i++) {
+  for (let i = 0; i < 12; i++) {
     const result = await draw(users[2], await dayOf(user), { paid: true });
     assert.equal(result.free, false);
     assert.equal(result.delta, -STAR_DRAW_COST + result.bonusStars);
@@ -80,10 +79,10 @@ test("paid draws cost stars, cap per day, and never alter the weekly board", asy
   }
   const view = await viewOf(user);
   assert.equal(view.member.total, starting + results.reduce((n, r) => n + r.delta, 0));
-  assert.equal(view.constellation.paidUsed, STAR_DAILY_PAID_LIMIT);
+  assert.equal(view.constellation.paidUsed, 12);
   assert.equal(view.weekly, baseline.weekly);
   assert.equal(view.weeklyCount, baseline.weeklyCount);
-  await assert.rejects(draw(user, await dayOf(user), { paid: true }), { status: 409 });
+  assert.equal(view.constellation.freeAvailable, true);
 });
 
 test("full collection turns new fragments into dust, which can buy fragments or light a constellation", async () => {
@@ -113,6 +112,14 @@ test("full collection turns new fragments into dust, which can buy fragments or 
   await assert.rejects(activityAction(user, users, "star.exchange", {
     day, submissionId: crypto.randomUUID(), mode: "fragment", constellationId: "orion",
   }, now), { status: 409 });
+});
+
+test("unit rolls select tiers across all 100 percentile buckets", () => {
+  const counts = { common: 0, rare: 0, legend: 0 };
+  for (let i = 0; i < 100; i++) counts[tierFromRate((i + 0.5) / 100).id]++;
+  assert.deepEqual(counts, { common: 60, rare: 30, legend: 10 });
+  assert.equal(tierFromRate(0.6).id, "rare");
+  assert.equal(tierFromRate(0.9).id, "legend");
 });
 
 test("nine misses force a legendary constellation and reset pity", async () => {

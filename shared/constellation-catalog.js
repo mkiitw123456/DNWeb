@@ -44,11 +44,12 @@ export const constellationsByTier = new Map(
   constellationTiers.map((t) => [t.id, constellations.filter((c) => c.tier === t.id)]),
 );
 
-export function tierFromRate(roll) {
+export function tierFromRate(unitRoll) {
+  const percent = unitRoll * 100;
   let limit = 0;
   for (const tier of constellationTiers) {
     limit += tier.rate;
-    if (roll < limit) return tier;
+    if (percent < limit) return tier;
   }
   return constellationTiers.at(-1);
 }

@@ -10,7 +10,6 @@ import {
 import { fail, text } from "./domain.js";
 
 export const STAR_DRAW_COST = 5;
-export const STAR_DAILY_PAID_LIMIT = 5;
 export const STAR_FRAGMENT_DUST = 10;
 export const STAR_LIGHT_DUST = 40;
 export const STAR_DUPLICATE_DUST = 2;
@@ -51,7 +50,6 @@ export function constellationView(day, member, checkedInToday = false) {
   return {
     day,
     cost: STAR_DRAW_COST,
-    dailyPaidLimit: STAR_DAILY_PAID_LIMIT,
     freeAvailable: !state.free && checkedInToday,
     freeUsed: state.free,
     paidUsed: state.paid,
@@ -191,11 +189,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     }
     if (free && !checkedInToday)
       fail("先完成今日公會簽到，即可免費觀星一次", 409);
-    if (!free) {
-      if (state.paid >= STAR_DAILY_PAID_LIMIT)
-        fail("今日進階觀星已達上限，明天再來吧", 409);
-      if (previous < STAR_DRAW_COST) fail("星星不足，先去完成今日冒險吧", 409);
-    }
+    if (!free && previous < STAR_DRAW_COST) fail("星星不足，先去完成今日冒險吧", 409);
     state.total += 1;
     if (free) state.free = true;
     else state.paid += 1;

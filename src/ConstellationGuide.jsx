@@ -1,8 +1,10 @@
+import { StarCardViewer } from "./StarCard.jsx";
 import { useState } from "react";
 import { Button, Modal } from "./ui.jsx";
 import { Sparkles, Stars } from "lucide-react";
 
 export default function ConstellationGuide({ constellation, stars, busy, onClose, onExchange }) {
+  const [selected, setSelected] = useState(null);
   const [working, setWorking] = useState(null);
   const [message, setMessage] = useState("");
   const dust = constellation?.dust || 0;
@@ -16,6 +18,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
   };
   if (!constellation) return null;
   return (
+    <>
     <Modal title="星座圖鑑" className="constellation-guide" onClose={onClose}>
       <div className="constellation-guide-stats">
         <span><Stars size={14} /> 已點亮 <strong>{constellation.litCount} / {constellation.total}</strong> 座</span>
@@ -35,7 +38,9 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
               {constellation.entries.filter((entry) => entry.tier === tier.id).map((entry) => (
                 <article key={entry.id} className={`constellation-entry${entry.lit ? " is-lit" : ""}`}
                   style={{ "--star-ink": entry.color }}>
-                  <img className="constellation-art" src={`/constellations/${entry.id}.webp`} alt="" loading="lazy" />
+                  <button className="star-card-open" type="button" aria-label={`查看${entry.name}星卡`} onClick={() => setSelected(entry)}>
+                    <img className="constellation-art" src={`/constellations/${entry.id}.webp`} alt="" loading="lazy" />
+                  </button>
                   <strong>{entry.name}</strong>
                   <small>{entry.lit ? "已點亮" : `${entry.fragments} / ${entry.need} 碎片`}</small>
                   <div className="constellation-pips" aria-hidden="true">
@@ -66,5 +71,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
         ))}
       </div>
     </Modal>
+    {selected && <StarCardViewer entry={selected} onClose={() => setSelected(null)} />}
+    </>
   );
 }

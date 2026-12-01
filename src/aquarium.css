@@ -345,28 +345,18 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
 }
 .star-draw-slot.back-rare { --edge: #eec577; }
 .star-draw-slot.back-legend { --edge: #ee8175; }
-.star-draw-back, .star-draw-slot img {
-  position: absolute;
-  inset: 0;
-  width: 100%; height: 100%;
-  border-radius: 8px;
-  box-sizing: border-box;
+.star-card-back, .star-draw-slot img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: 8px; box-sizing: border-box;
 }
-.star-draw-back {
-  display: grid;
-  place-items: center;
-  color: var(--edge);
-  border: 3px double var(--edge);
-
-  background: radial-gradient(ellipse, #263658, #0d1328 78%);
-  box-shadow: inset 0 0 18px #080c20, 0 4px 10px #070a19;
+.star-card-back {
+  display: grid; place-items: center; color: #b8d5ff;
+  background: #141e2c var(--back-plate, url("/star-card-back-common.webp")) center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 2px currentColor, 0 3px 8px #070a19;
 }
-.star-draw-back::before {
-  content: ""; position: absolute; inset: 6px;
-  border: 1px solid currentColor; opacity: .5;
-  clip-path: polygon(0 0,100% 0,100% 100%,0 100%,0 80%,2% 80%,2% 20%,0 20%);
-}
-.star-draw-back svg { width: 58%; filter: drop-shadow(0 0 5px currentColor); }
+.star-card-back.back-rare { --back-plate: url("/star-card-back.webp"); color: #ffda8a; }
+.star-card-back.back-legend { --back-plate: url("/star-card-back-legend.webp"); color: #ffa090; }
+.star-card-back svg { width: 42%; filter: drop-shadow(0 0 2px currentColor); }
 .star-draw-slot img { object-fit: cover; }
 .star-draw-caption h2 { margin: 5px 0; color: inherit; }
 .star-draw-caption p { margin: 4px 0; font-size: .86rem; }
@@ -385,3 +375,22 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
 @media (prefers-reduced-motion: reduce) {
   .star-draw *, .star-draw *::after, .pixel-constellation.is-lit { animation: none !important; }
 }
+
+.constellation-entry .star-card-open {
+  display: block; padding: 0; background: transparent; border: 0; border-radius: 7px; cursor: zoom-in;
+}
+.star-card-open img { display: block; }
+dialog.star-viewer { width: min(96vw, 480px); }
+.star-viewer-stage { display: grid; place-items: center; padding: 15px 0; overflow: hidden; }
+.star-viewer-grip {
+  position: relative; width: min(72vw, 36dvh, 300px); aspect-ratio: 2/3;
+  display: block; perspective: 900px; touch-action: none; user-select: none;
+  padding: 0; background: transparent; border: 0; cursor: grab;
+}
+.star-viewer-grip:active { cursor: grabbing; }
+.star-viewer-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .48s ease; pointer-events: none; }
+.star-viewer-card.dragging { transition: none; }
+.star-viewer-card > * { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 8px; }
+.star-viewer-card .star-card-back { transform: rotateY(180deg); }
+.star-viewer > p { text-align: center; color: var(--panel-muted); font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) { .star-viewer-card { transition: none; } }
