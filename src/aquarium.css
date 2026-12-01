@@ -121,6 +121,20 @@
   touch-action: none;
   user-select: none;
 }
+.aquarium-catch-tooltip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -100%);
+  max-width: 95%;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
 .scenery-aquarium canvas.is-dragging { cursor: grabbing; }
 .scenery-aquarium canvas:focus-visible,
 .aquarium-reset-view:focus-visible {

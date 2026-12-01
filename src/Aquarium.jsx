@@ -40,19 +40,22 @@ function useSceneMotion(key, respectReducedMotion = false) {
   return { playing, toggle };
 }
 
-function AquariumScene({ total, capacity, day, playing, species }) {
+function AquariumScene({ total, capacity, day, playing, species, owners }) {
   const canvas = useRef(null);
   const school = useRef(null);
+  const tooltip = useRef(null);
+  const fishOwners = useRef(owners);
   const elapsed = useRef(0);
   const repaint = useRef(null);
   const enabled = useRef(playing);
   const resetView = useRef(null);
 
   useEffect(() => {
+    fishOwners.current = owners;
     enabled.current = playing;
     school.current = reconcileSchool(school.current, total, day, capacity, elapsed.current, playing, species);
     repaint.current?.();
-  }, [total, capacity, day, playing, species]);
+  }, [total, capacity, day, playing, species, owners]);
 
   useEffect(() => {
     const node = canvas.current;
@@ -66,11 +69,34 @@ function AquariumScene({ total, capacity, day, playing, species }) {
     }
     lamp = readLamp();
     let onScreen = true, frame = 0, previous = null;
+    let pointer = null;
+    const tip = tooltip.current;
+    function updateTooltip() {
+      const image = buffer?.image;
+      if (!pointer || !buffer?.fishIds) { tip.hidden = true; return; }
+      const x = Math.floor(pointer.u * image.width), y = Math.floor(pointer.v * image.height);
+      const id = buffer.fishIds[y * image.width + x];
+      if (!id) { tip.hidden = true; return; }
+      const name = fishOwners.current?.[id - 1];
+      const label = name ? `抽到的人：${name}` : "尚無抽取者紀錄";
+      if (tip.textContent !== label) tip.textContent = label;
+      tip.hidden = false;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.max(half, Math.min(stage.clientWidth-half,node.offsetLeft+pointer.u*node.clientWidth))+"px";
+      tip.style.top = Math.max(tip.offsetHeight+2,node.offsetTop+pointer.v*node.clientHeight-8)+"px";
+    }
+    function leave() {
+      pointer = null;
+      if (buffer) buffer.fishIds = null;
+      tip.hidden = true;
+    }
     function paint() {
       if (bed.camera !== camera) renderSeabed(bed, geometry, camera, lamp);
       const { fish, arrivals } = school.current;
+      if (pointer && !buffer.fishIds) buffer.fishIds = new Uint8Array(buffer.pixels.length);
       paintTank(bed, buffer, fish, elapsed.current, arrivals);
       present(buffer.image);
+      if (pointer) updateTooltip();
     }
     function draw(now) {
       frame = 0;
@@ -105,10 +131,17 @@ function AquariumScene({ total, capacity, day, playing, species }) {
       if (!event.isPrimary || event.button !== 0 || drag) return;
       const bounds = node.getBoundingClientRect();
       drag = {id: event.pointerId, x: event.clientX, y: event.clientY, width: bounds.width, height: bounds.height};
+      leave();
       node.setPointerCapture(event.pointerId);
       node.classList.add("is-dragging");
     }
     function moveDrag(event) {
+      if (!drag && event.pointerType !== "touch" && buffer) {
+        pointer = {u:event.offsetX / node.clientWidth, v:event.offsetY / node.clientHeight};
+        if (!buffer.fishIds) paint();
+        else updateTooltip();
+        return;
+      }
       if (event.pointerId !== drag?.id) return;
       const dx = (event.clientX - drag.x) / drag.width;
       const dy = (event.clientY - drag.y) / drag.height;
@@ -163,7 +196,7 @@ function AquariumScene({ total, capacity, day, playing, species }) {
       resume();
     });
     themeObserver.observe(document.documentElement, {attributes:true, attributeFilter:["style","class"]});
-    const controls = {pointerdown: startDrag, pointermove: moveDrag, pointerup: endDrag, pointercancel: endDrag, lostpointercapture: endDrag, keydown: keyDown};
+    const controls = {pointerleave: leave, pointerdown: startDrag, pointermove: moveDrag, pointerup: endDrag, pointercancel: endDrag, lostpointercapture: endDrag, keydown: keyDown};
     for (const [name, handler] of Object.entries(controls)) node.addEventListener(name, handler);
     stage.addEventListener("wheel", wheel, { passive: false });
     document.addEventListener("visibilitychange", resume);
@@ -183,6 +216,7 @@ function AquariumScene({ total, capacity, day, playing, species }) {
   return <>
     <canvas ref={canvas} width={tankWidth} height={tankHeight} tabIndex={0} role="img"
       aria-label="立體水族箱，拖曳或使用方向鍵旋轉，滾輪或加減鍵縮放，Home 鍵重設視角和倍率" />
+    <span ref={tooltip} role="tooltip" className="aquarium-catch-tooltip" hidden />
     <span className="aquarium-orbit-hint" aria-hidden="true"><Orbit size={13} />拖曳旋轉 · 滾輪縮放</span>
     <button type="button" className="aquarium-reset-view" aria-label="重設水族箱視角" title="重設視角" onClick={() => resetView.current?.()}><RotateCcw size={15} /></button>
   </>;
@@ -265,7 +299,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
         </div>}
       </div>
       <div className="aquarium-stage">
-        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}

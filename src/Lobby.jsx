@@ -138,6 +138,7 @@ export default function Lobby({
         const total = Math.max(previous.aquarium.totalCheckIns, summary.totalCheckIns);
         onActivityChange({ ...previous, leaderboard: summary.leaderboard,
           aquarium: { ...previous.aquarium, totalCheckIns: total, fishCount: Math.min(previous.aquarium.capacity, total),
+            owners: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.owners ?? previous.aquarium.owners : previous.aquarium.owners,
             species: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.species ?? previous.aquarium.species : previous.aquarium.species } });
       } catch (e) {
         if (live) handleError(e);

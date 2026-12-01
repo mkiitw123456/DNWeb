@@ -4,7 +4,15 @@ import { randomInt } from "node:crypto";
 import { drawFishSpecies } from "../shared/fish-catalog.js";
 
 const capacity = 24;
-export const aquariumKey = (day) => `aquarium_${day}`;
+const currentTankKey = "aquarium_current";
+
+export async function readAquarium(db, day, writing = false) {
+  const current = await db.get(currentTankKey);
+  if (current?.day === day) return current;
+  if (writing && current?.day > day) fail("簽到日期已更新，請重新載入大廳",409);
+  // Preserve the active tank on the first visit after upgrading the daily-key format.
+  return current ? null : db.get(`aquarium_${day}`);
+}
 
 export function aquariumView(day, tank, today, member) {
   const totalCheckIns = tank?.totalCheckIns ?? 0;
@@ -17,6 +25,7 @@ export function aquariumView(day, tank, today, member) {
     checkedInToday: today?.aquariumCheckedIn === true,
     todayFish: today?.fishSpecies ?? null,
     species: tank?.species ?? [],
+    owners: tank?.owners ?? [],
     collection: member?.fishCollection ?? {},
   };
 }
@@ -25,10 +34,9 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
   if (!user.active) fail("請重新登入", 401);
   return activityTransaction(
     async (db) => {
-      const tankKey = aquariumKey(day);
       const memberKey = `member_${user.id}`;
       const [tank, today, savedMember] = await Promise.all([
-        db.get(tankKey),
+        readAquarium(db,day,true),
         db.get(dayKey),
         db.get(memberKey),
       ]);
@@ -41,12 +49,15 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
         { length: Math.min(capacity, total + 1) },
         (_, slot) => tank?.species?.[slot] ?? null,
       );
+      const owners = Array.from({length:species.length}, (_,slot) => tank?.owners?.[slot] ?? null);
+      owners[total % capacity] = user.nickname || member.nickname || user.username;
       species[total % capacity] = id;
       const expiresAt = now + 35 * 86400000;
       const nextTank = {
+        day,
         totalCheckIns: total + 1,
         species,
-        expiresAt,
+        owners,
       };
       const nextDay = {
         counts: {},
@@ -56,7 +67,7 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
         fishSpecies: id,
         expiresAt,
       };
-      db.set(tankKey, nextTank);
+      db.set(currentTankKey, nextTank);
       db.set(dayKey, nextDay);
       const nextMember = {
         ...member,

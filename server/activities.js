@@ -4,7 +4,7 @@ import { journeyEvents } from "./journey.js";
 import { currentCampaign, scriptCatalog, validateCampaigns } from "./campaigns.js";
 import { fail, text, number } from "./domain.js";
 import { activityTransaction, activityQuery } from "./activity-store.js";
-import { aquariumKey, aquariumView, checkInAquarium } from "./aquarium.js";
+import { readAquarium, aquariumView, checkInAquarium } from "./aquarium.js";
 import { constellationView, starAction } from "./constellations.js";
 import { diffActivityConfig, applyActivityPatch } from "../shared/activity-config-patch.js";
 export function activityPeriods(now = Date.now()) {
@@ -452,7 +452,7 @@ async function lobbySummary(users, now) {
   const key = period.week + "/" + day;
   if (!cachedSummary || cachedSummary.key !== key || now >= cachedSummary.until) {
     const pending = activityTransaction(async db => Promise.all([
-      db.get(`week_${period.week}`), db.get(aquariumKey(day)),
+      db.get(`week_${period.week}`), readAquarium(db,day),
     ]));
     const entry = { key, until: now + 60000, pending };
     cachedSummary = entry;
@@ -461,7 +461,7 @@ async function lobbySummary(users, now) {
   }
   const [board, aquarium] = await cachedSummary.pending;
   return { period, day, totalCheckIns: aquarium?.totalCheckIns || 0,
-    species: aquarium?.species ?? [],
+    species: aquarium?.species ?? [], owners: aquarium?.owners ?? [],
     leaderboard: rankedLeaderboard(rankedRows(board, users), users) };
 }
 export async function activityView(user, users, now = Date.now()) {
@@ -474,7 +474,7 @@ export async function activityView(user, users, now = Date.now()) {
         db.get(`member_${user.id}`),
         db.get(`day_${keyOf(user.id, daily.day)}`),
         db.get(`week_${period.week}`),
-        db.get(aquariumKey(daily.day)),
+        readAquarium(db,daily.day),
       ]);
       const config = normalizeActivityConfig(
         storedConfig || defaultActivityConfig(),

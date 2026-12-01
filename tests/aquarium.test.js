@@ -55,6 +55,7 @@ test("same-day requests share one fish across tabs, preserving daily game counts
   for (const r of results) {
     assert.equal(r.todayFish, drawn);
     assert.deepEqual(r.species, [drawn]);
+    assert.deepEqual(r.owners, [a.username]);
     assert.deepEqual(r.collection, { [drawn]:1 });
   }
   assert.deepEqual((await view(b, now)).aquarium.collection,{});
@@ -83,6 +84,7 @@ test("09:00 Taiwan resets daily eligibility and starts an empty tank on the firs
   const january = (await view(user, reset)).aquarium;
   assert.equal(january.day, "2027-01-01");
   assert.equal(january.fishCount, 0);
+  assert.deepEqual(january.owners, []);
   assert.equal(january.checkedInToday, false);
   assert.deepEqual(january.collection, december.collection);
   assert.equal(january.todayFish, null);
@@ -106,21 +108,23 @@ test("a full aquarium continues recording participation, including simultaneous 
   assert.equal(full.fishCount, capacity);
   assert.equal(full.totalCheckIns, users.length);
   assert.equal(full.species.length,capacity);
+  assert.equal(new Set(full.owners).size,capacity);
   assert.ok(full.species.every(s=>fishById.has(s)));
   assert.deepEqual(await checkIn(users[0], day, now), full);
 });
 
 test("cached lobby summaries exclude private fields and roll over at Taipei 09:00", async () => {
-  const before = Date.parse("2027-04-01T08:59:59+08:00");
+  const before = Date.parse("2028-04-01T08:59:59+08:00");
   const [member] = users;
   const summary = now => activityAction(member, users, "activity.summary", {}, now);
-  await checkIn(member, "2027-03-31", before);
+  await checkIn(member, "2028-03-31", before);
   const previous = await summary(before);
-  assert.deepEqual(Object.keys(previous).sort(), ["day", "leaderboard", "period", "species", "totalCheckIns"]);
+  assert.deepEqual(Object.keys(previous).sort(), ["day", "leaderboard", "owners", "period", "species", "totalCheckIns"]);
+  assert.deepEqual(previous.owners,[member.username]);
   assert.ok(fishById.has(previous.species[0]));
   assert.equal(previous.totalCheckIns, 1);
   const next = await summary(before + 1000);
-  assert.equal(next.day, "2027-04-01");
+  assert.equal(next.day, "2028-04-01");
   assert.equal(next.totalCheckIns, 0);
 });
 

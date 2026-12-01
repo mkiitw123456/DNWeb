@@ -134,6 +134,7 @@ function triangle(buf, a, b, c, ink) {
       if (z >= buf.depth[index]) {
         buf.depth[index] = z;
         buf.pixels[index] = ink;
+        if (buf.fishIds) buf.fishIds[index] = buf.fishId;
       }
     }
   }
@@ -167,6 +168,7 @@ function rasterLine(buf, from, to, ink, depthBias = 0.3) {
       if (z >= buf.depth[index]) {
         buf.depth[index] = z;
         buf.pixels[index] = ink;
+        if (buf.fishIds) buf.fishIds[index] = buf.fishId;
       }
     }
   }
@@ -926,10 +928,12 @@ export function paintFishPortrait(frame, species, seconds) {
   });
 }
 
-function drawFish(buf, f, t, enteredAt) {
+function drawFish(buf, f, t, enteredAt, fishId) {
   if (enteredAt != null && t < enteredAt) return;
   const pose = fishPose(f, t, enteredAt);
+  buf.fishId = fishId;
   drawBody(buf, f, t, pose);
+  buf.fishId = 0;
   const { z } = pose;
   const age = t - enteredAt - impact;
   if (enteredAt != null && age >= 0 && age < 0.92) {
@@ -979,8 +983,9 @@ export function paintTank(bed, frame, school, seconds, arrivals) {
   frame.camera = bed.camera;
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
+  frame.fishIds?.fill(0);
   for (let i = 0; i < school.length; i++)
-    drawFish(frame, school[i], seconds, arrivals.get(i));
+    drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);
   for (let i = 0; i < 10; i++) {
     const h = (seconds * (8 + (i % 3)) + i * 13) % surface;
     const x = 113 * layoutSpacing + 3 * Math.sin(h * 0.14 + i),
