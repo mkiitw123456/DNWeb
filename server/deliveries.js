@@ -51,7 +51,7 @@ export function claimDeliveries(s, ids) {
   return jobs;
 }
 
-async function sendRaidPreview(member, message, nonce) {
+export async function sendDiscordDM(member, message, nonce) {
   if (member.alreadySent) return "";
   if (!member.discordId) return "尚未綁定 Discord";
   const token = process.env.DISCORD_BOT_TOKEN;
@@ -87,7 +87,7 @@ export async function sendClaimedDeliveries(jobs) {
       if (recipients) {
         const members = await Promise.all(recipients.map(async (member, index) => ({
           ownerId: member.ownerId, name: member.name, character: member.character,
-          reason: await sendRaidPreview(member, message, id.slice(0, 20) + "-" + index),
+          reason: await sendDiscordDM(member, message, id.slice(0, 20) + "-" + index),
         })));
         const received = members.filter(m => !m.reason).length;
         const status = received === members.length ? "sent" : received ? "partial" : "failed";

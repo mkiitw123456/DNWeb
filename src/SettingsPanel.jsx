@@ -13,6 +13,7 @@ import SoundSettings from "./SoundSettings.jsx";
 import { encounterMotion, setEncounterMotion } from "./encounterMotion.js";
 export default function SettingsPanel({
   me,
+  limited,
   onTheme,
   onDiscord,
   onTour,
@@ -47,7 +48,7 @@ export default function SettingsPanel({
         <p className="muted">登入帳號不變，公開顯示改用暱稱。</p>
       </form>
       <SoundSettings />
-      <label className="settings-option">
+      {!limited && <><label className="settings-option">
         <span><strong>大廳佈景</strong><small>此帳號在這台瀏覽器使用的簽到佈景</small></span>
         <ScenerySelect value={scene} onChange={chooseScene} />
       </label>
@@ -60,7 +61,7 @@ export default function SettingsPanel({
           <option value="system">跟隨系統</option>
           <option value="full">完整動畫</option>
         </select>
-      </label>
+      </label></>}
       <div className="settings-options">
         <button className="settings-option" onClick={onTheme}>
           <Palette size={23} />
@@ -80,14 +81,14 @@ export default function SettingsPanel({
             <ChevronRight size={18} />
           </button>
         )}
-        <button className="settings-option" onClick={onTour}>
+        {!limited && <button className="settings-option" onClick={onTour}>
           <BookOpen size={23} />
           <span>
             <strong>新手導覽</strong>
             <small>重新認識每日活動、角色資訊與網站操作</small>
           </span>
           <ChevronRight size={18} />
-        </button>
+        </button>}
       </div>
       {discordSet && (
         <p className="settings-status">

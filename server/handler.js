@@ -19,7 +19,7 @@ import { waitUntil } from "@vercel/functions";
 import { activityAction, activityView } from "./activities.js";
 import { emojiNamePattern, fetchGuildEmojis } from "./emojis.js";
 import { audit } from "./scheduling.js";
-import { claimDeliveries, sendClaimedDeliveries } from "./deliveries.js";
+import { claimDeliveries, sendClaimedDeliveries, sendDiscordDM } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
@@ -177,14 +177,20 @@ async function hasVip(user) {
   catch { return false; }
 }
 
-const memberCharacterActions = new Set([
+function discordLinkCode(userId, discordId, at) {
+  return signature(JSON.stringify(["discord-link", userId, discordId, at])).slice(0,12);
+}
+
+const limitedMemberActions = new Set([
   "character.save", "character.delete", "character.quickSave", "character.gear",
   "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",
+  "discord.members", "profile.discordRequest", "profile.nickname", "onboarding.discordSkip",
 ]);
 
 function limitedMemberShell(state) {
-  const {id,username,nickname,playTimes,onboardingCompleted} = state.me;
-  return {me:{id,username,nickname,playTimes,onboardingCompleted,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
+  const {id,username,nickname,playTimes,onboardingCompleted,discordId,discordSetupDone} = state.me;
+  return {me:{id,username,nickname,playTimes,onboardingCompleted,discordId,discordSetupDone,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
+    discordDirectoryConfigured:!!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID),
     professions:state.professions, dungeons:state.dungeons, storage:state.storage,
     roster:[], raidTemplates:[], users:[], characters:state.characters.filter(c => c.ownerId === id),
     quantityTypes:state.quantityTypes || [], ...(state.savedRecordId ? {savedRecordId:state.savedRecordId,savedCreateAttempt:state.savedCreateAttempt,savedCredentialInput:state.savedCredentialInput} : {})};
@@ -193,7 +199,7 @@ function limitedMemberShell(state) {
 async function accessUser(token) {
   const user = usePostgres() ? await pgTransaction(async c => (await c.query(`select
       jsonb_build_object('id',u->'id','active',u->'active','admin',u->'admin','discordId',u->'discordId',
-        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname') as actor
+        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname','discordSetupDone',u->'discordSetupDone') as actor
       from documents cross join lateral jsonb_array_elements(body->'users') u
       where path='dnweb/state' and u->>'id'=$1 limit 1`,[token.id])).rows[0]?.actor)
     : await readState(s=>s.users.find(u=>u.id===token.id));
@@ -319,7 +325,24 @@ export default async function handler(req, res) {
         }
         return res.status(200).json(await readState(s=>limitedMemberShell(publicState(s,{...viewer,admin:false}))));
       }
-      if (!memberCharacterActions.has(type)) fail("此功能限 DDS VIP 使用",403);
+      if (type === "profile.discordCode") {
+        const id = await verifyDiscordMember(payload.discordId);
+        const at = await transact(s => {
+          const u = s.users.find(x => x.id === viewer.id && x.active && x.version === token.version);
+          if (!u || reviewStatus(u) !== "approved") fail("請重新登入",401);
+          if (u.discordId || s.users.some(x => x.discordId === id)) fail("這個帳號已綁定 Discord",409);
+          const now = Date.now();
+          if (now - (u.discordCodeAt || 0) < 60000) fail("請稍候一分鐘再索取驗證碼",429);
+          u.discordCodeAt = now;
+          return now;
+        });
+        const code = discordLinkCode(viewer.id,id,at);
+        const error = await sendDiscordDM({discordId:id},{content:
+          `DDStar 帳號 ${viewer.username} 正在綁定此 Discord 身分。若為本人操作，請在網站輸入驗證碼 ${code}（10 分鐘內有效）。`},String(at)+id.slice(-6));
+        if (error) fail(error,503);
+        return res.status(200).json({ok:true});
+      }
+      if (!limitedMemberActions.has(type)) fail("此功能限 DDS VIP 使用",403);
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
     if (type === "accountReviews.state") {
@@ -541,6 +564,12 @@ export default async function handler(req, res) {
         if (replay) return { state: replay, user: { ...u }, jobs: [] };
         const previousEvents = new Set(s.deliveries.map((e) => e.id));
         if (emojiCatalog) s.discordEmojis = emojiCatalog;
+        if (restricted && type === "profile.discordRequest") {
+          const code = discordLinkCode(u.id,payload.discordId,u.discordCodeAt);
+          if (!u.discordCodeAt || Date.now()-u.discordCodeAt > 600000 || code !== payload.code)
+            fail("請輸入 Bot 私訊的有效驗證碼",403);
+          delete u.discordCodeAt;
+        }
         const result = action(s, actor, type, payload, Date.now(), {
           verifiedDiscordId,
         });
@@ -610,7 +639,9 @@ export default async function handler(req, res) {
     if (type === "state" && req.url?.includes("bootstrap=1"))
       if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
       else result.state = limitedMemberShell(result.state);
-    if (restricted && result.state?.me) result.state = limitedMemberShell(result.state);
+    if (restricted && result.state?.me &&
+        !(type === "profile.discordRequest" && await hasVip(result.user)))
+      result.state = limitedMemberShell(result.state);
     if (result.user) cookie(res, result.user);
     else
       res.setHeader(

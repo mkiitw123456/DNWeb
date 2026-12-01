@@ -87,7 +87,7 @@ export default function App() {
     }
     return preview;
   }, [confirmed, pendingWrites]);
-  const page = data?.raidOnly && requestedPage !== "characters" ? "raids" : requestedPage;
+  const page = data?.raidOnly && !["characters","settings"].includes(requestedPage) ? "raids" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
   useEffect(() => {
@@ -507,7 +507,7 @@ export default function App() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            {!data.raidOnly && <div className="personal-preferences" data-tour="preferences">
+            <div className="personal-preferences" data-tour="preferences">
               <button
                 className={page === "settings" ? "active" : ""}
                 aria-current={page === "settings" ? "page" : undefined}
@@ -516,7 +516,7 @@ export default function App() {
                 <Settings size={19} />
                 設定
               </button>
-            </div>}
+            </div>
             {data.me.admin && (
               <button
                 className={page === "admin" ? "active" : ""}
@@ -582,6 +582,7 @@ export default function App() {
                 ) : page === "settings" ? (
                   <SettingsPanel
                     me={data.me}
+                    limited={data.raidOnly}
                     mutate={mutate}
                     busy={busy}
                     isSaving={isSaving}
@@ -616,13 +617,13 @@ export default function App() {
             </RecordDraftContext.Provider>
           </div>
         </main>
-        {!data.raidOnly && themeOpen && (
+        {themeOpen && (
           <ThemeSettings
             userId={data.me.id}
             onClose={() => setThemeOpen(false)}
           />
         )}
-        {!data.raidOnly && (discordOpen || discordNeeded) && (
+        {(discordOpen || (!data.raidOnly && discordNeeded)) && (
           <DiscordSetup {...shared} onClose={() => setDiscordOpen(false)} />
         )}
         {!data.raidOnly && !discordOpen && !discordNeeded && (tourOpen || tourNeeded) && (

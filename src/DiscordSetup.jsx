@@ -7,6 +7,8 @@ export default function DiscordSetup({ data, request, mutate, busy, onClose }) {
     [selected, setSelected] = useState(null),
     [error, setError] = useState(""),
     [searching, setSearching] = useState(false);
+  const [code,setCode] = useState("");
+  const [sentTo,setSentTo] = useState("");
   useFeedback(error);
   const searchRevision = useRef(0);
   return (
@@ -100,10 +102,21 @@ export default function DiscordSetup({ data, request, mutate, busy, onClose }) {
         onSubmit={async (e) => {
           e.preventDefault();
           if (!selected || searching || busy) return;
+          if (data.raidOnly && sentTo !== selected.id) {
+            setSearching(true);
+            try {
+              await request("profile.discordCode",{discordId:selected.id});
+              setCode("");
+              setSentTo(selected.id);
+              setError("");
+            } catch (e) { setError(e.message); }
+            finally { setSearching(false); }
+            return;
+          }
           if (
             await mutate(
               "profile.discordRequest",
-              { discordId: selected.id },
+              { discordId: selected.id, ...(data.raidOnly ? {code:code.trim()} : {}) },
               "Discord 成員已確認，綁定成功",
             )
           )
@@ -119,6 +132,10 @@ export default function DiscordSetup({ data, request, mutate, busy, onClose }) {
         <p className="muted">
           請確認選到自己的帳號，系統將透過 Bot 確認你仍是伺服器成員並直接綁定。
         </p>
+        {data.raidOnly && selected && sentTo === selected.id && <>
+          <Field label="Discord 私訊驗證碼" required autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} />
+          <Button type="button" disabled={searching || busy} onClick={()=>{setSentTo("");setCode("");}}>重新索取驗證碼</Button>
+        </>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -142,7 +159,7 @@ export default function DiscordSetup({ data, request, mutate, busy, onClose }) {
             稍後設定
           </Button>
           <Button primary disabled={busy || searching || !selected}>
-            送出確認
+            {data.raidOnly && (!selected || sentTo !== selected.id) ? "傳送私訊驗證碼" : "送出確認"}
           </Button>
         </div>
       </form>

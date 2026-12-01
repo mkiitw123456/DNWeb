@@ -35,7 +35,7 @@ before(async () => {
   child = spawn(process.execPath, ["--import","./tests/fixtures/vip-discord.mjs","server/dev.js"], {
     env: {
       ...process.env,
-      PORT: "5174",
+      PORT: "5174", TEST_DISCORD_INBOX:join(folder,"dm.txt"),
       LOCAL_DATA_DIR: folder,
       DOTENV_CONFIG_PATH:join(folder,"unused"), DISCORD_GUILD_ID:"810000000000000000", DISCORD_BOT_TOKEN:"test", INITIAL_ADMIN_DISCORD_ID:"810000000000000000",
       INITIAL_ADMIN_PASSWORD: "test-password",
@@ -118,6 +118,17 @@ test("signup waits for manual review; approved non-VIPs receive their own charac
   assert.equal(ownView.data.characters[0].raidOptIn,true);
   assert.equal((await call("character.delete",{id},member.cookie)).status,200);
   await call("character.delete",{id:other.data.savedRecordId},adminCookie);
+  assert.equal(member.data.discordDirectoryConfigured,true);
+  const discordId = "820000000000000001";
+  const matches = await call("discord.members",{query:"visi"},member.cookie);
+  assert.equal(matches.data.members[0].id,discordId);
+  assert.equal((await call("profile.discordCode",{discordId},member.cookie)).status,200);
+  const code = (await readFile(join(folder,"dm.txt"),"utf8")).match(/驗證碼 ([\w-]{12})/)[1];
+  assert.equal((await call("profile.discordRequest",{discordId,code:"incorrect"},member.cookie)).status,403);
+  const linked = await call("profile.discordRequest",{discordId,code},member.cookie);
+  assert.equal(linked.status,200);
+  assert.equal(linked.data.me.discordId,discordId);
+  assert.equal(linked.data.raidOnly,true);
   assert.match(member.setCookie,/HttpOnly; SameSite=Lax; Max-Age=34560000/);
   const token = JSON.parse(Buffer.from(member.cookie.split("=")[1].split(".")[0], "base64url"));
   assert.equal(token.persistent,true);
