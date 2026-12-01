@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { activityAction, activityView } from "../server/activities.js";
 import { fishById, drawFishSpecies, fishTiers } from "../shared/fish-catalog.js";
 
+import { feedAquarium } from "../server/aquarium.js";
+import { activityTransaction } from "../server/activity-store.js";
+
 let folder;
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "dnweb-aquarium-"));
@@ -119,7 +122,7 @@ test("cached lobby summaries exclude private fields and roll over at Taipei 09:0
   const summary = now => activityAction(member, users, "activity.summary", {}, now);
   await checkIn(member, "2028-03-31", before);
   const previous = await summary(before);
-  assert.deepEqual(Object.keys(previous).sort(), ["day", "leaderboard", "owners", "period", "species", "totalCheckIns"]);
+  assert.deepEqual(Object.keys(previous).sort(), ["day", "feeds", "leaderboard", "owners", "period", "species", "totalCheckIns"]);
   assert.deepEqual(previous.owners,[member.username]);
   assert.ok(fishById.has(previous.species[0]));
   assert.equal(previous.totalCheckIns, 1);
@@ -135,4 +138,28 @@ test("a hundred rarity tickets have the advertised distribution", () => {
     counts[fishById.get(id).tier]++;
   }
   assert.deepEqual(counts, fishTiers.map(t=>t.rate));
+});
+
+test("feeding charges once and awards only the feeder's eligible evolved fish", async () => {
+  const [a,b] = users, day="2030-01-02", now=Date.parse(day+"T12:00:00+08:00");
+  await activityTransaction(async db=>{
+    db.set("aquarium_current",{day,totalCheckIns:4,species:["mint","mint","mint","mint"],
+      ownerIds:[a.id,b.id,null,a.id],owners:["A","B","A","A"]});
+    db.set("member_"+a.id,{total:2,fishCollection:{mint:2}});
+  });
+  let rolls=0;
+  const roll = limit => limit === 100 ? [5,4][rolls++] : 0;
+  const result = await feedAquarium(a,day,"feed-once",now,roll);
+  assert.equal(rolls,2);
+  assert.deepEqual(result.species.slice(0,3),["mint","mint","mint"]);
+  assert.ok(fishById.get(result.species[3]).tier>0);
+  assert.deepEqual(result.collection,{mint:2,[result.species[3]]:1});
+  assert.equal(result.balance,1);
+  assert.deepEqual(await feedAquarium(a,day,"feed-once",now,roll),result);
+  await feedAquarium(a,day,"again",now,()=>99);
+  await assert.rejects(()=>feedAquarium(a,day,"broke",now),{status:409});
+  await assert.rejects(()=>feedAquarium(a,"2030-01-03","empty",now),{status:409});
+  const saved=await activityTransaction(db=>db.get("member_"+a.id));
+  assert.equal(saved.total,0);
+  assert.deepEqual(saved.fishCollection,result.collection);
 });

@@ -979,12 +979,112 @@ function drawFish(buf, f, t, enteredAt, fishId) {
   }
 }
 
-export function paintTank(bed, frame, school, seconds, arrivals) {
+export const feedDuration = 8;
+
+// Assign distinct feeding places in approach order so fish rarely need to cross.
+function feedingPlaces(fish, start, arrivals) {
+  const sorted = fish.map((f,i)=>({i,pose:fishPose(f,start,arrivals.get(i))})).sort((a,b)=>a.pose.x-b.pose.x);
+  const columns = Math.ceil(sorted.length / 3);
+  const places = [];
+  sorted.forEach(({i,pose},rank) => {
+    const row = rank % 3, col = Math.floor(rank/3);
+    places[i] = {x:(col-(columns-1)/2)*24 + (row-1)*5,
+      y:65+row*6, z:(row-1)*21, pose, bite:2.3+(1+Math.sin(fish[i].phase))*.45};
+  });
+  return places;
+}
+
+function feedingPoses(fish, t, elapsed, places, arrivals) {
+  const poses = fish.map((f,i)=>{
+    const seat = places[i];
+    const progress = smooth((elapsed-.25)/ (seat.bite-.25));
+    const scatter = smooth((elapsed-4.9)/(feedDuration-4.9));
+    const swimming = fishPose(f,t,arrivals.get(i));
+    const bend = Math.sin(progress*Math.PI) * Math.cos(f.phase);
+    const x=mix(mix(seat.pose.x,seat.x,progress),swimming.x,scatter);
+    const z=mix(mix(seat.pose.z,seat.z,progress)+bend*12,swimming.z,scatter);
+    const aim=Math.atan2(seat.z-seat.pose.z,seat.x-seat.pose.x);
+    const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
+    return {x,z,y:mix(mix(seat.pose.y,seat.y,progress)+bend*5,swimming.y,scatter),
+      heading:turn(turn(seat.pose.heading,aim,progress),swimming.heading,scatter),
+      tilt:mix(mix(seat.pose.tilt,.12,progress),swimming.tilt,scatter)};
+  });
+  // World-space separation accounts for the long body and the narrower height/depth.
+  const strength=Math.min(smooth(elapsed/.35),smooth((feedDuration-elapsed)/.45));
+  for(let pass=0;pass<4;pass++) for(let i=0;i<poses.length;i++) for(let j=i+1;j<poses.length;j++){
+    const a=poses[i],b=poses[j];
+    const dx=(a.x-b.x)/26,dy=(a.y-b.y)/13,dz=(a.z-b.z)/20;
+    const distance=Math.hypot(dx,dy,dz);
+    if(distance>=1) continue;
+    const push=(1-distance)*.5*strength/(distance || 1);
+    a.x+=dx*push*26; b.x-=dx*push*26;
+    a.y+=dy*push*13; b.y-=dy*push*13;
+    a.z+=(distance?dz:1)*push*20; b.z-=(distance?dz:1)*push*20;
+  }
+  return poses;
+}
+
+function foodCan(buf,age) {
+  if(age>=2.1) return;
+  const tilt = smooth(age/.45)*(1-smooth((age-1.4)/.7))*2.2;
+  const point=(x,y,z)=>[x*Math.cos(tilt)-y*Math.sin(tilt),surface+17+y*Math.cos(tilt)+x*Math.sin(tilt)+15*(1-smooth(age/.3)+smooth((age-1.6)/.5)),z];
+  const ring=(h,r)=>Array.from({length:12},(_,i)=>point(r*Math.cos(tau*i/12),h,r*Math.sin(tau*i/12)));
+  const layers=[[-9,6,0x47726b],[-6,6,0xe7be71],[1,6,0x478f86],[7,6,0xe3d7a5],[8,6.7,0x394d50]];
+  let base=ring(-10,6);
+  for(const [h,r,ink] of layers){
+    const top=ring(h,r);
+    top.forEach((v,i)=>{const j=(i+1)%12;face(buf,ink,[base[i],base[j],top[j],v],.8+.18*Math.cos(i*tau/12));});
+    base=top;
+  }
+  face(buf,0x4b3929,base);
+}
+
+function feedingMeal(buf,fish,t,arrivals,feed) {
+  const age=t-feed.start;
+  const places=feedingPlaces(fish,feed.start,arrivals);
+  const poses=feedingPoses(fish,t,age,places,arrivals);
+  foodCan(buf,age);
+  fish.forEach((f,i)=>{
+    const seat=places[i], pose=poses[i];
+    const ownedSlot=f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
+    const old=fishById.get(feed.result.before[i]),next=fishById.get(feed.result.species[i]);
+    const evolves=ownedSlot && old && next && old.id!==next.id;
+    const display=evolves ? {...f,species:age<4.05?old:next} : f;
+    buf.fishId=i+1;
+    drawBody(buf,display,evolves && age>3.35 && age<4.9 ? feed.start+3.35 : t,pose);
+    buf.fishId=0;
+    for(let k=0;k<3;k++){
+      const release=.48+(i%7)*.08+k*.13, end=seat.bite+k*.08;
+      if(age<release || age>end) continue;
+      const p=clamp((age-release)/(end-release));
+      const x=mix(-6,seat.x+5*Math.cos(pose.heading),p)+Math.sin(Math.PI*p+f.phase)*3*p*(1-p);
+      const y=mix(surface+11,seat.y+1,p**.65),z=mix(0,seat.z,p);
+      face(buf,k===1?0xefbd73:0xb77c45,[[x-1.3,y,z],[x,y+1.6,z+.6],[x+1.5,y,z],[x,y-1,z-.7]]);
+    }
+    if(evolves && age>3.35 && age<4.9){
+      const pulse=Math.min(smooth((age-3.35)/.55),smooth((4.9-age)/.55));
+      const radius=19*display.scale*pulse;
+      const ring=(lat,i)=>[pose.x+radius*Math.cos(lat)*Math.cos(i*tau/12),pose.y+radius*Math.sin(lat),pose.z+radius*Math.cos(lat)*Math.sin(i*tau/12)];
+      for(let j=0;j<6;j++) for(let i=0;i<12;i++){
+        const a=(j/6-.5)*Math.PI,b=a+Math.PI/6;
+        face(buf,j>2?0xffffff:0xe4f7ff,[ring(a,i),ring(a,i+1),ring(b,i+1),ring(b,i)]);
+      }
+      for(let k=0;k<8;k++){
+        const a=k*tau/8+t*.6,r=radius+2+2*Math.sin(t*8+k);
+        const x=pose.x+Math.cos(a)*r,y=pose.y+Math.sin(a)*r;
+        line(buf,0xf4fcff,[x-1,y,pose.z],[x+1,y,pose.z]);
+      }
+    }
+  });
+}
+
+export function paintTank(bed, frame, school, seconds, arrivals, feed) {
   frame.camera = bed.camera;
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
   frame.fishIds?.fill(0);
-  for (let i = 0; i < school.length; i++)
+  if (feed && seconds-feed.start < feedDuration) feedingMeal(frame,school,seconds,arrivals,feed);
+  else for (let i = 0; i < school.length; i++)
     drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);
   for (let i = 0; i < 10; i++) {
     const h = (seconds * (8 + (i % 3)) + i * 13) % surface;

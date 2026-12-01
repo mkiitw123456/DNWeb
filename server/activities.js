@@ -4,7 +4,7 @@ import { journeyEvents } from "./journey.js";
 import { currentCampaign, scriptCatalog, validateCampaigns } from "./campaigns.js";
 import { fail, text, number } from "./domain.js";
 import { activityTransaction, activityQuery } from "./activity-store.js";
-import { readAquarium, aquariumView, checkInAquarium } from "./aquarium.js";
+import { readAquarium, aquariumView, checkInAquarium, feedAquarium } from "./aquarium.js";
 import { constellationView, starAction } from "./constellations.js";
 import { diffActivityConfig, applyActivityPatch } from "../shared/activity-config-patch.js";
 export function activityPeriods(now = Date.now()) {
@@ -461,7 +461,7 @@ async function lobbySummary(users, now) {
   }
   const [board, aquarium] = await cachedSummary.pending;
   return { period, day, totalCheckIns: aquarium?.totalCheckIns || 0,
-    species: aquarium?.species ?? [], owners: aquarium?.owners ?? [],
+    feeds: aquarium?.feeds ?? 0, species: aquarium?.species ?? [], owners: aquarium?.owners ?? [],
     leaderboard: rankedLeaderboard(rankedRows(board, users), users) };
 }
 export async function activityView(user, users, now = Date.now()) {
@@ -726,6 +726,12 @@ export async function activityAction(
   }
   if (type === "activity.summary") return lobbySummary(users, now);
   if (type === "activity.state") return activityView(user, users, now);
+  if (type === "aquarium.feed") {
+    const {day} = dailyActivityPeriods(now);
+    if (p.day !== day) fail("魚缸已換日，請重新開啟大廳",409);
+    if (!/^[a-f0-9-]{36}$/i.test(p.submissionId || "")) fail("餵食識別碼無效");
+    return feedAquarium(user,day,keyOf(user.id,day,"feed",p.submissionId),now);
+  }
   if (type === "aquarium.checkIn") {
     const { day } = dailyActivityPeriods(now);
     if (p.day !== day) fail("簽到日期已更新，請重新載入大廳", 409);

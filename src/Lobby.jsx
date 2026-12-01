@@ -135,9 +135,10 @@ export default function Lobby({
           await refresh();
           return;
         }
+        if ((summary.feeds ?? 0) < (previous.aquarium.feeds ?? 0)) return;
         const total = Math.max(previous.aquarium.totalCheckIns, summary.totalCheckIns);
         onActivityChange({ ...previous, leaderboard: summary.leaderboard,
-          aquarium: { ...previous.aquarium, totalCheckIns: total, fishCount: Math.min(previous.aquarium.capacity, total),
+          aquarium: { ...previous.aquarium, feeds:summary.feeds ?? 0, totalCheckIns: total, fishCount: Math.min(previous.aquarium.capacity, total),
             owners: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.owners ?? previous.aquarium.owners : previous.aquarium.owners,
             species: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.species ?? previous.aquarium.species : previous.aquarium.species } });
       } catch (e) {
@@ -222,6 +223,29 @@ export default function Lobby({
     } finally {
       checkInFlight.current = null;
       if (mounted.current) setCheckingDay(null);
+    }
+  };
+  const feedTicket = useRef(null);
+  const feedFish = async () => {
+    const {day} = view.aquarium;
+    if (feedTicket.current?.day !== day) feedTicket.current = {day,submissionId:crypto.randomUUID()};
+    try {
+      const result = await request("aquarium.feed",feedTicket.current);
+      feedTicket.current = null;
+      ++viewRequest.current;
+      onActivityChange(current => {
+        if (current?.aquarium.day !== day) return current;
+        const updateTank = current.aquarium.totalCheckIns <= result.totalCheckIns && (current.aquarium.feeds ?? 0) <= result.feeds;
+        return {...current,member:current.member.lastRecordAt > result.at ? current.member :
+          {...current.member,total:result.balance,lastRecordAt:result.at},
+          aquarium:updateTank ? {...current.aquarium,collection:result.collection,species:result.species,owners:result.owners,
+            totalCheckIns:result.totalCheckIns,fishCount:result.species.length,feeds:result.feeds} : current.aquarium};
+      });
+      return result;
+    } catch (e) {
+      if (e.status >= 400 && e.status < 500) feedTicket.current = null;
+      handleError(e);
+      return null;
     }
   };
   const starLock = useRef(false);
@@ -395,7 +419,7 @@ export default function Lobby({
             ? { ...view.aquarium, checking: true, checkedInToday: true }
             : view.aquarium}
             constellation={view.constellation} stars={view.member.total}
-            onCheckIn={checkIn} onDraw={drawStars} onExchange={exchangeStars}
+            onCheckIn={checkIn} onFeed={feedFish} onDraw={drawStars} onExchange={exchangeStars}
             busy={busy || starBusy} />
         )}
         <section

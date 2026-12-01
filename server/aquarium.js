@@ -1,7 +1,7 @@
 import { activityTransaction } from "./activity-store.js";
 import { fail } from "./domain.js";
 import { randomInt } from "node:crypto";
-import { drawFishSpecies } from "../shared/fish-catalog.js";
+import { drawFishSpecies, fishCatalog, fishById } from "../shared/fish-catalog.js";
 
 const capacity = 24;
 const currentTankKey = "aquarium_current";
@@ -26,6 +26,7 @@ export function aquariumView(day, tank, today, member) {
     todayFish: today?.fishSpecies ?? null,
     species: tank?.species ?? [],
     owners: tank?.owners ?? [],
+    feeds: tank?.feeds ?? 0,
     collection: member?.fishCollection ?? {},
   };
 }
@@ -51,13 +52,17 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
       );
       const owners = Array.from({length:species.length}, (_,slot) => tank?.owners?.[slot] ?? null);
       owners[total % capacity] = user.nickname || member.nickname || user.username;
+      const ownerIds = Array.from({length:species.length},(_,slot)=>tank?.ownerIds?.[slot] ?? null);
+      ownerIds[total % capacity] = user.id;
       species[total % capacity] = id;
       const expiresAt = now + 35 * 86400000;
       const nextTank = {
         day,
+        feeds: tank?.feeds ?? 0,
         totalCheckIns: total + 1,
         species,
         owners,
+        ownerIds,
       };
       const nextDay = {
         counts: {},
@@ -81,4 +86,35 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
     },
     { authenticatedUser: user },
   );
+}
+
+// The receipt, wallet and tank commit together, including on a serialization retry.
+export function feedAquarium(user,day,id,now,roll = randomInt) {
+  return activityTransaction(async db => {
+    const receipt = "receipt_feed_"+id;
+    const previous = await db.get(receipt);
+    if (previous) return previous.result;
+    const [tank,member] = await Promise.all([readAquarium(db,day,true), db.get("member_"+user.id)]);
+    if (!tank?.totalCheckIns) fail("魚缸裡還沒有魚",409);
+    if (!(member?.total >= 1)) fail("餵魚需要 1 顆星星",409);
+    const before = Array.from({length:Math.min(capacity,tank.totalCheckIns)},(_,i)=>
+      tank.species?.[i] ?? fishCatalog[(i + capacity*Math.floor((tank.totalCheckIns-1-i)/capacity))%4].id);
+    const collection = {...member.fishCollection};
+    const species = before.map((id,slot) => {
+      if (tank.ownerIds?.[slot] !== user.id) return id;
+      const current = fishById.get(id);
+      const higher = fishCatalog.filter(f => f.tier > current.tier);
+      if (!higher.length || roll(100) >= 5) return id;
+      const evolved = higher[roll(higher.length)].id;
+      collection[evolved] = (collection[evolved] ?? 0)+1;
+      return evolved;
+    });
+    const at = Math.max(now,(member.lastRecordAt || 0)+1);
+    const feeds = (tank.feeds ?? 0)+1;
+    const result = {id,day,at,before,species,feeds,owners:tank.owners ?? [],collection,totalCheckIns:tank.totalCheckIns,balance:member.total-1};
+    db.set(currentTankKey,{...tank,day,species,feeds});
+    db.set("member_"+user.id,{...member,fishCollection:collection,total:result.balance,lastRecordAt:at});
+    db.set(receipt,{memberId:user.id,result,expiresAt:now+2*86400000});
+    return result;
+  },{authenticatedUser:user});
 }

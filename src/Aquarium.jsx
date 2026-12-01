@@ -1,13 +1,13 @@
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import NightSky from "./NightSky.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import { Button, Modal } from "./ui.jsx";
-import { reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
+import { feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
 
@@ -40,12 +40,17 @@ function useSceneMotion(key, respectReducedMotion = false) {
   return { playing, toggle };
 }
 
-function AquariumScene({ total, capacity, day, playing, species, owners }) {
+function AquariumScene({ total, capacity, day, playing, species, owners, meal, finishMeal }) {
   const canvas = useRef(null);
   const school = useRef(null);
   const tooltip = useRef(null);
   const fishOwners = useRef(owners);
   const elapsed = useRef(0);
+  const feed = useRef(null);
+  useEffect(() => {
+    feed.current = meal && meal.day === day ? {result:meal,start:elapsed.current,finish:finishMeal} : null;
+    repaint.current?.();
+  },[meal,day,finishMeal]);
   const repaint = useRef(null);
   const enabled = useRef(playing);
   const resetView = useRef(null);
@@ -94,18 +99,23 @@ function AquariumScene({ total, capacity, day, playing, species, owners }) {
       if (bed.camera !== camera) renderSeabed(bed, geometry, camera, lamp);
       const { fish, arrivals } = school.current;
       if (pointer && !buffer.fishIds) buffer.fishIds = new Uint8Array(buffer.pixels.length);
-      paintTank(bed, buffer, fish, elapsed.current, arrivals);
+      if (feed.current && elapsed.current-feed.current.start >= feedDuration) {
+        const {finish} = feed.current;
+        feed.current = null;
+        finish(null);
+      }
+      paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
       present(buffer.image);
       if (pointer) updateTooltip();
     }
     function draw(now) {
       frame = 0;
       if (previous === null || bed.camera !== camera || now - previous >= 1000 / 30 - 1) {
-        if (enabled.current && previous !== null) elapsed.current += Math.min(.1, (now - previous) / 1000);
+        if ((enabled.current || feed.current) && previous !== null) elapsed.current += Math.min(.1, (now - previous) / 1000);
         previous = now;
         paint();
       }
-      if (enabled.current) frame = requestAnimationFrame(draw);
+      if (enabled.current || feed.current) frame = requestAnimationFrame(draw);
     }
     function setView(next) {
       if (next === camera) return;
@@ -173,7 +183,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners }) {
       previous = null;
       if (bed && onScreen && !document.hidden) {
         paint();
-        if (enabled.current) frame = requestAnimationFrame(draw);
+        if (enabled.current || feed.current) frame = requestAnimationFrame(draw);
       }
     }
     const stopResizing = observeAquariumCanvas(node, tankWidth / tankHeight, 768, (width, height, resolve) => {
@@ -222,19 +232,46 @@ function AquariumScene({ total, capacity, day, playing, species, owners }) {
   </>;
 }
 
-export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, memberId }) {
+export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId }) {
   const [scene, chooseScene] = useLobbyScenery(memberId);
   if (!aquarium) return null;
-  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, scene, chooseScene }} />;
+  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene }} />;
 }
 
-function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExchange, busy, scene, chooseScene }) {
+function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene }) {
+  const [meal,setMeal] = useState(null);
+  const [mealNotice,setMealNotice] = useState("");
+  const [feeding,setFeeding] = useState(false);
+  const feedLock = useRef(false);
+  async function serve() {
+    if (feedLock.current || meal) return;
+    feedLock.current = true;
+    setFeeding(true);
+    setMealNotice("");
+    try {
+      const result = await onFeed();
+      if (result) setMeal(result);
+    } finally {
+      feedLock.current = false;
+      setFeeding(false);
+    }
+  }
   const [guideOpen, setGuideOpen] = useState(false);
   const [starGuideOpen, setStarGuideOpen] = useState(false);
   const [drawResult, setDrawResult] = useState(null);
   const [drawBusy, setDrawBusy] = useState(false);
   const [reveal, setReveal] = useState(null);
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
+  const endMeal = useRef(null);
+  endMeal.current = () => {
+    if (meal?.day === day) {
+      const evolved = meal.species.filter((id,i)=>id !== meal.before[i]).map(id=>fishById.get(id)?.name);
+      setMealNotice(evolved.length ? `進化成功：${evolved.join("、")}，已收入你的圖鑑。` : "魚群吃飽了，這次沒有進化。");
+    }
+    setMeal(null);
+  };
+  const finishMeal = useCallback(()=>endMeal.current(),[]);
+  useEffect(()=>{setMeal(null);setMealNotice("");},[day]);
   const full = fishCount >= capacity;
   const tank = scene === "aquarium", sky = scene === "sky";
   const motionName = tank ? "魚群" : "星空";
@@ -277,6 +314,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
             {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
             {playing ? "暫停" : "播放"}{motionName}
           </Button>
+          {tank && <Button type="button" onClick={serve} disabled={busy || feeding || !!meal || !fishCount || stars < 1}
+            title="餵全缸的魚，自己的魚有 5% 機率進化並收入圖鑑">{meal || feeding ? "餵食中…" : "餵魚 · 1 星"}</Button>}
           {tank && <Button type="button" onClick={()=>setGuideOpen(true)}><BookOpen size={14} />魚種圖鑑</Button>}
           {sky && <>
             <Button primary disabled={drawing || !constellation?.freeAvailable} onClick={() => draw()}>
@@ -289,6 +328,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
           </>}
           <span aria-live="polite">今日 {totalCheckIns} 人次</span>
         </div>
+        {tank && mealNotice && <p role="status">{mealNotice}</p>}
         {tank && catchOfDay && <button type="button" className="daily-fish" onClick={()=>setGuideOpen(true)}
           style={{"--fish-ink":fishTiers[catchOfDay.tier].color}}>
           <FishPortrait species={catchOfDay} /><span><small>今日漁獲 · {fishTiers[catchOfDay.tier].name}</small><strong>{catchOfDay.name}</strong></span>
@@ -299,7 +339,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onDraw, onExch
         </div>}
       </div>
       <div className="aquarium-stage">
-        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}

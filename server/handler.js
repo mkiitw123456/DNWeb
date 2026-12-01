@@ -447,7 +447,7 @@ export default async function handler(req, res) {
     if (
       type.startsWith("activity.") ||
       type.startsWith("star.") ||
-      type === "aquarium.checkIn" ||
+      type === "aquarium.checkIn" || type === "aquarium.feed" ||
       type === "voice.state" ||
       type === "firebase.usage" ||
       type === "discord.members" ||
