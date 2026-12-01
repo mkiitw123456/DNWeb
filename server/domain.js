@@ -1,3 +1,4 @@
+import { youtubeId } from "../shared/guild-music.js";
 import { validatePlayTimes } from "../shared/play-times.js";
 import { removeUser } from "./user-deletion.js";
 import { emojiNamePattern } from "./emojis.js";
@@ -269,6 +270,7 @@ export function publicState(s, u) {
       ownerName: displayName(b.ownerId),
     })),
     professions: s.professions || [],
+    guildMusic: s.guildMusic,
     dungeons: s.dungeons,
     quantityTypes: s.quantityTypes || [],
     itemPosts: (s.itemPosts || []).map((item) => ({
@@ -372,6 +374,13 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     );
     if (!owner) fail("找不到已啟用的 MrAirWolf 帳號", 404);
     owner.admin = true;
+    return;
+  }
+  if (type === "music.save") {
+    admin();
+    const id = youtubeId(p.url);
+    if (!id) fail("請輸入有效的 YouTube 影片網址");
+    s.guildMusic = { id, source: text(p.source, "來源署名", 100) };
     return;
   }
   if (type === "quantityType.save") {

@@ -1,6 +1,13 @@
 import { StarCardBack } from "./StarCard.jsx";
+import { playSound } from "./sounds.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { constellations, constellationById, constellationsByTier, tierFromRate } from "../shared/constellation-catalog.js";
+
+const rampMs = 1000;
+const slotMs = 125;
+const rampSlots = rampMs / (2 * slotMs);
+const brakeSlots = 7;
+const brakeMs = 2 * brakeSlots * slotMs;
 
 export default function StarDrawReveal({ result, onDone }) {
   const dialog = useRef(null);
@@ -23,18 +30,27 @@ export default function StarDrawReveal({ result, onDone }) {
     const count = slots.length;
     const start = performance.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let brakeAt, winner, frame;
+    let brakeAt, brakeSlot, winner, frame;
+    let lastTick = 0;
     function paint(now) {
       const elapsed = now - start;
       if (confirmed.current && brakeAt === undefined) {
-        brakeAt = Math.max(3000, Math.ceil(elapsed / 200) * 200);
-        winner = (brakeAt / 200 + 3) % count;
+        brakeAt = Math.max(3000, Math.ceil(elapsed / slotMs) * slotMs);
+        brakeSlot = rampSlots + (brakeAt - rampMs) / slotMs;
+        winner = (brakeSlot + brakeSlots) % count;
         setLanding(winner);
       }
       const fastFinish = confirmed.current && (skip.current || motion.matches);
-      const t = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt) / 1200 || 0));
-      const position = t > 0 ? brakeAt / 200 + 3 - 3 * (1 - t) ** 2 : motion.matches ? 0 : elapsed / 200;
-      const progress = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt - 1200) / 1500 || 0));
+      const t = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt) / brakeMs || 0));
+      let position = 0;
+      if (t > 0) position = brakeSlot + brakeSlots * (1 - (1 - t) ** 2);
+      else if (!motion.matches) position = elapsed < rampMs
+        ? rampSlots * (elapsed / rampMs) ** 2
+        : rampSlots + (elapsed - rampMs) / slotMs;
+      const crossed = Math.floor(position);
+      if (crossed > lastTick && !fastFinish) playSound("cardPass");
+      lastTick = crossed;
+      const progress = fastFinish ? 1 : Math.min(1, Math.max(0, (elapsed - brakeAt - brakeMs) / 1500 || 0));
       const angle = 720 * (1 - (1 - progress) ** 2);
       slots.forEach((slot, index) => {
         const offset = ((index - position + count / 2) % count + count) % count - count / 2;

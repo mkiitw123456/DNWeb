@@ -1,3 +1,4 @@
+import GuildMusic from "./GuildMusic.jsx";
 import { applySeatPatch, applyCharacterPatch } from "./guildPatches.js";
 import { useStarRewards } from "./StarRewards.jsx";
 import { notify, useFeedback } from "./FeedbackHost.jsx";
@@ -477,6 +478,7 @@ export default function App() {
   return (
     <FormErrorContext.Provider value={error}>
       <div className="app">
+        <GuildMusic key={data.me.id} track={data.guildMusic} />
         <aside className="sidebar">
           <div className="brand">
             <img

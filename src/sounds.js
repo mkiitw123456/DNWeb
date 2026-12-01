@@ -15,6 +15,7 @@ const sounds = {
   success: { notes: [523, 659, 784] },
   error: { notes: [260, 196] },
   tick: { notes: [880] },
+  cardPass: { notes: [480], length: 0.038, wave: "triangle" },
   coin: { notes: [1047, 1319, 1568, 2093] },
   choose: { notes: [392, 494], beat: 0.045, length: 0.07, wave: "triangle" },
   chooseExtra: { notes: [554, 831], beat: 0.055, length: 0.09 },

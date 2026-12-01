@@ -1,0 +1,10 @@
+.guild-music { position: fixed; top: 14px; right: 184px; z-index: 12; }
+.guild-music > button { width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.guild-music-panel { position: fixed; top: 64px; right: 22px; width: min(360px, calc(100vw - 24px)); padding: 12px; box-sizing: border-box; display: grid; gap: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px #0004; }
+.guild-music-video { aspect-ratio: 16 / 9; min-height: 200px; background: #101014; }
+.guild-music-panel label, .guild-music-panel a { display: flex; align-items: center; gap: 8px; }
+.guild-music-panel input { flex: 1; min-width: 0; }
+.guild-music-panel a { color: var(--accent); overflow-wrap: anywhere; }
+.guild-music-settings { display: grid; gap: 16px; max-width: 650px; }
+.guild-music-settings button { justify-self: start; }
+@media (max-width: 600px) { .guild-music { top: 10px; right: 146px; } .guild-music-panel { right: 12px; } }
