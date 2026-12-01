@@ -5,7 +5,7 @@
 const quietActions = new Set([
   "state", "login", "logout", "register", "activity.summary", "activity.quizScores",
   "activity.report", "competition.history", "competition.room", "firebase.usage",
-  "discord.members", "character.quickSave", "character.gear",
+  "discord.members", "license.list", "character.quickSave", "character.gear",
 ]);
 export function apiRequest(type, payload) {
   return trackWrite(type, () => performRequest(type, payload));

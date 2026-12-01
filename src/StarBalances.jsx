@@ -10,6 +10,7 @@ function BalanceEditor({ memberId, request, onSaved }) {
   const [message,setMessage] = useState("");
   const receipt = useRef(null);
   const lock = useRef(false);
+  const edits = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -27,13 +28,15 @@ function BalanceEditor({ memberId, request, onSaved }) {
     if (lock.current || total === null) return;
     lock.current = true;
     setBusy(true);
+    setMessage("");
+    const submittedRevision = edits.current;
     const payload = {memberId,targetTotal:Number(value),expectedTotal:total,reason:reason.trim()};
     const key = JSON.stringify(payload);
     if (receipt.current?.key !== key) receipt.current = {key,id:crypto.randomUUID()};
     try {
       const result = await request("activity.adjust",{...payload,submissionId:receipt.current.id});
       setTotal(result.after);
-      setReason("");
+      if (edits.current === submittedRevision) setReason("");
       setMessage(`已儲存：${result.before} → ${result.after} 顆星星`);
       receipt.current = null;
       onSaved(memberId);
@@ -52,10 +55,10 @@ function BalanceEditor({ memberId, request, onSaved }) {
   return <form className="adjustment-form" onSubmit={save}>
     <p>目前累積星星：{total ?? "讀取中…"}</p>
     {total === null && message && <Button type="button" onClick={()=>setAttempt(n=>n+1)}>重新讀取</Button>}
-    <Field label="新的星星總數" type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required disabled={busy || total === null} value={value} onChange={e=>setValue(e.target.value)}/>
-    <Field label="調整原因" required maxLength={300} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)}/>
+    <Field label="新的星星總數" type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required value={value} onChange={e=>{edits.current++;setValue(e.target.value);}}/>
+    <Field label="調整原因" required maxLength={300} value={reason} onChange={e=>{edits.current++;setReason(e.target.value);}}/>
     <p className="muted">這裡只調整可使用的星星餘額。每週排行榜依活動實得積分計算。</p>
-    <Button primary disabled={busy || total === null || !value || !reason.trim() || Number(value) === total}>儲存星星數量</Button>
+    <Button primary disabled={busy || total === null || !value || !reason.trim() || Number(value) === total}>{busy ? "正在儲存…" : "儲存星星數量"}</Button>
     {message && <p role="status">{message}</p>}
   </form>;
 }

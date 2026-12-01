@@ -2,13 +2,14 @@ import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import Observatory from "./Observatory.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
+import AquariumMusicPreview from "./AquariumMusicPreview.jsx";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
 import StarTenReveal from "./StarTenReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import { Button } from "./ui.jsx";
-import { evolutionFocus, feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
+import { paintPearlLight, evolutionFocus, feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
 
@@ -49,7 +50,14 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
   const elapsed = useRef(0);
   const feed = useRef(null);
   useEffect(() => {
-    feed.current = meal && meal.day === day ? {result:meal,start:elapsed.current,finish:finishMeal} : null;
+    if (!meal || meal.day !== day) {
+      feed.current = null;
+    } else if (meal.pending) {
+      feed.current = { pending: true, start: elapsed.current };
+    } else {
+      const preparation = feed.current?.pending ? elapsed.current - feed.current.start : 0;
+      feed.current = { result: meal, start: elapsed.current, preparation, finish: finishMeal };
+    }
     repaint.current?.();
   },[meal,day,finishMeal]);
   const repaint = useRef(null);
@@ -66,6 +74,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
   useEffect(() => {
     const node = canvas.current;
     const stage = node.parentElement;
+    const display = node.getContext("2d");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const geometry = makeSeabed();
     let bed, buffer, present;
@@ -101,7 +110,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       if (bed.camera !== camera) renderSeabed(bed, geometry, camera, lamp);
       const { fish, arrivals } = school.current;
       if (pointer && !buffer.fishIds) buffer.fishIds = new Uint8Array(buffer.pixels.length);
-      if (feed.current && elapsed.current-feed.current.start >= feedDuration) {
+      if (feed.current && !feed.current.pending && elapsed.current-feed.current.start >= feedDuration) {
         const {finish} = feed.current;
         feed.current = null;
         finish(null);
@@ -109,6 +118,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
       present(buffer.image);
       const activeFeed = feed.current;
+      if (activeFeed?.plans) paintPearlLight(display, camera, activeFeed, elapsed.current-activeFeed.start);
       const focus = activeFeed && !reducedMotion.matches &&
         evolutionFocus(camera, activeFeed, elapsed.current-activeFeed.start);
       node.style.transform = focus ? `translate(${focus.x*100}%,${focus.y*100}%) scale(${focus.scale})` : "";
@@ -255,9 +265,13 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     feedLock.current = true;
     setFeeding(true);
     setMealNotice("");
+    setMeal({ day: aquarium.day, pending: true });
     try {
       const result = await onFeed();
-      if (result) setMeal(result);
+      setMeal(current => current?.pending && current.day === result?.day ? result : null);
+    } catch (err) {
+      setMeal(null);
+      setMealNotice(err.message || "餵食未完成，請再試一次。");
     } finally {
       feedLock.current = false;
       setFeeding(false);
@@ -271,7 +285,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
   const endMeal = useRef(null);
   endMeal.current = () => {
-    if (meal?.day === day) {
+    if (meal?.day === day && !meal.pending) {
       const evolved = meal.species.filter((id,i)=>id !== meal.before[i]).map(id=>fishById.get(id)?.name);
       setMealNotice(evolved.length ? `發現了${evolved.join("、")}，已收入你的圖鑑。` : "魚群吃飽了。");
     }
@@ -311,7 +325,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           <div className="aquarium-season">{tank ? <Waves size={15} /> : <Icon size={15} />}公會簽到 · 每日上午 9 點更新</div>
           <ScenerySelect value={scene} onChange={chooseScene} />
         </div>
-        <h2 id="aquarium-title">{tank ? "潮汐水族箱" : "山頂觀星台"}</h2>
+        {tank ? <AquariumMusicPreview /> : <h2 id="aquarium-title">山頂觀星台</h2>}
         {tank && <p>{full ? "魚缸滿座了，新抽到的魚會接替一尾夥伴。" : "每天簽到抽一尾魚，加入公會魚缸與你的圖鑑。"}</p>}
         {sky && <p>每日簽到送一次免費觀星；用星星加抽，收集碎片點亮星座圖鑑。</p>}
         <div className="aquarium-actions">

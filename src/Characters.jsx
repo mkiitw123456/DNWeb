@@ -90,7 +90,7 @@ export default function Characters({
           </span>
           <small>台灣時間</small>
         </div>
-        {own && <PlayTimesEditor days={data.me.playTimes} mutate={mutate} />}
+        {own && <PlayTimesEditor isSaving={isSaving} memberId={data.me.id} days={data.me.playTimes} mutate={mutate} />}
         {own && <Button onClick={() => setGuideOpen(true)}>
           <BookOpen size={16} />
           使用指南
@@ -132,15 +132,9 @@ export default function Characters({
             </Button>
             <Button
               disabled={busy}
-              onClick={async () => {
-                if (
-                  await mutate(
-                    "onboarding.complete",
-                    {},
-                    "可隨時從使用指南重新查看",
-                  )
-                )
-                  setGuideOpen(false);
+              onClick={() => {
+                setGuideOpen(false);
+                void mutate("onboarding.complete", {}, "可隨時從使用指南重新查看");
               }}
             >
               我知道了

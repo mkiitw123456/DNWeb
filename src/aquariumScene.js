@@ -1,4 +1,5 @@
 import { fishCatalog, fishById } from "../shared/fish-catalog.js";
+import { fishModels } from "./aquariumFishModels.js";
 // The glass, scenery and swimming paths share a perspective camera.
 export const tankWidth = 448;
 export const tankHeight = 182;
@@ -638,13 +639,21 @@ export function makeSchool(total, day, capacity = total, species = []) {
 
 const landing = 1.85,
   impact = 0.58;
+// Lower dwellers remain over the substrate; gliders and marlin cruise the upper water.
+const swimLanes = {
+  cory: { speed: .75, height: .46, bob: 1 }, puffer: { speed: .64, height: .86, bob: 1.4 },
+  clown: { speed: 1.1, height: .79, bob: 2.8 }, glider: { speed: .96, height: 1.14, bob: .7 },
+  lionfish: { speed: .65, height: .79, bob: 1.9 }, marlin: { speed: 1.24, height: 1.04, bob: 1.6 },
+  angler: { speed: .62, height: .56, bob: 1.2 }, whaleshark: { speed: .72, height: .92, bob: 1.6 },
+};
 export function fishPose(f, t, enteredAt) {
   const tier = f.species.tier,
     beat = t * 0.83 + f.phase;
-  const surge = tier === 3 ? 0.1 * Math.sin(beat) : 0;
-  const a = f.phase + f.speed * t + surge,
+  const lane = swimLanes[f.species.form];
+  const surge = tier === 3 && !lane ? 0.1 * Math.sin(beat) : 0;
+  const a = f.phase + f.speed * (lane?.speed ?? 1) * t + surge,
     x = f.range * Math.sin(a),
-    y = f.y + 2.2 * Math.sin(a * 3) + (tier >= 2 ? 5 * Math.sin(beat) : 0),
+    y = f.y * (lane?.height ?? 1) + 2.2 * Math.sin(a * 3) + (lane?.bob ?? (tier >= 2 ? 5 : 0)) * Math.sin(beat),
     z = f.z + 7 * Math.cos(a),
     heading = Math.atan2(-7 * Math.sin(a), f.range * Math.cos(a));
   if (enteredAt == null || t - enteredAt >= landing)
@@ -677,6 +686,7 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   } = f.species;
   const wave = t * 3.4 + f.phase,
     pulse = Math.sin(wave);
+  const model = fishModels.get(form);
   const length =
     form === "ribbon" ? 1.4 : form === "slim" || form === "koi" ? 1.16 : 1;
   const cos = Math.cos(heading),
@@ -686,6 +696,17 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   const point = ([u, v, w]) => {
     if (form === "ribbon" && u < 0)
       w += Math.sin(wave + u * 0.23) * (-u * 0.19);
+    if (model) {
+      // Bend the tail from its root and paddle only the free edge of a fin.
+      // The painted markings stay anchored to the body.
+      const tailFlex = Math.max(0, model.tailX + 1 - u);
+      w += tailFlex * .36 * Math.sin(wave + u * .13);
+      const span = Math.abs(w);
+      if (form === "puffer" && span > 4.2) v += .85 * Math.sin(t * 13 + f.phase);
+      if (form === "glider" && span > 4.5) v += (span - 4.5) * .24 * Math.sin(wave * .68);
+      if (form === "lionfish" && span > 4) v += (span - 4) * .25 * Math.sin(wave * .77 + u * .45);
+      if (form === "angler" && v > 4.5) u += (v - 4.5) * .11 * pulse;
+    }
     u *= f.scale * length;
     v *= f.scale;
     w *= f.scale;
@@ -698,7 +719,20 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   };
   const facet = (rgb, ...vertices) => face(buf, rgb, vertices.map(point));
   const stroke = (rgb, a, b) => line(buf, rgb, point(a), point(b));
-  if (form === "ray") {
+  if (model) {
+    const ink = index => f.species.palette[index] ?? index;
+    const world = model.vertices.map(point);
+    const screen = world.map(vertex => project(buf.camera, vertex));
+    for (const { ink: index, vertices, diffuse } of model.faces) {
+      const fill = color(ink(index), diffuse);
+      for (let i = 2; i < vertices.length; i++) {
+        triangle(buf, screen[vertices[0]], screen[vertices[i - 1]], screen[vertices[i]], fill);
+      }
+    }
+    for (const { ink: index, vertices: [a, b] } of model.lines) {
+      line(buf, ink(index), world[a], world[b]);
+    }
+  } else if (form === "ray") {
     const nose = [7.4, 0.1, 0],
       crown = [1, 2.5, 0],
       stern = [-6, -0.1, 0],
@@ -900,37 +934,99 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   }
 }
 
+// Translucent light in the water. Leave both depth and fish IDs untouched so a
+// glint can neither hide a fish drawn later nor become a hover target itself.
+function waterGlint(buf, at, radius, rgb, opacity, star) {
+  const [cx, cy, depth] = project(buf.camera, at);
+  const { width, height } = buf.image;
+  const reach = (star ? 2.6 : 1.45) * radius;
+  const left = Math.max(0, Math.ceil(cx - reach));
+  const right = Math.min(width - 1, Math.floor(cx + reach));
+  const top = Math.max(0, Math.ceil(cy - reach));
+  const bottom = Math.min(height - 1, Math.floor(cy + reach));
+  const red = rgb >> 16, green = (rgb >> 8) & 255, blue = rgb & 255;
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const i = y * width + x;
+      if (buf.depth[i] >= depth) continue;
+      const dx = Math.abs(x - cx) / radius, dy = Math.abs(y - cy) / radius;
+      let falloff = 1 - (dx * dx + dy * dy) * 0.5;
+      if (star) falloff = Math.max(falloff, 1 - Math.max(dx, dy) / 2.6 - Math.min(dx, dy) * 1.7);
+      if (falloff <= 0) continue;
+      const alpha = opacity * falloff * falloff;
+      const dest = buf.pixels[i];
+      const under = (dest >>> 24) / 255 * (1 - alpha);
+      const total = alpha + under;
+      const r = Math.round((red * alpha + (dest & 255) * under) / total);
+      const g = Math.round((green * alpha + ((dest >>> 8) & 255) * under) / total);
+      const b = Math.round((blue * alpha + ((dest >>> 16) & 255) * under) / total);
+      buf.pixels[i] = (Math.round(255 * total) << 24) | (b << 16) | (g << 8) | r;
+    }
+  }
+}
+
+const wakeMotes = [0, 2, 6, 10];
+
+function drawRarityWake(buf, fish, t, pose) {
+  const { tier, palette } = fish.species;
+  if (tier === 0 || pose.y >= surface) return;
+  const count = wakeMotes[tier];
+  const cos = Math.cos(pose.heading), sin = Math.sin(pose.heading);
+  const scale = fish.scale;
+  for (let i = 0; i < count; i++) {
+    const phase = (t * 0.29 + fish.phase + i / count) % 1;
+    const strength = Math.sin(Math.PI * phase);
+    if (strength < 0.02) continue;
+    const curl = phase * 5.2 + t * 1.15 + fish.phase + (i % 2) * Math.PI;
+    const back = scale * (5 + phase * (tier === 3 ? 18 : 13));
+    const side = scale * Math.cos(curl) * (2 + tier * 0.6);
+    const lift = scale * (tier === 1 ? 2 + 4 * phase : Math.sin(curl) * (2 + 3.5 * phase));
+    const point = [pose.x - back * cos - side * sin, pose.y + lift - back * Math.sin(pose.tilt),
+      pose.z - back * sin + side * cos];
+    const star = tier === 3 && i % 3 === 0;
+    const radius = Math.max(0.82, Math.min(5.5, buf.camera.scale * scale * (star ? 1.35 : 0.85)));
+    waterGlint(buf, point, radius, i % 3 === 1 ? palette[2] : palette[1],
+      strength * (tier === 1 ? 0.68 : 0.87), star);
+  }
+}
+
+const portraitElevations = { ray: 0.92, glider: 0.86, lionfish: 0.5, whaleshark: 0.42 };
+
 // Catalogue illustrations and swimming fish use exactly the same model and fin motion.
 export function paintFishPortrait(frame, species, seconds) {
   const width = frame.image.width,
     height = frame.image.height;
-  const elevation = species.form === "ray" ? 0.92 : 0.18;
+  const elevation = portraitElevations[species.form] ?? 0.18;
   frame.camera = {
     cy: 1,
     sy: 0,
     cp: Math.cos(elevation),
     sp: Math.sin(elevation),
-    centerX: -2,
+    centerX: species.tier >= 2 ? -4.5 : -2,
     centerY: 0,
     width,
     height,
     strokeWidth: Math.max(1, width / 152),
-    scale: Math.min(width / 36, height / 21),
+    scale: Math.min(width / (species.tier >= 2 ? 41 : 36), height / 21),
   };
   frame.pixels.fill(0);
   frame.depth.fill(-Infinity);
-  drawBody(frame, { species, scale: 1, phase: 0 }, seconds, {
+  const specimen = { species, scale: 1, phase: 0 };
+  const pose = {
     x: 0,
     y: 62 + Math.sin(seconds * 1.4) * 0.55,
     z: 0,
     heading: 0.23 * Math.sin(seconds * 0.7 + 0.5),
     tilt: species.tier >= 2 ? 0.1 * Math.cos(seconds * 1.3) : 0,
-  });
+  };
+  drawRarityWake(frame, specimen, seconds, pose);
+  drawBody(frame, specimen, seconds, pose);
 }
 
 function drawFish(buf, f, t, enteredAt, fishId) {
   if (enteredAt != null && t < enteredAt) return;
   const pose = fishPose(f, t, enteredAt);
+  drawRarityWake(buf, f, t, pose);
   buf.fishId = fishId;
   drawBody(buf, f, t, pose);
   buf.fishId = 0;
@@ -1119,10 +1215,10 @@ export function feedingPoses(fish,t,arrivals,feed) {
   return poses;
 }
 
-function foodCan(buf,age) {
+function foodCan(buf,age,preparation = 0) {
   if(age>=2.1) return;
-  const tilt = smooth(age/.45)*(1-smooth((age-1.4)/.7))*2.2;
-  const point=(x,y,z)=>[x*Math.cos(tilt)-y*Math.sin(tilt),surface+17+y*Math.cos(tilt)+x*Math.sin(tilt)+15*(1-smooth(age/.3)+smooth((age-1.6)/.5)),z];
+  const tilt = smooth((age+preparation)/.45)*(1-smooth((age-1.4)/.7))*2.2;
+  const point=(x,y,z)=>[x*Math.cos(tilt)-y*Math.sin(tilt),surface+17+y*Math.cos(tilt)+x*Math.sin(tilt)+15*(1-smooth((age+preparation)/.3)+smooth((age-1.6)/.5)),z];
   const ring=(h,r)=>Array.from({length:12},(_,i)=>point(r*Math.cos(tau*i/12),h,r*Math.sin(tau*i/12)));
   const layers=[[-9,6,0x47726b],[-6,6,0xe7be71],[1,6,0x478f86],[7,6,0xe3d7a5],[8,6.7,0x394d50]];
   let base=ring(-10,6);
@@ -1134,16 +1230,113 @@ function foodCan(buf,age) {
   face(buf,0x4b3929,base);
 }
 
+// Flecks strike the water at staggered times and leave low, spreading rings.
+function foodRipples(buf, age, preparing) {
+  for (let i = 0; i < 4; i++) {
+    let t = age - .28 - i * .16;
+    if (preparing && t >= 0) t %= 1.65;
+    if (t < 0 || t > .92) continue;
+    const x = -5 + Math.sin(i * 2.4) * 5, z = Math.cos(i * 2.4) * 4;
+    if (t < .26) {
+      const y = surface + 10 * (1 - (t / .26) ** 2);
+      face(buf, 0xffdb91, [[x-1,y,z],[x,y+1.2,z+.3],[x+1,y,z],[x,y-1,z]]);
+      continue;
+    }
+    const u = (t - .26) / .66, r = 1 + 9 * u;
+    const ink = u < .35 ? 0x92ddd8 : 0x507e83;
+    for (let j=0; j<15; j++) {
+      if ((j + i) % 5 === 0 || (u>.65 && j%2)) continue;
+      const a = tau*j/15, b = tau*(j+1)/15;
+      line(buf,ink,[x+r*Math.cos(a),surface,z+r*Math.sin(a)],[x+r*Math.cos(b),surface,z+r*Math.sin(b)]);
+    }
+  }
+}
+
+// Two currents spiral toward the fish, seal it in a pearl and break into rising glints.
+function pearlBloom(buf, pose, scale, age) {
+  if (age < 3.6 || age > 6.9) return;
+  const {x,y,z} = pose;
+  if (age < evolutionChange) {
+    const u = clamp((age-3.6)/1.6);
+    const r = scale * (27-11*smooth(u));
+    for (let side=0; side<2; side++) {
+      const angle = side*Math.PI+u*tau*1.1;
+      const point = a => [x+r*Math.cos(a), y+scale*(15*Math.sin(a*.95+side)-5+u*7), z+r*.8*Math.sin(a)];
+      for (let k=0;k<8;k++) {
+        const a=angle-k*.12;
+        line(buf,k<3 ? 0xe2fff5 : 0x75cbc1,point(a),point(a-.12*Math.min(1,u*6)));
+      }
+    }
+  }
+  if (age > evolutionGlowStart && age < evolutionEnd) {
+    const charge = smooth((age-evolutionGlowStart)/.52)*smooth((evolutionEnd-age)/.55);
+    const radius=18*scale*charge;
+    const ring=(lat,a)=>[x+radius*Math.cos(lat)*Math.cos(a),y+radius*Math.sin(lat),z+radius*Math.cos(lat)*Math.sin(a)];
+    const gleam=[0x94c5d4,0xb6e0e7,0xd8eff0,0xf1fff6,0xfff9de,0xffffff];
+    for(let j=0;j<6;j++) for(let i=0;i<12;i++){
+      const a=(j/6-.5)*Math.PI,b=a+Math.PI/6,h=i*tau/12;
+      face(buf,gleam[j],[ring(a,h),ring(a,h+tau/12),ring(b,h+tau/12),ring(b,h)],.96+.04*Math.cos(h+age));
+    }
+  }
+  if (age < evolutionChange) return;
+  const u = clamp((age-evolutionChange)/1.7);
+  for (let k=0;k<14;k++) {
+    const a=k*2.4, r=scale*(13+25*smooth(u))*(.7+.3*Math.cos(k*4));
+    const cx=x+r*Math.cos(a), cz=z+r*Math.sin(a), cy=y+scale*(Math.sin(k*1.3)*12+15*u);
+    const size=scale*(1.3+k%3)*Math.sin(Math.PI*u)**.7;
+    if(size<.15) continue;
+    const ink=k%3 ? 0xbaf9e8 : 0xffe6ac;
+    line(buf,ink,[cx,cy-size,cz],[cx,cy+size,cz]);
+    line(buf,ink,[cx-size*.63,cy,cz],[cx+size*.63,cy,cz]);
+  }
+}
+
+// Light is composited on the presentation canvas after depth-tested opaque geometry.
+export function paintPearlLight(ctx, camera, feed, age) {
+  if (!ctx || age < 3.95 || age > 6.6) return;
+  const strength = smooth((age-3.95)/1.15) * smooth((6.6-age)/1.25);
+  const ratio = ctx.canvas.width / camera.width;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (const plan of feed.plans.values()) {
+    if (!plan.evolves || !plan.previous) continue;
+    const {x,y,z} = plan.previous;
+    const [px,py] = project(camera,[x,y,z]).map(v=>v*ratio);
+    const radius = camera.scale*ratio*(25+23*strength);
+    const gradient = ctx.createRadialGradient(px,py,0,px,py,radius);
+    gradient.addColorStop(0,"rgba(255,255,236,.85)");
+    gradient.addColorStop(.28,"rgba(225,255,245,.68)");
+    gradient.addColorStop(.49,"rgba(131,235,225,.43)");
+    gradient.addColorStop(1,"rgba(90,200,231,0)");
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = gradient;
+    ctx.fillRect(px-radius,py-radius,radius*2,radius*2);
+    // A thin oblique band sweeps outwards like a water caustic.
+    ctx.lineWidth = Math.max(.75, radius*.027);
+    ctx.strokeStyle = "#b4ffed";
+    for(let i=0;i<2;i++) {
+      const phase = clamp((age-4.26-i*.53)/1.47);
+      if(phase<=0 || phase>=1) continue;
+      const r = radius*(.44+phase*.75);
+      ctx.globalAlpha = Math.sin(phase*Math.PI)*.75;
+      ctx.beginPath(); ctx.ellipse(px,py,r,r*.38,-.32+i*.57,.35,Math.PI*1.88);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function feedingMeal(buf,fish,t,arrivals,feed) {
   const age=t-feed.start;
   const poses=feedingPoses(fish,t,arrivals,feed);
-  foodCan(buf,age);
+  foodCan(buf,age,feed.preparation);
+  foodRipples(buf, age, false);
   fish.forEach((f,i)=>{
     const {seat}=feed.plans.get(f.ordinal), pose=poses[i];
     const ownedSlot=f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
     const old=fishById.get(feed.result.before[i]),next=fishById.get(feed.result.species[i]);
     const evolves=ownedSlot && old && next && old.id!==next.id;
     const display=evolves ? {...f,species:age<evolutionChange?old:next} : f;
+    if (!evolves || age < seat.bite || age > evolutionEnd) drawRarityWake(buf,display,t,pose);
     buf.fishId=i+1;
     drawBody(buf,display,evolves && age>evolutionGlowStart && age<evolutionEnd ? feed.start+evolutionGlowStart : t,pose);
     buf.fishId=0;
@@ -1155,20 +1348,8 @@ function feedingMeal(buf,fish,t,arrivals,feed) {
       const y=mix(surface+11,seat.y+1,p**.65),z=mix(0,seat.z,p);
       face(buf,k===1?0xefbd73:0xb77c45,[[x-1.3,y,z],[x,y+1.6,z+.6],[x+1.5,y,z],[x,y-1,z-.7]]);
     }
-    if(evolves && age>evolutionGlowStart && age<evolutionEnd){
-      const pulse=Math.min(smooth((age-evolutionGlowStart)/.55),smooth((evolutionEnd-age)/.55));
-      const radius=19*display.scale*pulse;
-      const ring=(lat,i)=>[pose.x+radius*Math.cos(lat)*Math.cos(i*tau/12),pose.y+radius*Math.sin(lat),pose.z+radius*Math.cos(lat)*Math.sin(i*tau/12)];
-      for(let j=0;j<6;j++) for(let i=0;i<12;i++){
-        const a=(j/6-.5)*Math.PI,b=a+Math.PI/6;
-        face(buf,j>2?0xffffff:0xe4f7ff,[ring(a,i),ring(a,i+1),ring(b,i+1),ring(b,i)]);
-      }
-      for(let k=0;k<8;k++){
-        const a=k*tau/8+t*.6,r=radius+2+2*Math.sin(t*8+k);
-        const x=pose.x+Math.cos(a)*r,y=pose.y+Math.sin(a)*r;
-        line(buf,0xf4fcff,[x-1,y,pose.z],[x+1,y,pose.z]);
-      }
-    }
+    if (evolves) pearlBloom(buf, pose, display.scale, age);
+
   });
 }
 
@@ -1177,9 +1358,16 @@ export function paintTank(bed, frame, school, seconds, arrivals, feed) {
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
   frame.fishIds?.fill(0);
-  if (feed && seconds-feed.start < feedDuration) feedingMeal(frame,school,seconds,arrivals,feed);
-  else for (let i = 0; i < school.length; i++)
-    drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);
+  if (feed && !feed.pending && seconds-feed.start < feedDuration) {
+    feedingMeal(frame,school,seconds,arrivals,feed);
+  } else {
+    for (let i = 0; i < school.length; i++) drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);
+    if (feed?.pending) {
+      const age = seconds-feed.start;
+      foodCan(frame, Math.min(age,.85));
+      foodRipples(frame, age, true);
+    }
+  }
   for (let i = 0; i < 10; i++) {
     const h = (seconds * (8 + (i % 3)) + i * 13) % surface;
     const x = 113 * layoutSpacing + 3 * Math.sin(h * 0.14 + i),

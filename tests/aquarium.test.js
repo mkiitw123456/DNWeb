@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { activityAction, activityView } from "../server/activities.js";
-import { fishById, drawFishSpecies, fishTiers } from "../shared/fish-catalog.js";
+import { fishById, fishCatalog, drawFishSpecies, fishTiers } from "../shared/fish-catalog.js";
 
 import { feedAquarium } from "../server/aquarium.js";
 import { activityTransaction } from "../server/activity-store.js";
@@ -138,6 +138,31 @@ test("a hundred rarity tickets have the advertised distribution", () => {
     counts[fishById.get(id).tier]++;
   }
   assert.deepEqual(counts, fishTiers.map(t=>t.rate));
+});
+
+test("existing guide numbers stay stable and every catalog entry can be drawn", () => {
+  const originalIds = [
+    "mint", "honey", "rice", "cherry", "tux", "tiger", "pennant", "cobalt",
+    "orchid", "leopard", "maple", "plume", "aurora", "solstice", "lunar", "corona",
+  ];
+  assert.deepEqual(fishCatalog.slice(0, originalIds.length).map(fish => fish.id), originalIds);
+  assert.equal(fishById.size, fishCatalog.length);
+
+  let firstTicket = 0;
+  for (const [tier, { rate }] of fishTiers.entries()) {
+    const eligible = fishCatalog.filter(fish => fish.tier === tier);
+    const drawn = new Set();
+    for (let index = 0; index < eligible.length; index++) {
+      const rolls = [firstTicket, index];
+      drawn.add(drawFishSpecies(limit => {
+        const value = rolls.shift();
+        assert.ok(value >= 0 && value < limit);
+        return value;
+      }));
+    }
+    assert.deepEqual(drawn, new Set(eligible.map(fish => fish.id)));
+    firstTicket += rate;
+  }
 });
 
 test("feeding charges once and awards only the feeder's eligible evolved fish", async () => {

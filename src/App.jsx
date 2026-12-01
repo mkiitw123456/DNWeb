@@ -40,12 +40,13 @@ import Lobby from "./Lobby.jsx";
 
 function duplicateWrite(pending, type, payload) {
   const target = payload.id ?? payload.channel ?? payload.createKey ?? payload.submissionId ?? "";
-  const last = pending.findLast((w) => w.type === type && w.target === target);
+  const last = pending.findLast((w) => w.type === type && w.target === target &&
+    (type !== "raid.seat" || w.seat.index === payload.index));
   if (!last) return false;
   // A changed value can be submitted while the previous edit is being saved.
   // Creates, deletions and other one-shot actions only run once per target.
   const editable =
-    type === "profile.nickname" ||
+    type === "profile.nickname" || type === "profile.playTimes" ||
     type === "discordSettings.save" ||
     type === "webhook.save" ||
     (type.endsWith(".save") && !!payload.id);
@@ -82,7 +83,8 @@ export default function App() {
       if (write.record) {
         const { collection, fields } = write.record;
         preview = { ...preview, [collection]: preview[collection].map(row =>
-          row.id === write.target ? { ...row, ...fields } : row) };
+          row.id === write.target ? { ...row, ...fields,
+            ...(fields.gear ? {gear:{...row.gear,...fields.gear}} : {}) } : row) };
       }
     }
     return preview;
@@ -219,7 +221,7 @@ export default function App() {
     };
   }, [request, hasPending, invalidate]);
   useFeedback(error);
-  async function mutate(type, payload, message = "已儲存") {
+  async function mutate(type, payload, message = "已儲存", precedingSeat = null) {
     if (
       authVersion.current !== generation ||
       lock.current ||
@@ -238,22 +240,32 @@ export default function App() {
       signature: JSON.stringify(payload),
       actor: data?.me.id,
       profile: type === "profile.nickname" ? { nickname: payload.nickname.trim() }
+        : type === "profile.playTimes" ? {playTimes:payload.days}
         : type === "onboarding.tourComplete" ? { tourCompleted: true }
         : type === "onboarding.discordSkip" ? { discordSetupDone: true } : null,
       record: pendingRecord(type, payload),
-      seat: type === "raid.seat" ? payload : undefined,
+      seat: type === "raid.seat" ? {...payload, receipt:{revision:null}} : undefined,
     };
     writes.current = [...writes.current, ticket];
     setPendingWrites(writes.current);
     revision.current++;
     setError("");
+    const confirmGearDrafts = type === "character.save" && payload.id
+      ? characterSaves.captureGearDrafts(payload.id, payload.gear) : null;
     characterSaves.flush();
     let reconcile = false;
     try {
       return await trackWrite(type, () => enqueueWrite(async () => {
         if (authVersion.current !== version) return false;
         const partial = type === "raid.seat" || (type === "character.save" && payload.id);
-        const next = await performRequest(type, partial ? {...payload,partial:true} : payload);
+        // Link consecutive seat edits to the actual revision acknowledged by the server.
+        // An intervening admin edit still conflicts; a rejected predecessor stops the chain.
+        if (precedingSeat && precedingSeat.revision == null)
+          throw Object.assign(new Error("前一個席次未儲存，請確認名單後再調整。"), {status:409});
+        const body = precedingSeat ? {...payload,revision:precedingSeat.revision} : payload;
+        const next = await performRequest(type, partial ? {...body,partial:true} : body);
+        if (ticket.seat) ticket.seat.receipt.revision = next?.seatPatch?.revision ??
+          next?.raids?.find(raid => raid.id === payload.id)?.revision;
         if (authVersion.current !== version) return false;
         revision.current++;
         if (type === "register" && next.review === "pending") {
@@ -265,9 +277,7 @@ export default function App() {
           sessionMember.current = next.me.id;
         }
         if (type === "character.delete") characterSaves.forget(payload.id);
-        if (type === "character.save" && payload.id) {
-          for (const slot of Object.keys(payload.gear || {})) characterSaves.clearField(payload.id, "gear", slot);
-        }
+        confirmGearDrafts?.();
         setData((current) => {
           if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);

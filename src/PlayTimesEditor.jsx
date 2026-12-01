@@ -1,36 +1,34 @@
 import { useState } from "react";
+import useRecordEditor from "./useRecordEditor.js";
 import { Clock } from "lucide-react";
 import { Button, Modal } from "./ui.jsx";
 import { weekdays, validatePlayTimes } from "../shared/play-times.js";
 
-export default function PlayTimesEditor({days, mutate}) {
-  const [draft, setDraft] = useState(null);
+export default function PlayTimesEditor({memberId, days, mutate, isSaving}) {
+  const {editing, setEditing, openEditor, saveEditor} = useRecordEditor("profile.playTimes");
+  const draft = editing?.days;
   const [day, setDay] = useState(0);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   function update(value) {
     setError("");
-    setDraft(prev => prev.map((ranges, i) => day === i ? value : ranges));
+    setEditing(prev => ({...prev,days:prev.days.map((ranges, i) => day === i ? value : ranges)}));
   }
   const ranges = draft?.[day];
   const mode = ranges == null ? "unset" : ranges.length ? "hours" : "off";
-  function close() { if (!saving) setDraft(null); }
+  function close() { openEditor(null); }
   return <>
     <Button onClick={() => {
-      setDraft(days ?? Array(7).fill(null)); setDay(0); setError("");
+      openEditor({id:memberId,days:days ?? Array(7).fill(null)}); setDay(0); setError("");
     }}><Clock size={16}/>每週可玩時間</Button>
     {draft && <Modal title="每週可玩時間" onClose={close}>
       <form className="play-times" onSubmit={async e => {
         e.preventDefault();
         const issue = validatePlayTimes(draft);
         if (issue) { setError(issue); return; }
-        setSaving(true);
-        try {
-          if (await mutate("profile.playTimes", {days:draft}, "每週可玩時間已儲存")) setDraft(null);
-        } finally { setSaving(false); }
+        await saveEditor((type, submitted) => mutate(type, {days:submitted.days}, "每週可玩時間已儲存"));
       }}>
         <p className="hint">台灣時間 · 每週重複，適用於帳號內所有角色。未設定的日子不會提醒時間不符。</p>
-        <fieldset disabled={saving}>
+        <fieldset>
           <legend>選擇星期</legend>
           <div className="play-days">{weekdays.map((name,i) => <Button key={name} primary={day === i}
             type="button" aria-pressed={day === i} onClick={() => setDay(i)}>{name}</Button>)}</div>
@@ -52,8 +50,8 @@ export default function PlayTimesEditor({days, mutate}) {
           </>}
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
-        <div className="form-actions"><Button type="button" disabled={saving} onClick={close}>取消</Button>
-          <Button primary type="submit" disabled={saving}>儲存每週時段</Button></div>
+        <div className="form-actions"><Button type="button" onClick={close}>取消</Button>
+          <Button primary type="submit" disabled={isSaving("profile.playTimes", {days:draft})}>儲存每週時段</Button></div>
       </form>
     </Modal>}
   </>;

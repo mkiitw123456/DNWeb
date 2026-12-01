@@ -29,6 +29,22 @@
   line-height: 1.2;
   margin: 6px 0 4px;
 }
+.aquarium-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.aquarium-title-row .aquarium-music-toggle {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 32px;
+  padding: 3px 9px; color: var(--accent); font-size: 12px;
+}
+.aquarium-listening:not([hidden]) {
+  display: grid; gap: 8px; min-width: 0; margin: 6px 0 10px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.aquarium-listening label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.aquarium-listening input, .aquarium-listening audio { width: 100%; min-width: 0; }
+.aquarium-music-source {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 32px;
+  color: var(--accent); font-size: 12px; text-underline-offset: 3px;
+}
+.aquarium-music-source:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .aquarium-copy p, .aquarium-actions > span {
   color: var(--muted);
   font-size: 12px;
@@ -282,7 +298,7 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
   border-radius:8px; color:var(--panel-text); font-size:12px; line-height:1.35;
   border:1px solid var(--border); background: color-mix(in srgb, var(--fish-ink) 5%, var(--surface));
 }
-.fish-tile .fish-portrait { width: 76px; }
+.fish-tile .fish-portrait { width: min(76px, 100%); }
 .fish-guide-grid .fish-tile[aria-pressed=true] { border-color:var(--fish-ink); box-shadow:inset 0 -2px var(--fish-ink); }
 .fish-owned { position:absolute; top:4px; right:4px; color:var(--panel-text); }
 .fish-guide-note { margin:15px 0 0; display:flex; align-items:center; gap:7px; font-size:12px; }
@@ -293,6 +309,9 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
   .fish-specimen-window { min-height:130px; }
   .fish-specimen-text { padding:10px; }
   .fish-guide-grid { gap:4px; }
+}
+@media (max-width: 380px) {
+  .fish-guide-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* Pixel constellation icons: rasterized from starMap, no image requests. */

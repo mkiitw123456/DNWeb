@@ -1,3 +1,4 @@
+import { SkyDial, DrawConstellation } from "./DrawSky.jsx";
 import { StarCardBack } from "./StarCard.jsx";
 import { playSound } from "./sounds.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -79,17 +80,21 @@ export default function StarDrawReveal({ result, onDone }) {
     if (finished) onDone();
     else if (result) skip.current = true;
   }
+  const winnerEntry = result && constellationById.get(result.constellationId);
   const sparks = result?.tier === "ancient" ? 38 : result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
-    <dialog className={`star-draw reveal-${result?.tier || "pending"}`} ref={dialog} aria-label="觀星結果"
+    <dialog className={`star-draw celestial-draw reveal-${finished ? result.tier : "pending"}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); advance(); }}>
+      <header className="atlas-header"><span aria-hidden="true">✧</span><strong>觀星</strong><span aria-hidden="true">✧</span></header>
       <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>
+      <SkyDial />
+      {finished && <DrawConstellation entry={winnerEntry} />}
       <div className="star-draw-track" ref={track} aria-hidden="true">
         {deck.map((decoy, index) => {
-          const entry = index === landing && result ? constellationById.get(result.constellationId) : decoy;
+          const entry = index === landing && finished ? winnerEntry : decoy;
           return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
-            <StarCardBack entry={entry} />
-            {index === landing && <img hidden ref={winnerFace} src={`/constellations/${entry.id}.webp`} alt="" />}
+            <StarCardBack entry={decoy} />
+            {index === landing && <img hidden ref={winnerFace} src={`/constellations/${winnerEntry.id}.webp`} alt="" />}
           </div>;
         })}
       </div>
@@ -101,8 +106,8 @@ export default function StarDrawReveal({ result, onDone }) {
         {finished && result && <>
           <small>{result.tierName} · {result.free ? "免費觀星" : "星卡抽取"}</small>
           <h2>{result.constellationName}</h2>
-          <p>{result.summary}</p>
-          {result.details && <p>{result.details}</p>}
+          {result.duplicate && <p>{result.summary}</p>}
+          {result.details && <p className="draw-lore">{result.details}</p>}
           <small>碎片 {result.fragments} / {result.need}{result.dustDelta > 0 && ` · +${result.dustDelta} 星塵`}{result.bonusStars > 0 && ` · 回饋 ${result.bonusStars} 顆星星`}</small>
         </>}
       </div>

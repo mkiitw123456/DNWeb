@@ -1,0 +1,94 @@
+/* The chart and foil sit behind the cards; the tier palette arrives on disclosure. */
+dialog.celestial-draw {
+  --chart: #8aabc7;
+  --paper: color-mix(in srgb, var(--surface, #1a2336) 26%, #101927);
+  --metal: color-mix(in srgb, var(--accent, #aca9db) 27%, #cabea6);
+  overflow-x: hidden;
+  position: fixed;
+  isolation: isolate;
+  padding: clamp(14px, 3vw, 28px);
+  color: #edf2fa;
+  border: 1px solid color-mix(in srgb, var(--metal) 44%, #263248);
+  background: radial-gradient(ellipse at 50% 27%, #25394d99, transparent 66%), var(--paper);
+  box-shadow: 0 26px 95px #02071191, inset 0 0 0 4px var(--paper), inset 0 0 0 5px #9eabc324;
+}
+.celestial-draw .atlas-header {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  color: var(--metal); margin: 0 auto 8px; font-size: .9rem; letter-spacing: .18em;
+}
+.atlas-header::before,.atlas-header::after { content: ""; height:1px; width:12%; background:currentColor; opacity:.32; }
+.celestial-draw .solo-sky { border-block: 1px solid #a9bbd422; }
+.celestial-draw .star-draw-track { height: calc(var(--card-width)*1.87); }
+.draw-atlas { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:-1; color:var(--chart); }
+.atlas-field { width:100%; height:100%; fill:#e5efff; }
+.atlas-dial {
+  position:absolute; width:min(74%,480px); aspect-ratio:1;
+  top:50%; left:50%; transform:translate(-50%,-50%); opacity:.59;
+}
+.atlas-engraving { transform-origin:0 0; animation: atlas-turn 100s linear infinite; }
+@keyframes atlas-turn { to { transform:rotate(360deg); } }
+.celestial-draw .solo-sky.illuminated::before {
+  animation: atlas-sunrise 1s ease-out both;
+  background: radial-gradient(ellipse at center, color-mix(in srgb,var(--sky-light) 30%,transparent),transparent 67%);
+}
+@keyframes atlas-sunrise { from {opacity:0; transform:scale(.6)} to {opacity:1;transform:scale(1)} }
+.draw-sky-sign {
+  position:absolute; width:17%; left:8%; top:32%; color:var(--sky-light);
+  filter: drop-shadow(0 0 4px currentColor); pointer-events:none;
+}
+.draw-sky-sign polyline { stroke-dasharray:1; animation:atlas-trace 1.1s ease-out both; }
+.draw-sky-sign path { animation:atlas-ignite .85s ease-out both; }
+@keyframes atlas-trace { from {stroke-dashoffset:1;} to {stroke-dashoffset:0;} }
+@keyframes atlas-ignite { from {opacity:0;} 45% {opacity:.12;} to {opacity:1;} }
+.celestial-draw.reveal-ancient .solo-sky,
+.celestial-draw.reveal-legend .solo-sky { --chart:var(--sky-light); }
+.celestial-draw.reveal-ancient .star-draw-slot:has(img:not([hidden]))::after,
+.celestial-draw.reveal-legend .star-draw-slot:has(img:not([hidden]))::after {
+  background:linear-gradient(114deg,transparent 30%,#fff9 46%,transparent 60%) 130% 0 / 330% 100% no-repeat;
+  animation:atlas-foil 1.4s cubic-bezier(.2,.65,.28,1) both;
+}
+@keyframes atlas-foil { from {background-position:130% 0;} to {background-position:-30% 0;} }
+.celestial-draw .star-draw-caption:not(:empty) { padding:14px 8px 2px; }
+.celestial-draw .star-draw-caption h2 { font:600 clamp(1.45rem,4vw,2.1rem)/1.45 Georgia,serif; letter-spacing:.08em; }
+.celestial-draw .draw-lore { max-width:40em; text-wrap:pretty; margin:3px auto 8px; line-height:1.55; }
+.celestial-draw .star-draw-action {
+  min-height:40px; padding-inline:22px; color:#f4f1e9; border-color:#c8be9b55;
+  background: color-mix(in srgb,var(--accent,#8084b3) 28%,var(--paper));
+}
+.celestial-draw.ten-draw .draw-atlas { opacity:.53; }
+.celestial-draw.ten-draw header { padding:0 8px 10px; }
+.ten-progress { display:flex; margin:0 8px 10px; gap:4px; }
+.ten-progress i { flex:1; height:2px; background:#ffffff20; }
+.ten-progress i.turned { background:#94c2f0; }
+.ten-progress i.tier-rare { background:#f6cc70; }
+.ten-progress i.tier-legend { background:#ff796f; }
+.ten-progress i.tier-ancient { background:#6fe9de; }
+.celestial-draw .ten-flip { transition:transform .52s cubic-bezier(.19,.74,.2,1); }
+.celestial-draw .ten-front { border:1px solid var(--shine); }
+.celestial-draw .ten-front>span { padding:19% 2px 4px; line-height:1.25; background:linear-gradient(transparent,#080d1cf5 65%); }
+.ten-foil {
+  position:absolute; inset:0; pointer-events:none; border-radius:6px;
+  background:linear-gradient(115deg,transparent 35%,#ffffff59 48%,transparent 58%) 130% 0 / 350% 100% no-repeat;
+  animation:atlas-foil .75s .18s ease-out both;
+}
+.tier-ancient .ten-foil,.tier-legend .ten-foil {
+  box-shadow:0 0 10px color-mix(in srgb,var(--shine) 65%,transparent);
+  background-image:linear-gradient(115deg,transparent 33%,color-mix(in srgb,var(--shine) 48%,transparent) 43%,#fff9 48%,transparent 58%);
+  animation-duration:1.3s;
+}
+@media(max-width:540px) {
+  .celestial-draw { --card-width:min(37vw,28vh,170px); }
+  .celestial-draw .ten-grid { grid-template-columns:repeat(3,minmax(0,1fr)); width:min(100%,37dvh); max-width:300px; gap:6px; padding:5px 0; }
+  .celestial-draw .ten-grid .ten-slot:last-child { grid-column:2; }
+  .celestial-draw .ten-front>span { font-size:clamp(.56rem,2.6vw,.76rem); }
+  .celestial-draw .ten-front small { font-size:.8em; }
+  .draw-sky-sign { left:2%; width:18%; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .celestial-draw .atlas-engraving,.celestial-draw .ten-foil,.celestial-draw .draw-sky-sign * { animation:none; }
+  .celestial-draw .ten-foil { display:none; }
+}
+
+.celestial-draw.instant-deal .ten-flip { transition:none; }
+.celestial-draw.instant-deal .ten-foil { display:none; }
+.celestial-draw .ten-grid::before { display:none; }

@@ -126,7 +126,8 @@ export default function useCharacterSaves(
           const [id, field, key] = k.slice(prefix.length).split("/").map(decodeURIComponent);
           if (!id || !key || !["details", "gear", "quantities", "runs"].includes(field)) continue;
           const { value } = JSON.parse(store.getItem(k));
-          if (typeof value !== "number" && typeof value !== "string") continue;
+          const isToggle = field === "details" && key === "raidOptIn" && typeof value === "boolean";
+          if (!isToggle && typeof value !== "number" && typeof value !== "string") continue;
           const patch = mergeChanges(failures.current.get(id)?.patch, { [field]: { [key]: value } });
           failures.current.set(id, { owner: session, patch });
         } catch { /* Ignore damaged individual entries. */ }
@@ -247,5 +248,24 @@ export default function useCharacterSaves(
     flush();
   }
 
-  return { pending, failed, change, retry, forget, clearField, flush, hasPending };
+  function captureGearDrafts(id, gear) {
+    const slots = Object.keys(gear || {});
+    const snapshots = new Map();
+    localDrafts(store => {
+      for (const slot of slots) {
+        const k = fieldKey(session.memberId, id, "gear", slot);
+        snapshots.set(slot, store.getItem(k));
+      }
+    });
+    return () => localDrafts(store => {
+      for (const [slot, atSubmit] of snapshots) {
+        const k = fieldKey(session.memberId, id, "gear", slot);
+        if (store.getItem(k) !== atSubmit) continue;
+        store.removeItem(k);
+        clearField(id, "gear", slot, false);
+      }
+    });
+  }
+
+  return { pending, failed, change, retry, forget, captureGearDrafts, flush, hasPending };
 }

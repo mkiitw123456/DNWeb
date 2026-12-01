@@ -123,7 +123,7 @@ function CharacterPicker({
       </p>
       <div className="roster-search-results">
         {groups.flatMap((u) => {
-          const schedule = playTimeAt(u.playTimes, startsAt);
+          const schedule = playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
           return u.characters.map((c) => (
             <button
@@ -203,19 +203,15 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
   const days = nextSevenDays();
   const raids = (data.raids || [])
     .map((raid) => {
-      const edit = pendingSeats.find((item) => item.id === raid.id);
-      if (!edit) return raid;
-      if (edit.revision !== raid.revision)
-        return { ...raid, savingSeat: edit.index };
-      const character = data.roster.find((c) => c.id === edit.characterId);
-      const preview = character
-        ? { ...character, characterId: character.id }
-        : null;
-      return {
-        ...raid,
-        savingSeat: edit.index,
-        slots: raid.slots.map((slot, i) => (i === edit.index ? preview : slot)),
-      };
+      const edits = pendingSeats.filter(item => item.id === raid.id);
+      if (!edits.length) return raid;
+      const slots = [...raid.slots];
+      for (const edit of edits) {
+        if (edit.characterId == null) continue; // Show removals after confirmation.
+        const character = data.roster.find(c => c.id === edit.characterId);
+        if (character) slots[edit.index] = {...character, characterId:character.id};
+      }
+      return {...raid, slots, savingSeats:edits.map(e => e.index), precedingSeat:edits.at(-1).receipt};
     })
     .sort((a, b) => a.startsAt - b.startsAt);
   const shown = raids.filter(
@@ -406,18 +402,18 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                     ) : (
                       <span className="muted">待補</span>
                     )}
-                    {r.savingSeat === i && <small role="status">儲存中…</small>}
+                    {r.savingSeats?.includes(i) && <small role="status">儲存中…</small>}
                     {data.me.admin && !r.settledAt && (
                       <div className="seat-tools">
                         <Button
-                          disabled={busy || r.savingSeat != null}
+                          disabled={busy || r.savingSeats?.includes(i)}
                           onClick={() => setQuick({ raid: r, index: i })}
                         >
                           {slot ? "換人" : "新增"}
                         </Button>
                         {slot && (
                           <Button
-                            disabled={busy || r.savingSeat != null}
+                            disabled={busy || r.savingSeats?.includes(i)}
                             onClick={async () => {
                               if (
                                 await ask(
@@ -437,6 +433,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                                     characterId: null,
                                   },
                                   "已移除成員",
+                                  r.precedingSeat,
                                 );
                             }}
                           >
@@ -473,7 +470,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       primary
                       disabled={
                         busy ||
-                        r.savingSeat != null ||
+                        r.savingSeats?.length ||
                         r.startsAt > Date.now() ||
                         !r.slots.some(Boolean)
                       }
@@ -500,7 +497,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       結算
                     </Button>
                     <Button
-                      disabled={busy || r.savingSeat != null}
+                      disabled={busy || r.savingSeats?.length}
                       onClick={() => {
                         templateDialog.open(r);
                         setTemplateName(r.dungeonName + " 常用團");
@@ -509,7 +506,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       存為常用團
                     </Button>
                     <Button
-                      disabled={busy || r.savingSeat != null}
+                      disabled={busy || r.savingSeats?.length}
                       onClick={() => {
                         raidDialog.open({
                           ...r,
@@ -526,7 +523,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                         key={String(joinNow)}
                         disabled={
                           busy ||
-                          r.savingSeat != null ||
+                          r.savingSeats?.length ||
                           (!joinNow && r.startsAt < Date.now()) ||
                           (["pending", "sending"].includes(r.notification) &&
                             Date.now() - (r.notificationAt || 0) < 60000)
@@ -549,7 +546,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       </Button>
                     ))}
                     <Button
-                      disabled={busy || r.savingSeat != null}
+                      disabled={busy || r.savingSeats?.length}
                       onClick={async () => {
                         if (
                           await ask(
@@ -606,6 +603,7 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                 characterId: id,
               },
               "已更新席次",
+              quick.raid.precedingSeat,
             );
           }}
         />

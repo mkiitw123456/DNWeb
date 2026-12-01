@@ -243,7 +243,7 @@ export default function Lobby({
       });
       return result;
     } catch (e) {
-      if (e.status >= 400 && e.status < 500) feedTicket.current = null;
+      if (e.status >= 400 && e.status < 500 && e.status !== 408) feedTicket.current = null;
       handleError(e);
       return null;
     }

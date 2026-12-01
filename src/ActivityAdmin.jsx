@@ -864,7 +864,7 @@ export default function ActivityAdmin({
           <section className="adjustment-form">
             <h3>調整成員積分</h3>
             <p className="muted">
-              調整會計入本週與累積積分，不增加參與次數。所有調整均保留操作者、原因及調整前後數值。
+              調整會更新星星餘額。排行榜依活動實得積分計算。系統會記錄操作者、原因及調整前後數值。
             </p>
             <form
               onSubmit={async (e) => {
@@ -925,7 +925,7 @@ export default function ActivityAdmin({
                 />
               </fieldset>
               <Button primary disabled={busy}>
-                {adjustment.current ? "重試同一筆調整" : "確認調整積分"}
+                {busy ? "正在確認…" : adjustment.current ? "重試同一筆調整" : "確認調整積分"}
               </Button>
               {adjustment.current && (
                 <Button

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fishCatalog } from "../shared/fish-catalog.js";
 import {
   evolutionFocus,
   fishPose,
   feedingPoses,
   feedDuration,
   makeSchool,
+  paintFishPortrait,
   project,
   reconcileSchool,
   tankCamera,
@@ -18,6 +20,22 @@ import {
 const day = "2026-11-25";
 const update = (prior, count, t, playing = true, date = day) =>
   reconcileSchool(prior, count, date, 24, t, playing);
+
+test("every fish can be rendered in both the guide tile and animated specimen view", () => {
+  for (const [width, height] of [[76, 38], [152, 74]]) {
+    const frame = {
+      image: { width, height },
+      pixels: new Uint32Array(width * height),
+      depth: new Float32Array(width * height),
+    };
+    for (const species of fishCatalog) {
+      for (const time of [0, 1.75]) {
+        paintFishPortrait(frame, species, time);
+        assert.ok(frame.depth.some(Number.isFinite), `Missing fish model: ${species.id}`);
+      }
+    }
+  }
+});
 
 test("orbit keeps the glass and incoming fish in frame and reverses depth from behind", () => {
   const front = [30, 42, 35],

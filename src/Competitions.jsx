@@ -192,6 +192,7 @@ export default function Competitions({ me, request, onUnauthorized }) {
     [paging, setPaging] = useState(false),
     [arrival, setArrival] = useState(null),
     [room, setRoom] = useState(null),
+    [opening, setOpening] = useState(null),
     [form, setForm] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -206,7 +207,7 @@ export default function Competitions({ me, request, onUnauthorized }) {
     selected = useRef(null),
     seq = useRef(0),
     lock = useRef(false),
-    polling = useRef(false);
+    loadingRoom = useRef(0);
   const viewingHistory = useRef(false), seen = useRef(null);
   useEffect(() => {
     if (!room) { seen.current = null; setArrival(null); return; }
@@ -234,6 +235,7 @@ export default function Competitions({ me, request, onUnauthorized }) {
   }
   async function load(id = selected.current) {
     const stamp = ++seq.current;
+    loadingRoom.current = stamp;
     try {
       const view = id
         ? await request("competition.room", { id, revision: revision.current })
@@ -254,6 +256,7 @@ export default function Competitions({ me, request, onUnauthorized }) {
         return;
       }
       revision.current = view.revision;
+      setOpening(null);
       setRoom(view.room);
       return view.room;
     } catch (e) {
@@ -261,6 +264,8 @@ export default function Competitions({ me, request, onUnauthorized }) {
         setError(e.message);
         if (e.status === 401) onUnauthorized();
       }
+    } finally {
+      if (loadingRoom.current === stamp) loadingRoom.current = 0;
     }
   }
   useEffect(() => {
@@ -271,24 +276,22 @@ export default function Competitions({ me, request, onUnauthorized }) {
         document.hidden ||
         (selected.current && viewingHistory.current) ||
         lock.current ||
-        polling.current ||
+        loadingRoom.current ||
         Date.now() - last < (selected.current ? 8000 : 60000)
       )
         return;
-      polling.current = true;
       last = Date.now();
-      try {
-        await load();
-      } finally {
-        polling.current = false;
-      }
+      await load();
     }, 1000);
     return () => {
       clearInterval(timer);
       seq.current++;
     };
   }, [request, onUnauthorized]);
-  function watch(id) {
+  function watch(card) {
+    const id = card.id;
+    setOpening(card);
+    setError("");
     revision.current = null;
     selected.current = id;
     setRoom(null);
@@ -296,6 +299,8 @@ export default function Competitions({ me, request, onUnauthorized }) {
     load(id);
   }
   function close() {
+    setOpening(null);
+    setError("");
     revision.current = null;
     selected.current = null;
     seq.current++;
@@ -385,7 +390,12 @@ export default function Competitions({ me, request, onUnauthorized }) {
           {error} <Button onClick={() => load()}>重試</Button>
         </p>
       )}
-      {!room && <>
+      {opening && !room && <article className="match-page">
+        <div className="match-toolbar"><Button onClick={() => { close(); load(null); }}><ArrowLeft size={16}/> 返回比賽清單</Button></div>
+        <header className="match-title"><h1>{opening.title}</h1><Schedule room={opening}/></header>
+        {!error && <p role="status">正在載入選手與比賽規則…</p>}
+      </article>}
+      {!room && !opening && <>
       <Heading
         title="比賽"
         onAdd={busy ? undefined : () =>
@@ -425,7 +435,7 @@ export default function Competitions({ me, request, onUnauthorized }) {
                 {r.count} 人參與
               </span>
             </div>
-            <Button onClick={() => watch(r.id)}>觀看</Button>
+            <Button onClick={() => watch(r)}>觀看</Button>
           </article>
         ))}
       </div>

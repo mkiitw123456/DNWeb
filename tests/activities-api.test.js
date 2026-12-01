@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { constellations } from "../shared/constellation-catalog.js";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -170,7 +171,7 @@ test("HTTP star draw requires check-in then returns the constellation result", a
   assert.ok(drawn.body.constellationId);
   assert.equal(drawn.body.memberId, member.body.me.id);
   const after = await call("activity.state", {}, member.cookie);
-  assert.equal(after.body.constellation.entries.length, 24);
+  assert.deepEqual(after.body.constellation.entries.map(entry => entry.id), constellations.map(entry => entry.id));
   assert.equal(after.body.constellation.freeUsed, true);
 });
 test("disabled accounts cannot use persistent cookie for activities", async () => {
