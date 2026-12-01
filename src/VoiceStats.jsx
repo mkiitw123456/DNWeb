@@ -40,7 +40,7 @@ export default function VoiceStats({ request, onUnauthorized }) {
         <Button onClick={() => setRevision((n) => n + 1)}>重新整理</Button>
       </div>
       <p className="hint">
-        語音時間累計已暫停。Bot 有收到新發言時才會同步文字統計。
+        Bot 在本機累計語音時間與文字發言，每 48 小時同步。非掛機頻道內有兩位以上成員時開始計時。
       </p>
       {error && (
         <p role="alert" className="error">
@@ -48,8 +48,8 @@ export default function VoiceStats({ request, onUnauthorized }) {
         </p>
       )}
       <p role="status">
-        發言同步：
-        {!data ? "讀取中…" : data.lastSeen ? "已收到資料" : "等待新發言"}
+        統計同步：
+        {!data ? "讀取中…" : data.lastSeen ? "已收到資料" : "等待批次同步"}
         {data?.lastSeen &&
           ` · 上次同步 ${new Date(data.lastSeen).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false })}`}
       </p>
@@ -70,7 +70,7 @@ export default function VoiceStats({ request, onUnauthorized }) {
             <div key={r.id}>
               <span>
                 <strong>{r.name}</strong>
-                <small>{r.counting ? "正在累積有效時間" : "未計時"}</small>
+                
               </span>
               <span>
                 今日 {duration(r.todayMs)}

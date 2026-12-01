@@ -1,9 +1,9 @@
 // 24 constellations are permanent collection entries: id is stored on the member.
 export const constellationTiers = [
-  { id: "common", name: "普通", rate: 55, need: 2, color: "#8bbba5" },
+  { id: "common", name: "普通", rate: 58, need: 2, color: "#8bbba5" },
   { id: "rare", name: "稀有", rate: 30, need: 3, color: "#71c4ed" },
   { id: "legend", name: "傳說", rate: 10, need: 5, color: "#edbd65" },
-  { id: "ancient", name: "上古", rate: 5, need: 10, color: "#53dfd1" },
+  { id: "ancient", name: "上古", rate: 2, need: 10, color: "#53dfd1" },
 ];
 
 const tierById = new Map(constellationTiers.map((t) => [t.id, t]));

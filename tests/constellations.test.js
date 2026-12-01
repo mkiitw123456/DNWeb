@@ -117,7 +117,7 @@ test("full collection turns new fragments into dust, which can buy fragments or 
 test("unit rolls select tiers across all 100 percentile buckets", () => {
   const counts = { common: 0, rare: 0, legend: 0, ancient: 0 };
   for (let i = 0; i < 100; i++) counts[tierFromRate((i + 0.5) / 100).id]++;
-  assert.deepEqual(counts, { common: 55, rare: 30, legend: 10, ancient: 5 });
+  assert.deepEqual(counts, { common: 58, rare: 30, legend: 10, ancient: 2 });
   assert.equal(tierFromRate(0.6).id, "rare");
   assert.equal(tierFromRate(0.9).id, "legend");
 });

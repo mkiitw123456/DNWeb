@@ -5,7 +5,8 @@ import { createHmac, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
-import { writeFileSync, renameSync, unlinkSync, existsSync } from "node:fs";
+import { activityBuffer } from "./activity-buffer.js";
+import { unlinkSync, existsSync } from "node:fs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 dotenv.config({ path: path.join(root, ".env"), quiet: true });
 const token = process.env.DISCORD_BOT_TOKEN,
@@ -46,129 +47,81 @@ async function acquireLock() {
 }
 await acquireLock();
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions],
+  intents: [GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
 });
-let sessionId = randomUUID(),
-  sequence = 0,
-  chain = Promise.resolve(),
-  ready = false,
-  stopping = false;
-// Session totals survive failed uploads. The server applies only the increase.
-const pendingPath = path.join(root, ".local", "voice-text-pending.json");
-const saved = existsSync(pendingPath) ? JSON.parse(await readFile(pendingPath, "utf8")) : null;
-const textCounts = new Map(Object.entries(saved?.counts || {}));
-const textSession = saved?.session || randomUUID();
-let textRevision = saved ? 1 : 0, acknowledged = 0, lastSuccess = 0;
-
-setupReactionRole(client, guildId);
-client.on(Events.MessageCreate, message => {
-  if (message.guildId !== guildId || message.author.bot || message.webhookId || message.system) return;
-  const id = message.author.id;
-  if (!textCounts.has(id) && textCounts.size >= 500) return;
-  textCounts.set(id, (textCounts.get(id) || 0) + 1);
-  textRevision++;
-  writeFileSync(pendingPath + ".tmp", JSON.stringify({ session: textSession, counts: Object.fromEntries(textCounts) }));
-  renameSync(pendingPath + ".tmp", pendingPath);
-});
-function snapshot() {
-  return {
-    guildId,
-    sessionId,
-    sequence: ++sequence,
-    textSession, textCounts: Object.fromEntries(textCounts),
-    observedAt: Date.now(),
-    afkChannelId: null,
-    members: [],
-  };
+const buffer = activityBuffer(path.join(root,".local","discord-activity.json"));
+const legacy = path.join(root,".local","voice-text-pending.json");
+let eligible = [], since = Date.now(), connected = false, uploading = false, stopping = false;
+let retryAfter = 0;
+function checkpoint(now = Date.now()) {
+  if (connected) buffer.voice(eligible,since,now);
+  since = now;
 }
-function send() {
-  const data = snapshot();
-  const revision = textRevision;
-  chain = chain
-    .then(async () => {
-      if (Date.now() - data.observedAt > 15000) return;
-      const body = JSON.stringify(data),
-        stamp = String(Date.now()),
-        signature = createHmac("sha256", token)
-          .update(stamp + "." + body)
-          .digest("hex");
-      const res = await fetch(new URL("/api/voice-ingest", base), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-ddstar-timestamp": stamp,
-          "x-ddstar-signature": signature,
-        },
-        body,
-        signal: AbortSignal.timeout(10000),
-        redirect: "error",
-      });
-      if (!res.ok) throw new Error(`網站回報失敗 HTTP ${res.status}`);
-      const receipt = await res.json();
-      if (Number.isFinite(receipt.totalMessages)) console.log(`已寫入網站：累積文字發言 ${receipt.totalMessages} 則`);
-      if (!receipt.ok || !Number.isFinite(receipt.totalRecordedMs))
-        throw new Error("網站未回傳有效的統計收據");
-      lastSuccess = Date.now();
-      acknowledged = revision;
-      if (revision === textRevision && existsSync(pendingPath)) unlinkSync(pendingPath);
-      console.log(
-        new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei" }),
-        `已同步 ${data.members.filter((m) => !m.bot).length} 位語音成員（只記時間）；伺服器累積 ${receipt.trackedMembers} 人／${Math.floor(receipt.totalRecordedMs / 1000)} 秒`,
-      );
-    })
-    .catch((e) => {
-      lastSuccess = 0;
-      console.error(
-        e.name === "TimeoutError" ? "網站回報逾時，下次重新同步" : e.message,
-      );
-    });
-  return chain;
-}
-client.on(Events.ClientReady, () => {
-  ready = true;
-  sessionId = randomUUID();
-  sequence = 0;
-  if (!client.guilds.cache.has(guildId)) {
-    console.error("Bot 不在指定伺服器內");
-    void stop(1);
-    return;
+function observe() {
+  checkpoint();
+  const guild = client.guilds.cache.get(guildId);
+  const channels = new Map();
+  for (const v of guild?.voiceStates.cache.values() ?? []) {
+    if (!v.channelId || v.channelId === guild.afkChannelId || !v.member || v.member.user.bot) continue;
+    if (!channels.has(v.channelId)) channels.set(v.channelId, []);
+    channels.get(v.channelId).push(v.id);
   }
-  if (acknowledged !== textRevision) void send();
-});
-client.on(Events.ShardDisconnect, () => {
-  ready = false;
-  if (acknowledged !== textRevision) void send();
-});
-client.on(Events.ShardReconnecting, () => {
-  ready = false;
-});
-client.on(Events.ShardResume, () => {
-  ready = true;
-  sessionId = randomUUID();
-  sequence = 0;
-  if (acknowledged !== textRevision) void send();
-});
-client.on(Events.Error, (e) => console.error("Discord 連線錯誤：", e.name));
-const timer = setInterval(() => {
-  if (!ready) return;
-  if (acknowledged !== textRevision) void send();
-}, 30000);
-async function stop(code = 0) {
-  if (stopping) return;
-  stopping = true;
-  clearInterval(timer);
-  ready = false;
-  if (acknowledged !== textRevision) await send();
-  client.destroy();
-  await unlink(lockPath).catch(() => {});
-  process.exit(code);
+  eligible = [...channels.values()].filter(ids=>ids.length>=2).flat();
 }
-process.on("SIGINT", () => void stop());
-process.on("SIGTERM", () => void stop());
-try {
-  await client.login(token);
-} catch (e) {
-  console.error("Bot 登入失敗，請核對 Token 與伺服器設定。", e.name);
-  await stop(1);
+async function post(payload) {
+  const body = JSON.stringify({guildId,...payload}), stamp = String(Date.now());
+  const signature = createHmac("sha256",token).update(stamp+"."+body).digest("hex");
+  const res = await fetch(new URL("/api/voice-ingest",base),{method:"POST",body,
+    headers:{"Content-Type":"application/json","x-ddstar-timestamp":stamp,"x-ddstar-signature":signature},
+    signal:AbortSignal.timeout(15000),redirect:"error"});
+  if (!res.ok) throw Error("HTTP "+res.status);
+  const receipt = await res.json();
+  if (!receipt.ok) throw Error("缺少同步收據");
+  return receipt;
 }
+async function sync() {
+  if (uploading || Date.now()<retryAfter) return;
+  uploading = true;
+  try {
+    if (existsSync(legacy)) {
+      const old = JSON.parse(await readFile(legacy,"utf8"));
+      await post({sessionId:randomUUID(),sequence:1,members:[],afkChannelId:null,textCounts:old.counts,textSession:old.session});
+      unlinkSync(legacy);
+    }
+    for (let batch; (batch = buffer.next(Date.now()));) {
+      const receipt = await post({batch});
+      if (receipt.sequence!==batch.sequence || receipt.source!==batch.source) throw Error("批次收據不符");
+      buffer.acknowledge(batch.sequence);
+      console.log(new Date().toISOString(),"批次同步完成",batch.sequence);
+    }
+  } catch(e) { retryAfter=Date.now()+300000; console.error("統計上傳稍後重試",e.message); }
+  finally {uploading=false;}
+}
+setupReactionRole(client,guildId);
+client.on(Events.MessageCreate,m=>{
+  if (m.guildId===guildId && !m.author.bot && !m.webhookId && !m.system) buffer.message(m.author.id,m.createdTimestamp);
+});
+client.on(Events.VoiceStateUpdate,(_old,v)=>{if (connected && v.guild.id===guildId) observe();});
+function resume() {
+  if (!client.guilds.cache.has(guildId)) return void stop(1);
+  connected=true;since=Date.now();observe();
+  console.log(new Date().toISOString(),"Discord 已連線，可計時人數",eligible.length);
+}
+function disconnect() {checkpoint();connected=false;eligible=[];}
+client.on(Events.ClientReady,resume);
+client.on(Events.ShardResume,resume);
+client.on(Events.ShardReady,()=>{if (client.isReady() && !connected) resume();});
+client.on(Events.GuildAvailable,g=>{if (g.id===guildId && !connected && client.isReady()) resume();});
+client.on(Events.GuildUnavailable,g=>{if(g.id===guildId) disconnect();});
+client.on(Events.ShardDisconnect,disconnect);
+client.on(Events.ShardReconnecting,disconnect);
+client.on(Events.Error,e=>console.error("Discord 連線錯誤",e.name));
+const timer=setInterval(()=>{checkpoint();void sync();},15000);
+async function stop(code=0) {
+  if(stopping)return;stopping=true;clearInterval(timer);disconnect();client.destroy();
+  await unlink(lockPath).catch(()=>{});process.exit(code);
+}
+process.on("SIGINT",()=>void stop());
+process.on("SIGTERM",()=>void stop());
+try {await client.login(token);} catch(e) {console.error("Bot 登入失敗",e.name);await stop(1);}

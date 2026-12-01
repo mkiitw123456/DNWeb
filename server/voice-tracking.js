@@ -100,11 +100,12 @@ export async function recordVoiceSnapshot(p, now = Date.now()) {
   return activityTransaction(async (db) => {
     if (process.env.VERCEL) console.info("db_usage voice_ingest docs_read=1 docs_written=1");
     const previous = await db.get("voice_tracking");
-    const next = applyVoiceSnapshot(previous, p, now);
+    const next = p.batch ? applyActivityBatch(previous, p.batch, now) : applyVoiceSnapshot(previous, p, now);
     db.set("voice_tracking", next);
     return {
       ok: true,
       receivedAt: next.lastSeen,
+      ...(p.batch ? {sequence:p.batch.sequence, source:p.batch.source} : {}),
       totalMessages: Object.values(next.textTotals || {}).reduce((sum, count) => sum + count, 0),
       trackedMembers: Object.keys(next.totals).length,
       totalRecordedMs: Object.values(next.totals).reduce(
@@ -145,4 +146,31 @@ export async function voiceView(user, users, now = Date.now()) {
     },
     { authenticatedUser: user },
   );
+}
+export function applyActivityBatch(previous, batch, now = Date.now()) {
+  if (!batch || !/^[0-9a-f-]{36}$/.test(batch.source) || !Number.isSafeInteger(batch.sequence) ||
+      batch.sequence < 1 || !Array.isArray(batch.rows) || !batch.rows.length || batch.rows.length > 200)
+    fail("統計批次格式無效");
+  const s = structuredClone(previous || { totals:{}, days:{}, startedAt:now });
+  s.batchCursors ??= {};
+  const cursor = s.batchCursors[batch.source] || 0;
+  if (batch.sequence <= cursor) return s;
+  if (batch.sequence !== cursor + 1) fail("統計批次順序不符",409);
+  s.textTotals ??= {};
+  const cutoff = casinoDay(now - 29*86400000);
+  for (const {id, day, ms, messages} of batch.rows) {
+    if (!/^\d{17,20}$/.test(id) || !/^\d{4}-\d\d-\d\d$/.test(day) ||
+        !Number.isSafeInteger(ms) || ms<0 || ms>86400000 ||
+        !Number.isSafeInteger(messages) || messages<0) fail("統計資料無效");
+    s.totals[id] = (s.totals[id] || 0) + ms;
+    s.textTotals[id] = (s.textTotals[id] || 0) + messages;
+    if (ms && day >= cutoff) {
+      const daily = s.days[day] ??= {};
+      daily[id] = (daily[id] || 0) + ms;
+    }
+  }
+  for (const day of Object.keys(s.days)) if (day < cutoff) delete s.days[day];
+  s.batchCursors[batch.source] = batch.sequence;
+  s.members = []; s.lastSeen = now;
+  return s;
 }
