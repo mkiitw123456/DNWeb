@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  evolutionFocus,
   fishPose,
+  feedingPoses,
+  feedDuration,
   makeSchool,
   project,
   reconcileSchool,
@@ -123,4 +126,63 @@ test("batch joins, full tank, pause, reload and Taipei day change", () => {
   assert.deepEqual(reset.fish, []);
   assert.equal(reset.arrivals.size, 0);
   assert.notDeepEqual(makeSchool(1, day), makeSchool(1, "2026-11-26"));
+});
+
+test("feeding fish swim through their bite and follow the separated path; only an evolving fish waits",()=>{
+  const school=makeSchool(2,day,24,["mint","honey"]);
+  const start=10, arrivals=new Map();
+  const feed={start,result:{totalCheckIns:2,before:["mint","mint"],species:["mint","honey"]}};
+  let previous, frozen;
+  for(let step=0;step<=feedDuration*30;step++){
+    const age=step/30, t=start+age;
+    const poses=feedingPoses(school,t,arrivals,feed);
+    if(age>3.4 && age<4.85){
+      const dx=poses[0].x-previous[0].x,dz=poses[0].z-previous[0].z;
+      assert.ok(Math.hypot(dx,dz)>.001);
+      if (Math.hypot(dx,dz)*30>6) assert.ok(Math.cos(poses[0].heading-Math.atan2(dz,dx))>.85);
+      frozen ??= poses[1];
+      assert.deepEqual(poses[1],frozen);
+    }
+    previous=poses;
+  }
+  previous.forEach((pose,i)=>{
+    const orbit=fishPose(school[i],start+feedDuration);
+    assert.ok(Math.hypot(pose.x-orbit.x,pose.y-orbit.y,pose.z-orbit.z)<.001);
+    assert.ok(Math.cos(pose.heading-orbit.heading)>.98);
+  });
+});
+
+test("crowded feeding paths bound each frame step and turn, including return to orbit",()=>{
+  for(const size of [8,24]){
+    const school=makeSchool(size,"2026-12-01",24);
+    const species=school.map(f=>f.species.id),before=species.slice();
+    before[0]=species[0]==="mint" ? "tiger":"mint";
+    for(const start of [0,1.5,4]){
+      const arrivals=new Map(), feed={start,result:{totalCheckIns:size,before,species}};
+      let previous;
+      for(let k=0;k<=feedDuration*30+1;k++){
+        const t=start+k/30;
+        const poses=k<=feedDuration*30 ? feedingPoses(school,t,arrivals,feed) : school.map(f=>fishPose(f,t));
+        if(previous) poses.forEach((p,i)=>{
+          const q=previous[i],turn=p.heading-q.heading;
+          assert.ok(Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))<.24);
+          assert.ok(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<5);
+        });
+        previous=poses;
+      }
+    }
+  }
+});
+
+test("camera shakes before the close-up, holds through evolution and returns to the user view",()=>{
+  const camera=tankCamera(), feed={plans:new Map([[1,{evolves:true,seat:{x:42,y:60,z:12}}]])};
+  assert.equal(evolutionFocus(camera,feed,3),null);
+  assert.equal(evolutionFocus(camera,feed,3.35).scale,1);
+  assert.ok(evolutionFocus(camera,feed,3.35).x!==0);
+  assert.ok(evolutionFocus(camera,feed,4).scale>1);
+  assert.equal(evolutionFocus(camera,feed,4.5).scale,1.85);
+  assert.equal(evolutionFocus(camera,feed,5.2).scale,1.85);
+  assert.ok(evolutionFocus(camera,feed,6.6).scale<1.5);
+  assert.equal(evolutionFocus(camera,feed,7),null);
+  assert.equal(evolutionFocus(camera,{plans:new Map()},4),null);
 });

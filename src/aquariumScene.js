@@ -979,7 +979,23 @@ function drawFish(buf, f, t, enteredAt, fishId) {
   }
 }
 
-export const feedDuration = 8;
+export const feedDuration = 9.5;
+const evolutionGlowStart = 4.5, evolutionChange = 5.2, evolutionEnd = 6.05;
+
+// Composite the existing frame so the seabed does not need to be rasterized
+// again for each frame of the close-up. Offsets are fractions of the canvas.
+export function evolutionFocus(camera, feed, age) {
+  if (!feed?.plans || age < 3.2 || age >= 6.85) return null;
+  const plan = Array.from(feed.plans.values()).find(p => p.evolves);
+  if (!plan) return null;
+  const zoom = smooth((age-3.58)/.88) * smooth((6.85-age)/.8);
+  const shake = age < 3.58 ? Math.sin((age-3.2)*Math.PI/.38) : 0;
+  const [x,y] = project(camera,[plan.seat.x,plan.seat.y,plan.seat.z]);
+  const scale = 1 + zoom*.85;
+  const shift = (p,size) => Math.max(-(scale-1)/2, Math.min((scale-1)/2, (.5-p/size)*scale))*zoom;
+  return {scale, x:shift(x,camera.width)+shake*.006*Math.sin(age*91),
+    y:shift(y,camera.height)+shake*.008*Math.cos(age*77)};
+}
 
 // Assign distinct feeding places in approach order so fish rarely need to cross.
 function feedingPlaces(fish, start, arrivals) {
@@ -994,21 +1010,65 @@ function feedingPlaces(fish, start, arrivals) {
   return places;
 }
 
-function feedingPoses(fish, t, elapsed, places, arrivals) {
-  const poses = fish.map((f,i)=>{
-    const seat = places[i];
-    const progress = smooth((elapsed-.25)/ (seat.bite-.25));
-    const scatter = smooth((elapsed-4.9)/(feedDuration-4.9));
-    const swimming = fishPose(f,t,arrivals.get(i));
-    const bend = Math.sin(progress*Math.PI) * Math.cos(f.phase);
-    const x=mix(mix(seat.pose.x,seat.x,progress),swimming.x,scatter);
-    const z=mix(mix(seat.pose.z,seat.z,progress)+bend*12,swimming.z,scatter);
-    const aim=Math.atan2(seat.z-seat.pose.z,seat.x-seat.pose.x);
-    const turn=(from,to,k)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
-    return {x,z,y:mix(mix(seat.pose.y,seat.y,progress)+bend*5,swimming.y,scatter),
-      heading:turn(turn(seat.pose.heading,aim,progress),swimming.heading,scatter),
-      tilt:mix(mix(seat.pose.tilt,.12,progress),swimming.tilt,scatter)};
+// Join two points with their swimming velocities, so crossing a bite or
+// returning to the regular orbit preserves both speed and direction.
+function swimCurve(from,to,v0,v1,fraction,duration) {
+  const u=clamp(fraction), u2=u*u;
+  const pose={};
+  for(const axis of ["x","y","z"]) {
+    pose[axis]=mix(from[axis],to[axis],u2*(3-2*u))+
+      duration*(u*(1-u)**2*v0[axis]+u2*(u-1)*v1[axis]);
+  }
+  return pose;
+}
+
+function orbitVelocity(f,t,enteredAt) {
+  const a=fishPose(f,t-.02,enteredAt), b=fishPose(f,t+.02,enteredAt);
+  return {x:(b.x-a.x)/.04,y:(b.y-a.y)/.04,z:(b.z-a.z)/.04};
+}
+
+export function feedingPoses(fish,t,arrivals,feed) {
+  const elapsed=t-feed.start;
+  // Keep each fish's starting pose even if a landing animation expires mid-meal.
+  const plans=feed.plans ??= new Map();
+  const places=fish.some(f=>!plans.has(f.ordinal)) ? feedingPlaces(fish,feed.start,arrivals) : null;
+  const frozen=[];
+  const poses=fish.map((f,i)=>{
+    let plan=plans.get(f.ordinal);
+    if (!plan) {
+      const seat=places[i], until=feed.start+feedDuration;
+      const slotMatches=i<feed.result.before.length &&
+        f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
+      const evolves=slotMatches && feed.result.before[i]!==feed.result.species[i];
+      const original=evolves ? {...f,species:fishById.get(feed.result.before[i]) ?? f.species} : f;
+      const entry=fishPose(original,feed.start,arrivals.get(i));
+      const exit=fishPose(f,until,arrivals.get(i));
+      const bearing=Math.atan2(seat.z-entry.z,seat.x-entry.x);
+      // Carry ordinary fish through the food, banking to their own side.
+      const outbound=Math.atan2(exit.z-seat.z,exit.x-seat.x);
+      const turn=bearing+.65*Math.atan2(Math.sin(outbound-bearing),Math.cos(outbound-bearing));
+      const biteSpeed=evolves ? 0 : 9;
+      const biteVelocity={x:Math.cos(turn)*biteSpeed,y:0,z:Math.sin(turn)*biteSpeed};
+      plan={seat,entry,exit,evolves,biteVelocity,outbound,
+        v0:orbitVelocity(original,feed.start,arrivals.get(i)),v1:orbitVelocity(f,until,arrivals.get(i))};
+      plans.set(f.ordinal,plan);
+    }
+    const {seat,entry,exit,evolves,biteVelocity,v0,v1}=plan;
+    const leave=evolves ? evolutionEnd : seat.bite;
+    frozen[i]=evolves && elapsed>=seat.bite && elapsed<=leave;
+    let position;
+    if(elapsed<seat.bite) position=swimCurve(entry,seat,v0,biteVelocity,elapsed/seat.bite,seat.bite);
+    else if(frozen[i]) position={x:seat.x,y:seat.y,z:seat.z};
+    else {
+      const u=clamp((elapsed-leave)/(feedDuration-leave));
+      position=swimCurve(seat,exit,biteVelocity,v1,u,feedDuration-leave);
+      const arc=(Math.sin(f.phase)>=0 ? 1 : -1)*10*Math.sin(Math.PI*u)**2;
+      position.x-=arc*Math.sin(plan.outbound);
+      position.z+=arc*Math.cos(plan.outbound);
+    }
+    return {...position,heading:plan.previous?.heading ?? entry.heading,tilt:plan.previous?.tilt ?? entry.tilt};
   });
+  const paths=poses.map(({x,y,z})=>({x,y,z}));
   // World-space separation accounts for the long body and the narrower height/depth.
   const strength=Math.min(smooth(elapsed/.35),smooth((feedDuration-elapsed)/.45));
   for(let pass=0;pass<4;pass++) for(let i=0;i<poses.length;i++) for(let j=i+1;j<poses.length;j++){
@@ -1017,10 +1077,45 @@ function feedingPoses(fish, t, elapsed, places, arrivals) {
     const distance=Math.hypot(dx,dy,dz);
     if(distance>=1) continue;
     const push=(1-distance)*.5*strength/(distance || 1);
-    a.x+=dx*push*26; b.x-=dx*push*26;
-    a.y+=dy*push*13; b.y-=dy*push*13;
-    a.z+=(distance?dz:1)*push*20; b.z-=(distance?dz:1)*push*20;
+    const wa=frozen[i]?0:frozen[j]?2:1, wb=frozen[j]?0:frozen[i]?2:1;
+    a.x+=dx*push*26*wa; b.x-=dx*push*26*wb;
+    a.y+=dy*push*13*wa; b.y-=dy*push*13*wb;
+    a.z+=(distance?dz:1)*push*20*wa; b.z-=(distance?dz:1)*push*20*wb;
   }
+  poses.forEach((pose,i)=>{
+    const plan=plans.get(fish[i].ordinal), last=plan.previous;
+    // Resolve crowding as a sustained steering offset. A tiny change in the
+    // nearest neighbour must not instantly move a fish to the opposite side.
+    const dt=last ? Math.max(0,t-last.time) : 0;
+    const offset=plan.offset ??= {x:0,y:0,z:0};
+    const path=paths[i];
+    const correction=["x","y","z"].map(axis=>pose[axis]-path[axis]-offset[axis]);
+    const length=Math.hypot(...correction);
+    const gain=Math.min(1-Math.exp(-dt*6),length ? 16*dt/length : 0);
+    const settle=plan.evolves ? Math.max(smooth((plan.seat.bite-elapsed)/.6),smooth((elapsed-evolutionEnd)/.6)) : 1;
+    const weight=strength*settle;
+    for(const [j,axis] of ["x","y","z"].entries()){
+      offset[axis]+=gain*correction[j];
+      pose[axis]=path[axis]+weight*offset[axis];
+    }
+    if(last && dt>0 && !frozen[i]){
+      const dx=pose.x-last.x,dy=pose.y-last.y,dz=pose.z-last.z;
+      const horizontal=Math.hypot(dx,dz);
+      const join=smooth((elapsed-feedDuration+2.2)/1.15);
+      const orbit=plan.exit;
+      const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+      // Near a stop the finite-difference heading is dominated by noise.
+      // Keep the last bearing until the fish has a meaningful swim velocity.
+      const moving=smooth((horizontal/dt-1)/5);
+      const bearing=last.heading+moving*wrap(Math.atan2(dz,dx)-last.heading);
+      const goal=bearing+join*wrap(orbit.heading-bearing);
+      const limit=3.3*dt;
+      pose.heading=last.heading+Math.max(-limit,Math.min(limit,wrap(goal-last.heading)));
+      const tilt=mix(Math.max(-.45,Math.min(.45,Math.atan2(dy,horizontal))),orbit.tilt,join);
+      pose.tilt=mix(last.tilt,tilt,1-Math.exp(-dt*7));
+    }
+    plan.previous={...pose,time:t};
+  });
   return poses;
 }
 
@@ -1041,17 +1136,16 @@ function foodCan(buf,age) {
 
 function feedingMeal(buf,fish,t,arrivals,feed) {
   const age=t-feed.start;
-  const places=feedingPlaces(fish,feed.start,arrivals);
-  const poses=feedingPoses(fish,t,age,places,arrivals);
+  const poses=feedingPoses(fish,t,arrivals,feed);
   foodCan(buf,age);
   fish.forEach((f,i)=>{
-    const seat=places[i], pose=poses[i];
+    const {seat}=feed.plans.get(f.ordinal), pose=poses[i];
     const ownedSlot=f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
     const old=fishById.get(feed.result.before[i]),next=fishById.get(feed.result.species[i]);
     const evolves=ownedSlot && old && next && old.id!==next.id;
-    const display=evolves ? {...f,species:age<4.05?old:next} : f;
+    const display=evolves ? {...f,species:age<evolutionChange?old:next} : f;
     buf.fishId=i+1;
-    drawBody(buf,display,evolves && age>3.35 && age<4.9 ? feed.start+3.35 : t,pose);
+    drawBody(buf,display,evolves && age>evolutionGlowStart && age<evolutionEnd ? feed.start+evolutionGlowStart : t,pose);
     buf.fishId=0;
     for(let k=0;k<3;k++){
       const release=.48+(i%7)*.08+k*.13, end=seat.bite+k*.08;
@@ -1061,8 +1155,8 @@ function feedingMeal(buf,fish,t,arrivals,feed) {
       const y=mix(surface+11,seat.y+1,p**.65),z=mix(0,seat.z,p);
       face(buf,k===1?0xefbd73:0xb77c45,[[x-1.3,y,z],[x,y+1.6,z+.6],[x+1.5,y,z],[x,y-1,z-.7]]);
     }
-    if(evolves && age>3.35 && age<4.9){
-      const pulse=Math.min(smooth((age-3.35)/.55),smooth((4.9-age)/.55));
+    if(evolves && age>evolutionGlowStart && age<evolutionEnd){
+      const pulse=Math.min(smooth((age-evolutionGlowStart)/.55),smooth((evolutionEnd-age)/.55));
       const radius=19*display.scale*pulse;
       const ring=(lat,i)=>[pose.x+radius*Math.cos(lat)*Math.cos(i*tau/12),pose.y+radius*Math.sin(lat),pose.z+radius*Math.cos(lat)*Math.sin(i*tau/12)];
       for(let j=0;j<6;j++) for(let i=0;i<12;i++){

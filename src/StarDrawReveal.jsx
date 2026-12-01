@@ -57,12 +57,18 @@ export default function StarDrawReveal({ result, onDone }) {
         const distance = Math.abs(offset);
         slot.hidden = distance >= 1.6;
         if (slot.hidden) return;
-        slot.style.transform = `translate(-50%,-50%) translateX(${offset * 114}%) scale(${1 - Math.min(1, distance) * .12}) rotateY(${-offset * 23 + (index === winner ? angle : 0)}deg)`;
-        slot.style.opacity = String(Math.min(1, (1.6 - distance) * 2.5));
+        const lift = index === winner ? Math.sin(progress * Math.PI) : 0;
+        const spread = index === winner ? 0 : progress * 22;
+        slot.style.transform = `translate(-50%,-50%) translateX(${offset * (114 + spread)}%) translateY(${-lift * 3}%) scale(${1 - Math.min(1, distance) * .12 + lift * .045}) rotateY(${-offset * 23 + (index === winner ? angle : 0)}deg)`;
+        slot.style.opacity = String(Math.min(1, (1.6 - distance) * 2.5) * (index === winner ? 1 : 1 - progress * .86));
         slot.style.zIndex = String(10 - Math.round(distance * 4));
       });
       if (winnerFace.current) winnerFace.current.hidden = angle < 630;
-      if (progress === 1 && winnerFace.current) setFinished(true);
+      if (progress === 1 && winnerFace.current) {
+        const tier = confirmed.current.tier;
+        playSound(tier === "legend" ? "jackpot" : tier === "rare" ? "coin" : "steady");
+        setFinished(true);
+      }
       else frame = requestAnimationFrame(paint);
     }
     paint(start);
@@ -77,7 +83,7 @@ export default function StarDrawReveal({ result, onDone }) {
   return (
     <dialog className={`star-draw reveal-${result?.tier || "pending"}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); advance(); }}>
-      <div className="star-draw-stage">
+      <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>
       <div className="star-draw-track" ref={track} aria-hidden="true">
         {deck.map((decoy, index) => {
           const entry = index === landing && result ? constellationById.get(result.constellationId) : decoy;
@@ -93,7 +99,7 @@ export default function StarDrawReveal({ result, onDone }) {
       </div>
       <div className="star-draw-caption" aria-live="polite">
         {finished && result && <>
-          <small>{result.tierName} · {result.free ? "免費觀星" : "星卡抽取"}{result.forced && " · 傳說保底"}</small>
+          <small>{result.tierName} · {result.free ? "免費觀星" : "星卡抽取"}</small>
           <h2>{result.constellationName}</h2>
           <p>{result.summary}</p>
           {result.details && <p>{result.details}</p>}

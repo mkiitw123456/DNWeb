@@ -259,7 +259,7 @@ export default function Lobby({
     const key = JSON.stringify([day, type, payload]);
     const submissionId = pendingStarRequests.current.get(key) || crypto.randomUUID();
     pendingStarRequests.current.set(key, submissionId);
-    const cost = type === "star.draw" && payload.paid ? view.constellation.cost : 0;
+    const cost = type === "star.draw" && payload.paid ? view.constellation.cost * (payload.count || 1) : 0;
     if (cost) onActivityChange(current => current && ({
       ...current, member: { ...current.member, total: current.member.total - cost, pendingDraw: submissionId }
     }));
@@ -272,8 +272,9 @@ export default function Lobby({
       onActivityChange(current => {
         if (!current || current.aquarium.day !== day) return current;
         const guide = current.constellation;
-        const entries = guide.entries.map(entry => entry.id === result.constellationId
-          ? { ...entry, fragments: result.fragments, lit: result.fragments >= entry.need } : entry);
+        const fragments = new Map((result.cards || [result]).map(card => [card.constellationId, card.fragments]));
+        const entries = guide.entries.map(entry => fragments.has(entry.id)
+          ? { ...entry, fragments: fragments.get(entry.id), lit: fragments.get(entry.id) >= entry.need } : entry);
         return { ...current, member: { ...current.member, total: result.after, pendingDraw: undefined },
           constellation: { ...guide, entries, litCount: entries.filter(entry => entry.lit).length,
             dust: result.dust, pity: result.pity, ...(result.free ? { freeUsed: true, freeAvailable: false } : {}) } };

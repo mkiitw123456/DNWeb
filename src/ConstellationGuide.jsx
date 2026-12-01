@@ -24,7 +24,6 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
         <span><Stars size={14} /> 已點亮 <strong>{constellation.litCount} / {constellation.total}</strong> 座</span>
         <span><Sparkles size={14} /> 星塵 <strong>{dust}</strong></span>
         <span>星星 <strong>{stars}</strong></span>
-        <span>傳說保底 <strong>{constellation.pity} / {constellation.pityLimit}</strong></span>
       </div>
       {message && <p className="constellation-message" role="status">{message}</p>}
       <p className="muted">

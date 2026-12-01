@@ -100,11 +100,15 @@ export function feedAquarium(user,day,id,now,roll = randomInt) {
     const before = Array.from({length:Math.min(capacity,tank.totalCheckIns)},(_,i)=>
       tank.species?.[i] ?? fishCatalog[(i + capacity*Math.floor((tank.totalCheckIns-1-i)/capacity))%4].id);
     const collection = {...member.fishCollection};
+    const feedProgress = Math.min(15, (member.feedProgress || 0) + 1);
+    const eligible = before.map((id, i) => i).filter(i => tank.ownerIds?.[i] === user.id &&
+      fishCatalog.some(f => f.tier > fishById.get(before[i]).tier));
+    const guaranteed = feedProgress === 15 && eligible.length ? eligible[roll(eligible.length)] : -1;
     const species = before.map((id,slot) => {
       if (tank.ownerIds?.[slot] !== user.id) return id;
       const current = fishById.get(id);
       const higher = fishCatalog.filter(f => f.tier > current.tier);
-      if (!higher.length || roll(100) >= 5) return id;
+      if (!higher.length || (slot !== guaranteed && roll(100) >= 5)) return id;
       const evolved = higher[roll(higher.length)].id;
       collection[evolved] = (collection[evolved] ?? 0)+1;
       return evolved;
@@ -113,7 +117,7 @@ export function feedAquarium(user,day,id,now,roll = randomInt) {
     const feeds = (tank.feeds ?? 0)+1;
     const result = {id,day,at,before,species,feeds,owners:tank.owners ?? [],collection,totalCheckIns:tank.totalCheckIns,balance:member.total-1};
     db.set(currentTankKey,{...tank,day,species,feeds});
-    db.set("member_"+user.id,{...member,fishCollection:collection,total:result.balance,lastRecordAt:at});
+    db.set("member_"+user.id,{...member,feedProgress:guaranteed >= 0 ? 0 : feedProgress,fishCollection:collection,total:result.balance,lastRecordAt:at});
     db.set(receipt,{memberId:user.id,result,expiresAt:now+2*86400000});
     return result;
   },{authenticatedUser:user});

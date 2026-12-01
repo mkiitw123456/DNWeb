@@ -163,3 +163,25 @@ test("feeding charges once and awards only the feeder's eligible evolved fish", 
   assert.equal(saved.total,0);
   assert.deepEqual(saved.fishCollection,result.collection);
 });
+
+test("the fifteenth feed banks a guaranteed evolution until an owned fish is eligible", async () => {
+  const [a,b] = users, day="2030-02-02", now=Date.parse(day+"T12:00:00+08:00");
+  await activityTransaction(async db=>{
+    db.set("aquarium_current",{day,totalCheckIns:2,species:["mint","mint"],ownerIds:[b.id,b.id]});
+    db.set("member_"+a.id,{total:4,feedProgress:13});
+  });
+  const feed = id => feedAquarium(a,day,id,now,limit=>limit-1);
+  await feed("feed14");
+  const bank = await feed("feed15");
+  assert.deepEqual(bank.before,bank.species);
+  await activityTransaction(async db=>{
+    const tank=await db.get("aquarium_current");
+    db.set("aquarium_current",{...tank,ownerIds:[b.id,a.id]});
+  });
+  const evo=await feed("feed16");
+  assert.equal(evo.species[0],"mint");
+  assert.notEqual(evo.species[1],"mint");
+  assert.equal(evo.collection[evo.species[1]],1);
+  assert.deepEqual(await feed("feed16"),evo);
+  assert.equal((await activityTransaction(db=>db.get("member_"+a.id))).feedProgress,0);
+});

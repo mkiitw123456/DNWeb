@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import {
   constellations,
   constellationById,
@@ -14,7 +14,7 @@ export const STAR_FRAGMENT_DUST = 10;
 export const STAR_LIGHT_DUST = 40;
 export const STAR_DUPLICATE_DUST = 2;
 export const STAR_COMPLETE_BONUS = 5;
-export const STAR_PITY_LIMIT = 10;
+export const STAR_PITY_LIMIT = 20;
 
 const keyOf = (...parts) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex");
@@ -112,17 +112,18 @@ function recordFor({
   };
 }
 
-function drawOutcome(member, state, day, submissionId) {
-  const seed = keyOf(member.memberId, "star", day, submissionId, state.total);
+function drawOutcome(member, guaranteeGold) {
   const pity = Number.isSafeInteger(member.starPity) ? member.starPity : 0;
-  const forced = pity >= STAR_PITY_LIMIT - 1;
-  const tier = forced ? tierById.get("legend") : tierFromRate(parseInt(seed.slice(0, 8), 16) / 2 ** 32);
+  const turn = pity + 1;
+  const milestone = turn % 5 === 0;
+  const roll = randomInt(100) / 100;
+  const forced = milestone || guaranteeGold;
+  const tier = turn === STAR_PITY_LIMIT ? tierById.get("legend")
+    : milestone ? tierById.get(roll < .9 ? "rare" : "legend")
+    : guaranteeGold ? tierById.get("rare") : tierFromRate(roll);
   const pool = constellationsByTier.get(tier.id);
-  const start = parseInt(seed.slice(8, 16), 16) % pool.length;
   const fragments = fragmentsOf(member);
-  const chosen = state.total === 0
-    ? pool.map((_, i) => pool[(start + i) % pool.length]).find((c) => !fragments[c.id]) || pool[start]
-    : pool[start];
+  const chosen = pool[randomInt(pool.length)];
   const current = fragments[chosen.id] || 0;
   const duplicate = current >= chosen.need;
   const dustDelta = duplicate ? STAR_DUPLICATE_DUST : 0;
@@ -136,7 +137,7 @@ function drawOutcome(member, state, day, submissionId) {
     dustDelta,
     bonus,
     fragments,
-    pity: tier.id === "legend" ? 0 : pity + 1,
+    pity: turn % STAR_PITY_LIMIT,
     lit: !duplicate && current + 1 >= chosen.need,
   };
 }
@@ -181,7 +182,10 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
   const previous = member.total;
   const createdAt = Math.max(now, (member.lastRecordAt || 0) + 1);
   let outcome, delta, title, summary, details, kind, free = false;
+  const cards = [];
   if (type === "star.draw") {
+    const count = p.count === undefined ? 1 : p.count;
+    if (![1, 10].includes(count) || (count === 10 && p.paid !== true)) fail("抽卡次數無效");
     if (p.paid === true) free = false;
     else {
       if (state.free) fail("今日免費觀星已用完，請使用星星觀星", 409);
@@ -189,12 +193,28 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     }
     if (free && !checkedInToday)
       fail("先完成今日公會簽到，即可免費觀星一次", 409);
-    if (!free && previous < STAR_DRAW_COST) fail("星星不足，先去完成今日冒險吧", 409);
-    state.total += 1;
+    if (!free && previous < STAR_DRAW_COST * count) fail("星星不足，先去完成今日冒險吧", 409);
     if (free) state.free = true;
-    else state.paid += 1;
-    outcome = drawOutcome(member, state, day, submissionId);
-    delta = (free ? 0 : -STAR_DRAW_COST) + outcome.bonus;
+    else state.paid += count;
+    let gold = 0, bonus = 0, dust = 0;
+    for (let i = 0; i < count; i++) {
+      const turn = (member.starPity || 0) + 1;
+      const remaining = count - i;
+      const milestones = Math.floor((turn + remaining - 1) / 5) - Math.floor((turn - 1) / 5);
+      const guaranteeGold = count === 10 && turn % 5 !== 0 && remaining - milestones <= 2 - gold;
+      state.total++;
+      outcome = drawOutcome(member, guaranteeGold);
+      member.constellations = outcome.fragments;
+      member.starPity = outcome.pity;
+      if (outcome.tier.id === "rare") gold++;
+      bonus += outcome.bonus;
+      dust += outcome.dustDelta;
+      cards.push({ constellationId: outcome.chosen.id, constellationName: outcome.chosen.name,
+        tier: outcome.tier.id, tierName: outcome.tier.name, fragments: outcome.fragments[outcome.chosen.id],
+        need: outcome.chosen.need, duplicate: outcome.duplicate, forced: outcome.forced });
+    }
+    outcome = { ...outcome, bonus, dustDelta: dust };
+    delta = (free ? 0 : -STAR_DRAW_COST * count) + bonus;
     kind = "starDraw";
     title = free ? "免費觀星" : "星星觀星";
     summary = outcome.duplicate
@@ -203,7 +223,11 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     details = outcome.lit
       ? `${outcome.tier.name}星座「${outcome.chosen.name}」已點亮，回饋 ${outcome.bonus} 顆星星。`
       : `${outcome.chosen.lore}（${outcome.fragments[outcome.chosen.id] || 0} / ${outcome.chosen.need}）`;
-    if (outcome.forced) details += " 傳說保底生效。";
+    if (count === 10) {
+      title = "星卡十連抽";
+      summary = `十連抽 · ${gold} 張金卡、${cards.filter(c => c.tier === "legend").length} 張紅卡`;
+      details = cards.map(c => c.constellationName).join("、");
+    }
     member.starDraws = state;
     member.starPity = outcome.pity;
   } else {
@@ -226,6 +250,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     id: keyOf(user.id, submissionId),
     memberId: user.id,
     action: type === "star.draw" ? "draw" : "exchange",
+    ...(cards.length === 10 ? { cards } : {}),
     kind,
     day,
     constellationId: outcome.chosen.id,

@@ -426,3 +426,41 @@ dialog.star-viewer { width: min(96vw, 480px); }
   .star-burst { box-shadow: inset 0 0 20px -10px currentColor; }
   .star-burst::before, .star-burst::after, .star-burst i { display: none; }
 }
+.ten-draw header { display:flex; justify-content:space-between; align-items:center; padding:0 3% 12px; }
+.ten-draw header span { font-variant-numeric:tabular-nums; color:#bdc9e2; }
+.ten-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(4px,1vw,12px); padding:8px; }
+.ten-slot { position:relative; aspect-ratio:2/3; perspective:700px; --shine:#99bbd5; animation:star-deal .48s ease-out var(--deal-delay) backwards; }
+.ten-flip { position:absolute; inset:0; transform-style:preserve-3d; transition:transform .45s cubic-bezier(.2,.75,.24,1); }
+.ten-slot.turned .ten-flip { transform:rotateY(180deg); }
+.ten-back,.ten-front { position:absolute; inset:0; overflow:hidden; backface-visibility:hidden; border-radius:5px; }
+.ten-back { display:grid; place-items:center; background:#132539 url('/star-card-back-common.webp') center / 100% 100%; color:#c3e2ff; font-size:clamp(1rem,4vw,3rem); }
+.ten-front { transform:rotateY(180deg); border:2px solid var(--shine); }
+.ten-front img { width:100%; height:100%; object-fit:cover; }
+.ten-front > span { position:absolute; inset:auto 0 0; padding:8px 0 4px; background:linear-gradient(transparent,#080d1cef 40%); color:white; font-size:clamp(.65rem,2vw,.95rem); }
+.ten-front small { display:block; color:var(--shine); font-size:.75em; }
+.ten-slot.tier-rare { --shine:#f6cc70; }
+.ten-slot.tier-legend { --shine:#ff796f; }
+.ten-slot:is(.tier-rare,.tier-legend)::after { content:""; position:absolute; inset:0; border-radius:6px; pointer-events:none; box-shadow:0 0 15px 2px var(--shine); animation:star-ten-flash .75s ease-out both; }
+.ten-slot.tier-legend::after { animation-duration:1.2s; box-shadow:0 0 22px 4px var(--shine); }
+@keyframes star-deal { from { opacity:0; transform:translateY(-25%) rotate(-9deg) scale(.7); } to { opacity:1; transform:none; } }
+@keyframes star-ten-flash { 0%,15% { opacity:0; } 48% { opacity:1; } 100% { opacity:.35; } }
+@media (max-width:540px) { .ten-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:35vh; margin:auto; } .ten-grid .ten-slot:last-child { grid-column:2; } }
+@media (prefers-reduced-motion:reduce) { .ten-flip { transition:none; } }
+.ten-grid { position:relative; isolation:isolate; }
+.ten-grid::before { content:""; position:absolute; z-index:2; pointer-events:none; top:0; left:0; width:36%; height:2px; border-radius:50%; background:linear-gradient(90deg,transparent,#9ab9ff,#fff); box-shadow:0 0 12px #83acff; animation:ten-shooting-star .8s ease-in both; }
+@keyframes ten-shooting-star { from { opacity:0; transform:translate(-50%,0) rotate(12deg); } 30% { opacity:1; } to { opacity:0; transform:translate(220%,14vh) rotate(12deg); } }
+.ten-slot.tier-legend::before { content:"✦"; position:absolute; top:-9px; right:-6px; z-index:2; color:#fff3c5; text-shadow:0 0 6px #ff8d75; pointer-events:none; animation:ten-legend-spark .8s ease-out both; }
+@keyframes ten-legend-spark { from { opacity:0; transform:rotate(-90deg) scale(.3); } 60% { opacity:1; transform:rotate(15deg) scale(1.6); } to { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .ten-grid::before { display:none; } .ten-slot.tier-legend::before { animation:none; } }
+.solo-sky { --sky-light: #adcfff; }
+.reveal-rare .solo-sky { --sky-light: #ffcc77; }
+.reveal-legend .solo-sky { --sky-light: #ff877c; }
+.solo-sky::before { content:""; pointer-events:none; position:absolute; inset:0; opacity:0; background:radial-gradient(ellipse at center,color-mix(in srgb,var(--sky-light) 48%,transparent),transparent 65%); }
+.solo-sky.illuminated::before { animation:solo-starlight .8s ease-out both; }
+.solo-sky::after { content:""; pointer-events:none; position:absolute; top:6%; left:0; width:36%; height:2px; background:linear-gradient(90deg,transparent,#cbdcff,white); box-shadow:0 0 10px #aac8ff; animation:ten-shooting-star .8s ease-in both; }
+@keyframes solo-starlight { 0% { opacity:0; } 30% { opacity:1; } 100% { opacity:.55; } }
+@media (prefers-reduced-motion: reduce) { .solo-sky::after { display:none; } .solo-sky.illuminated::before { animation:none; opacity:.55; } }
+.scenery-sky .aquarium-stage { min-height:clamp(210px,24vw,335px); }
+.scenery-sky canvas.summit-view { position:absolute; inset:0; width:100%; height:100%; image-rendering:auto; touch-action:none; cursor:grab; }
+.scenery-sky canvas.summit-view:active { cursor:grabbing; }
+.summit-switch { position:absolute; top:8px; right:8px; border:1px solid #9baab477; border-radius:14px; padding:3px 10px; color:#e5edf9; background:#152038cc; cursor:pointer; font-size:.75rem; }

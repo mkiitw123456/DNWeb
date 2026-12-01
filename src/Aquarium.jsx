@@ -1,13 +1,14 @@
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
-import NightSky from "./NightSky.jsx";
+import Observatory from "./Observatory.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Fish, Stars, Pause, Play, Waves, RotateCcw, Orbit, BookOpen, Sparkles } from "lucide-react";
 import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
+import StarTenReveal from "./StarTenReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import { Button } from "./ui.jsx";
-import { feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
+import { evolutionFocus, feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
 
@@ -65,6 +66,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
   useEffect(() => {
     const node = canvas.current;
     const stage = node.parentElement;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const geometry = makeSeabed();
     let bed, buffer, present;
     let camera = tankCamera(), drag = null;
@@ -106,7 +108,12 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       }
       paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
       present(buffer.image);
-      if (pointer) updateTooltip();
+      const activeFeed = feed.current;
+      const focus = activeFeed && !reducedMotion.matches &&
+        evolutionFocus(camera, activeFeed, elapsed.current-activeFeed.start);
+      node.style.transform = focus ? `translate(${focus.x*100}%,${focus.y*100}%) scale(${focus.scale})` : "";
+      if (focus) tip.hidden = true;
+      else if (pointer) updateTooltip();
     }
     function draw(now) {
       frame = 0;
@@ -286,11 +293,13 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 24} 座`;
   const draw = async (payload = {}) => {
     if (drawing || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
+    const count = payload.count || 1;
+    if (payload.paid && stars < count * constellation.cost) return;
     setDrawBusy(true);
-    setReveal({ result: null });
+    setReveal({ count, result: null });
     try {
       const result = await onDraw(payload);
-      setReveal(result ? { result } : null);
+      setReveal(result ? { count, result } : null);
     } finally {
       setDrawBusy(false);
     }
@@ -324,6 +333,9 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
             <Button disabled={drawing || !canPay} onClick={() => draw({ paid: true })}>
               <Sparkles size={14} />抽取星卡消耗{(constellation?.cost ?? 5) === 5 ? "五" : constellation.cost}星
             </Button>
+            <Button disabled={drawing || !constellation || stars < constellation.cost * 10} onClick={() => draw({ paid: true, count: 10 })}>
+              <Stars size={14}/>十連抽 · {(constellation?.cost ?? 5) * 10} 星
+            </Button>
             <Button type="button" disabled={drawing} onClick={()=>setStarGuideOpen(true)}><BookOpen size={14} />星座圖鑑</Button>
           </>}
           <span aria-live="polite">今日 {totalCheckIns} 人次</span>
@@ -339,7 +351,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </div>}
       </div>
       <div className="aquarium-stage">
-        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <NightSky count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}
@@ -356,7 +368,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           onExchange={onExchange}
         />
       )}
-      {reveal && (
+      {reveal?.count === 10 ? <StarTenReveal result={reveal.result} onDone={() => setReveal(null)} /> : reveal && (
         <StarDrawReveal
           result={reveal.result}
           onDone={() => setReveal(null)}

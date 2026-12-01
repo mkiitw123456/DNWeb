@@ -122,9 +122,9 @@ test("unit rolls select tiers across all 100 percentile buckets", () => {
   assert.equal(tierFromRate(0.9).id, "legend");
 });
 
-test("nine misses force a legendary constellation and reset pity", async () => {
+test("the twentieth pull guarantees a legendary constellation and restarts the cycle", async () => {
   const user = users[4];
-  await patchMember(user.id, { total: 100, starPity: 9, constellations: {} });
+  await patchMember(user.id, { total: 100, starPity: 19, constellations: {} });
   const result = await draw(user, await dayOf(user), { paid: true });
   assert.equal(result.forced, true);
   assert.equal(result.tier, "legend");
@@ -156,4 +156,27 @@ test("invalid day, short balance and malformed submission are rejected", async (
   await assert.rejects(activityAction(user, users, "star.draw", {
     day, submissionId: "short",
   }, now), { status: 400 });
+});
+
+test("ten draws guarantee two actual gold cards across every possible starting position", async () => {
+  const user = users[5], day = await dayOf(user);
+  for (let start = 0; start < 20; start++) {
+    await patchMember(user.id, {total:50, starPity:start});
+    const payload = {paid:true,count:10,submissionId:crypto.randomUUID()};
+    const result = await draw(user,day,payload);
+    assert.equal(result.cards.length,10);
+    assert.ok(result.cards.filter(c=>c.tier==="rare").length>=2);
+    for (const [i,card] of result.cards.entries()) {
+      const turn = (start+i)%20+1;
+      if (turn===20) assert.equal(card.tier,"legend");
+      if (turn%5===0) assert.notEqual(card.tier,"common");
+    }
+    assert.equal(result.after,result.bonusStars);
+    assert.equal(result.pity,(start+10)%20);
+    assert.deepEqual(await draw(user,day,payload),result);
+    assert.equal((await viewOf(user)).member.total,result.after);
+  }
+  await patchMember(user.id,{total:49});
+  await assert.rejects(draw(user,day,{paid:true,count:10}),{status:409});
+  assert.equal((await viewOf(user)).member.total,49);
 });
