@@ -314,156 +314,74 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
 }
 
 /* Gacha-style draw reveal: CSS only, 16 motes, no image/video assets. */
-.star-reveal {
-  --reveal-ink: #8bbba5;
-  position: fixed;
+.star-draw {
+  --card-width: min(23vw, 22vh, 190px);
+  width: min(94vw, 790px);
+  max-width: 100vw;
+  max-height: 94dvh;
+  box-sizing: border-box;
+  padding: 22px 12px;
+  margin: auto;
+  text-align: center;
+  border: 1px solid #656f94;
+  border-radius: 18px;
+  color: #f3f3ff;
+  background: radial-gradient(ellipse at 50% 32%, #283251, #101323 65%);
+}
+.star-draw::backdrop { background: rgb(5 7 17 / 78%); }
+.star-draw-track {
+  position: relative;
+  perspective: 1100px;
+  height: calc(var(--card-width) * 1.62);
+  overflow: hidden;
+}
+.star-draw-slot {
+  --edge: #859eff;
+  position: absolute;
+  left: 50%; top: 50%;
+  width: var(--card-width);
+  aspect-ratio: 2 / 3;
+  will-change: transform;
+}
+.star-draw-slot.back-rare { --edge: #eec577; }
+.star-draw-slot.back-legend { --edge: #ee8175; }
+.star-draw-back, .star-draw-slot img {
+  position: absolute;
   inset: 0;
-  z-index: 2000;
+  width: 100%; height: 100%;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.star-draw-back {
   display: grid;
   place-items: center;
-  overflow: hidden;
-  cursor: pointer;
-  color: #eef0ff;
-  background: radial-gradient(circle at 50% 44%, #1b2145 0%, #0b1024 56%, #05060d 100%);
+  color: var(--edge);
+  border: 3px double var(--edge);
+
+  background: radial-gradient(ellipse, #263658, #0d1328 78%);
+  box-shadow: inset 0 0 18px #080c20, 0 4px 10px #070a19;
 }
-.star-reveal.tier-rare { --reveal-ink: #71c4ed; }
-.star-reveal.tier-legend { --reveal-ink: #edbd65; }
-.star-reveal::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: .45;
-  background-image: radial-gradient(#98a3dd 1px, transparent 1.2px);
-  background-size: 37px 37px;
-  mask-image: radial-gradient(circle at 50% 45%, black, transparent 72%);
+.star-draw-back::before {
+  content: ""; position: absolute; inset: 6px;
+  border: 1px solid currentColor; opacity: .5;
+  clip-path: polygon(0 0,100% 0,100% 100%,0 100%,0 80%,2% 80%,2% 20%,0 20%);
 }
-.star-reveal-sky { position: absolute; inset: 0; }
-.star-reveal-mote {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: var(--mote-size);
-  height: var(--mote-size);
-  border-radius: 50%;
-  background: var(--reveal-ink);
-  box-shadow: 0 0 9px 1px var(--reveal-ink);
-  opacity: 0;
-  transform: rotate(var(--angle)) translateX(var(--radius)) scale(.4);
+.star-draw-back svg { width: 58%; filter: drop-shadow(0 0 5px currentColor); }
+.star-draw-slot img { object-fit: cover; }
+.star-draw-caption h2 { margin: 5px 0; color: inherit; }
+.star-draw-caption p { margin: 4px 0; font-size: .86rem; }
+.star-draw-caption small { display: block; color: #c5cbe4; }
+.star-draw-caption:not(:empty) { padding: 8px; animation: star-caption-in .35s ease-out both; }
+.star-draw-slot:has(img:not([hidden]))::after {
+  content: ""; position: absolute; inset: -2px; border-radius: 8px;
+  pointer-events: none; animation: star-draw-glint .8s ease-out both;
 }
-.phase-0 .star-reveal-mote, .phase-1 .star-reveal-mote {
-  animation: mote-gather 720ms ease-in var(--mote-delay) both;
+@keyframes star-draw-glint {
+  from { box-shadow: 0 0 24px 3px var(--edge), inset 0 0 24px var(--edge); }
+  to { box-shadow: 0 0 8px var(--edge); }
 }
-.phase-2 .star-reveal-mote { opacity: .9; transform: rotate(var(--angle)) translateX(8px) scale(1); }
-.phase-3 .star-reveal-mote { animation: mote-burst 900ms ease-out both; }
-@keyframes mote-gather {
-  0% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--radius)) scale(.4); }
-  35% { opacity: 1; }
-  100% { opacity: .9; transform: rotate(var(--angle)) translateX(8px) scale(1); }
-}
-@keyframes mote-burst {
-  0% { opacity: .9; transform: rotate(var(--angle)) translateX(8px) scale(1); }
-  100% { opacity: 0; transform: rotate(var(--angle)) translateX(calc(var(--radius) * 1.7)) scale(.2); }
-}
-.star-reveal-sigil {
-  position: absolute;
-  width: min(300px, 72vw);
-  aspect-ratio: 1;
-  opacity: 0;
-  transform: scale(.78) rotate(0deg);
-  transition: opacity .5s ease, transform 1.5s cubic-bezier(.2,.8,.2,1);
-}
-.star-reveal-sigil svg { width: 100%; height: 100%; fill: none; stroke: var(--reveal-ink); stroke-width: 1; opacity: .6; }
-.star-reveal-sigil svg path { fill: color-mix(in srgb, var(--reveal-ink) 14%, transparent); }
-.phase-1 .star-reveal-sigil, .phase-2 .star-reveal-sigil {
-  opacity: 1;
-  transform: scale(1) rotate(150deg);
-}
-.phase-3 .star-reveal-sigil { opacity: .35; transform: scale(1.15) rotate(240deg); }
-.star-reveal-beam {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 150px;
-  height: 68%;
-  opacity: 0;
-  transform: translateX(-50%) scaleY(0);
-  transform-origin: bottom;
-  background: linear-gradient(to top, color-mix(in srgb, var(--reveal-ink) 48%, transparent), transparent 78%);
-  filter: blur(12px);
-  transition: transform .75s ease, opacity .75s ease;
-}
-.phase-1 .star-reveal-beam, .phase-2 .star-reveal-beam { opacity: .85; transform: translateX(-50%) scaleY(1); }
-.phase-3 .star-reveal-beam { opacity: .2; transform: translateX(-50%) scaleY(1); }
-.star-reveal-flash {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 46%, #fff 0%, color-mix(in srgb, var(--reveal-ink) 72%, #fff) 22%, transparent 64%);
-}
-.phase-2 .star-reveal-flash { animation: reveal-flash 430ms ease-out both; }
-@keyframes reveal-flash {
-  0% { opacity: 0; transform: scale(.4); }
-  30% { opacity: .95; transform: scale(1.08); }
-  100% { opacity: 0; transform: scale(1.6); }
-}
-.star-reveal-card {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-  width: min(430px, calc(100vw - 40px));
-  padding: 22px 20px 20px;
-  border: 1px solid color-mix(in srgb, var(--reveal-ink) 48%, transparent);
-  border-radius: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--reveal-ink) 13%, #101526), #0b0e1a);
-  box-shadow: 0 0 60px color-mix(in srgb, var(--reveal-ink) 28%, transparent);
-  text-align: center;
-  cursor: default;
-  opacity: 0;
-  transform: translateY(18px) scale(.94);
-  transition: opacity .5s ease, transform .6s cubic-bezier(.2,.9,.3,1.2);
-}
-.phase-3 .star-reveal-card { opacity: 1; transform: none; }
-.star-reveal-card .star-reveal-art {
-  width: 190px;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: 12px;
-  border: 2px solid var(--reveal-ink);
-  box-shadow: 0 0 46px color-mix(in srgb, var(--reveal-ink) 55%, transparent);
-  margin-bottom: 6px;
-}
-.star-reveal.tier-legend .star-reveal-art { width: 216px; }
-.phase-3 .star-reveal-art { animation: art-zoom 720ms cubic-bezier(.2,.9,.3,1.15) both; }
-@keyframes art-zoom {
-  0% { opacity: 0; transform: scale(.5) translateY(26px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-.star-reveal-tier { font-size: 11px; font-weight: 700; letter-spacing: .22em; color: var(--reveal-ink); }
-.star-reveal-name { font-size: 26px; letter-spacing: .08em; }
-.star-reveal-note { font-size: 12px; line-height: 1.6; color: #b9bed8; }
-.star-reveal-pity { font-size: 11px; color: var(--reveal-ink); }
-.star-reveal-close {
-  min-height: 34px;
-  margin-top: 10px;
-  padding: 5px 22px;
-  border: 1px solid color-mix(in srgb, var(--reveal-ink) 60%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--reveal-ink) 16%, transparent);
-  color: #fff;
-  cursor: pointer;
-}
-.star-reveal-close:hover { background: color-mix(in srgb, var(--reveal-ink) 28%, transparent); }
-.star-reveal.tier-legend .star-reveal-tier { animation: legend-shine 1.8s ease-in-out infinite; }
-@keyframes legend-shine {
-  0%, 100% { text-shadow: 0 0 6px color-mix(in srgb, var(--reveal-ink) 60%, transparent); }
-  50% { text-shadow: 0 0 18px var(--reveal-ink), 0 0 32px var(--reveal-ink); }
-}
+@keyframes star-caption-in { from { opacity: 0; transform: translateY(5px); } }
+.star-draw-action { margin: 8px 0 0; padding: 8px 20px; cursor: pointer; color: #eff3ff; border: 1px solid #7684af; background: #252f4b; border-radius: 7px; }
 @media (prefers-reduced-motion: reduce) {
-  .star-reveal-mote, .star-reveal-flash, .pixel-constellation.is-lit,
-  .star-reveal.tier-legend .star-reveal-tier, .phase-3 .star-reveal-art { animation: none !important; }
-  .star-reveal-sigil, .star-reveal-card, .star-reveal-beam { transition: none !important; }
-  .star-reveal-mote { display: none; }
+  .star-draw *, .star-draw *::after, .pixel-constellation.is-lit { animation: none !important; }
 }

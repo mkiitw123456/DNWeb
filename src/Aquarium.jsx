@@ -6,7 +6,7 @@ import FishGuide, {FishPortrait} from "./FishGuide.jsx";
 import ConstellationGuide from "./ConstellationGuide.jsx";
 import StarDrawReveal from "./StarDrawReveal.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
-import { Button, Modal } from "./ui.jsx";
+import { Button } from "./ui.jsx";
 import { feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
@@ -258,7 +258,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   }
   const [guideOpen, setGuideOpen] = useState(false);
   const [starGuideOpen, setStarGuideOpen] = useState(false);
-  const [drawResult, setDrawResult] = useState(null);
+
   const [drawBusy, setDrawBusy] = useState(false);
   const [reveal, setReveal] = useState(null);
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
@@ -266,7 +266,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   endMeal.current = () => {
     if (meal?.day === day) {
       const evolved = meal.species.filter((id,i)=>id !== meal.before[i]).map(id=>fishById.get(id)?.name);
-      setMealNotice(evolved.length ? `進化成功：${evolved.join("、")}，已收入你的圖鑑。` : "魚群吃飽了，這次沒有進化。");
+      setMealNotice(evolved.length ? `發現了${evolved.join("、")}，已收入你的圖鑑。` : "魚群吃飽了。");
     }
     setMeal(null);
   };
@@ -315,14 +315,14 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
             {playing ? "暫停" : "播放"}{motionName}
           </Button>
           {tank && <Button type="button" onClick={serve} disabled={busy || feeding || !!meal || !fishCount || stars < 1}
-            title="餵全缸的魚，自己的魚有 5% 機率進化並收入圖鑑">{meal || feeding ? "餵食中…" : "餵魚 · 1 星"}</Button>}
+            title="消耗 1 顆星星餵魚">{meal || feeding ? "餵食中…" : "餵魚 · 1 星"}</Button>}
           {tank && <Button type="button" onClick={()=>setGuideOpen(true)}><BookOpen size={14} />魚種圖鑑</Button>}
           {sky && <>
             <Button primary disabled={drawing || !constellation?.freeAvailable} onClick={() => draw()}>
               <Stars size={14} />{constellation?.freeAvailable ? "免費觀星" : "今日已免費觀星"}
             </Button>
             <Button disabled={drawing || !canPay} onClick={() => draw({ paid: true })}>
-              <Sparkles size={14} />星星觀星 · {constellation?.cost ?? 5} 星
+              <Sparkles size={14} />抽取星卡消耗{(constellation?.cost ?? 5) === 5 ? "五" : constellation.cost}星
             </Button>
             <Button type="button" disabled={drawing} onClick={()=>setStarGuideOpen(true)}><BookOpen size={14} />星座圖鑑</Button>
           </>}
@@ -359,29 +359,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
       {reveal && (
         <StarDrawReveal
           result={reveal}
-          onDone={() => { setDrawResult(reveal); setReveal(null); }}
+          onDone={() => setReveal(null)}
         />
-      )}
-      {drawResult && (
-        <Modal title="觀星結果" className="constellation-result" onClose={()=>setDrawResult(null)}>
-          <div className={`constellation-result-card tier-${drawResult.tier}`}>
-            {constellation?.entries.find((e) => e.id === drawResult.constellationId) && (
-              <img className="constellation-result-art" src={`/constellations/${drawResult.constellationId}.webp`} alt="" />
-            )}
-            <div>
-              <small>{drawResult.tierName}星座 · {drawResult.free ? "免費觀星" : "星星觀星"}</small>
-              <h3>{drawResult.constellationName}</h3>
-              <p>{drawResult.summary}</p>
-              <p className="muted">{drawResult.details}</p>
-              <p className="constellation-result-progress">
-                碎片 {drawResult.fragments} / {drawResult.need}
-                {drawResult.dustDelta > 0 && ` · +${drawResult.dustDelta} 星塵`}
-                {drawResult.bonusStars > 0 && ` · 回饋 ${drawResult.bonusStars} 顆星星`}
-                {drawResult.forced && " · 傳說保底"}
-              </p>
-            </div>
-          </div>
-        </Modal>
       )}
     </section>
   );

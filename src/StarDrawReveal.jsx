@@ -1,106 +1,89 @@
 import { useEffect, useRef, useState } from "react";
+import { constellations } from "../shared/constellation-catalog.js";
 
-// Deterministic motes: no Math.random so the animation is reproducible and
-// hydration-safe. 16 elements is enough for a dense shimmer without layout cost.
-const MOTES = Array.from({ length: 16 }, (_, i) => {
-  const seeded = (n) => {
-    const v = Math.sin((i + 1) * n) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  return {
-    angle: Math.round(seeded(12.9898) * 360),
-    radius: 88 + Math.round(seeded(78.233) * 108),
-    size: 2 + Math.round(seeded(39.425) * 3),
-    delay: Math.round(seeded(93.119) * 240),
-  };
-});
-
-const SIGIL_TICKS = Array.from({ length: 12 }, (_, i) => {
-  const a = (i * Math.PI) / 6;
-  return {
-    x1: 100 + Math.cos(a) * 72,
-    y1: 100 + Math.sin(a) * 72,
-    x2: 100 + Math.cos(a) * 86,
-    y2: 100 + Math.sin(a) * 86,
-  };
-});
+// Fifteen slots at five per second, then three more at a declining speed.
+const landing = 18;
+const slowStart = 3000;
+const stop = 4200;
+const spinDuration = 1500;
 
 export default function StarDrawReveal({ result, onDone }) {
-  const [phase, setPhase] = useState(0);
-  const done = useRef(onDone);
-  done.current = onDone;
+  const dialog = useRef(null);
+  const track = useRef(null);
+  const winnerFace = useRef(null);
+  const [finished, setFinished] = useState(false);
+  const winner = constellations.findIndex(entry => entry.id === result.constellationId);
+  const count = constellations.length;
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setPhase(3);
-      return undefined;
-    }
-    const timers = [
-      window.setTimeout(() => setPhase(1), 680),
-      window.setTimeout(() => setPhase(2), 1380),
-      window.setTimeout(() => setPhase(3), 1760),
-    ];
-    return () => timers.forEach(window.clearTimeout);
+    const modal = dialog.current;
+    modal.showModal();
+    return () => modal.close();
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => done.current?.(), phase >= 3 ? 4400 : 5400);
-    return () => window.clearTimeout(timer);
-  }, [phase]);
+    const slots = Array.from(track.current.children);
+    const start = performance.now();
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame;
+    function paint(now) {
+      const elapsed = finished || motion.matches ? stop + spinDuration : now - start;
+      const t = Math.min(1, Math.max(0, (elapsed - slowStart) / (stop - slowStart)));
+      const position = elapsed < slowStart ? elapsed / 200 : landing - 3 * (1 - t) ** 2;
+      const progress = Math.min(1, Math.max(0, (elapsed - stop) / spinDuration));
+      const angle = 720 * (1 - (1 - progress) ** 2);
+      for (const [index, slot] of slots.entries()) {
+        const offset = (index - position + count * 1.5) % count - count / 2;
+        const distance = Math.abs(offset);
+        slot.hidden = distance >= 1.6;
+        if (slot.hidden) continue;
+        const turn = index === landing ? angle : 0;
+        slot.style.transform = `translate(-50%,-50%) translateX(${offset * 114}%) scale(${1 - Math.min(1, distance) * .12}) rotateY(${-offset * 23 + turn}deg)`;
+        slot.style.opacity = String(Math.min(1, (1.6 - distance) * 2.5));
+        slot.style.zIndex = String(10 - Math.round(distance * 4));
+      }
+      // Exchange surfaces edge-on during the final turn.
+      winnerFace.current.hidden = angle < 630;
+      if (progress < 1) frame = requestAnimationFrame(paint);
+      else setFinished(true);
+    }
+    paint(start);
+    return () => cancelAnimationFrame(frame);
+  }, [count, finished]);
 
-  const advance = () => {
-    if (phase < 3) setPhase(3);
-    else done.current?.();
-  };
+  function advance() {
+    if (finished) onDone();
+    else setFinished(true);
+  }
 
-  const legend = result.tier === "legend";
   return (
-    <div
-      className={`star-reveal tier-${result.tier} phase-${phase}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="觀星結果"
-      onClick={advance}
-    >
-      <div className="star-reveal-sky" aria-hidden="true">
-        {MOTES.map((mote, i) => (
-          <i
-            key={i}
-            className="star-reveal-mote"
-            style={{
-              "--angle": `${mote.angle}deg`,
-              "--radius": `${mote.radius}px`,
-              "--mote-size": `${mote.size}px`,
-              "--mote-delay": `${mote.delay}ms`,
-            }}
-          />
-        ))}
+    <dialog className="star-draw" ref={dialog} aria-label="觀星結果"
+      onCancel={event => { event.preventDefault(); advance(); }}>
+      <div className="star-draw-track" ref={track} aria-hidden="true">
+        {constellations.map((_, index) => {
+          const entry = constellations[(winner + index - landing + count) % count];
+          const points = entry.starMap.map(([x, y]) => [x * 100, y * 100]);
+          return <div key={entry.id} className={`star-draw-slot back-${entry.tier}`} hidden>
+            <div className="star-draw-back">
+              <svg viewBox="0 0 100 100" fill="currentColor">
+                <polyline points={points.map(p => p.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.1" />
+                {points.map(([x,y], i) => <circle key={i} cx={x} cy={y} r="2.6" />)}
+              </svg>
+            </div>
+            {index === landing && <img hidden ref={winnerFace} src={`/constellations/${result.constellationId}.webp`} alt="" />}
+          </div>;
+        })}
       </div>
-      <div className="star-reveal-sigil" aria-hidden="true">
-        <svg viewBox="0 0 200 200">
-          <circle cx="100" cy="100" r="86" />
-          <circle cx="100" cy="100" r="62" />
-          <circle cx="100" cy="100" r="30" />
-          {SIGIL_TICKS.map((tick, i) => <line key={i} {...tick} />)}
-          <path d="M100 62 L138 100 L100 138 L62 100 Z" />
-        </svg>
+      <div className="star-draw-caption" aria-live="polite">
+        {finished && <>
+          <small>{result.tierName} · {result.free ? "免費觀星" : "星卡抽取"}{result.forced && " · 傳說保底"}</small>
+          <h2>{result.constellationName}</h2>
+          <p>{result.summary}</p>
+          {result.details && <p>{result.details}</p>}
+          <small>碎片 {result.fragments} / {result.need}{result.dustDelta > 0 && ` · +${result.dustDelta} 星塵`}{result.bonusStars > 0 && ` · 回饋 ${result.bonusStars} 顆星星`}</small>
+        </>}
       </div>
-      <div className="star-reveal-beam" aria-hidden="true" />
-      <div className="star-reveal-flash" aria-hidden="true" />
-      <div className="star-reveal-card">
-        <img className="star-reveal-art" src={`/constellations/${result.constellationId}.webp`} alt="" />
-        <span className="star-reveal-tier">{legend ? "傳說 · 降臨" : result.tierName}</span>
-        <strong className="star-reveal-name">{result.constellationName}</strong>
-        <span className="star-reveal-note">{result.summary}</span>
-        {result.forced && <span className="star-reveal-pity">保底觸發</span>}
-        <button
-          type="button"
-          className="star-reveal-close"
-          onClick={(event) => { event.stopPropagation(); done.current?.(); }}
-        >
-          收下星光
-        </button>
-      </div>
-    </div>
+      <button className="star-draw-action" type="button" onClick={advance}>{finished ? "收下星光" : "略過動畫"}</button>
+    </dialog>
   );
 }
