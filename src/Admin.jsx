@@ -1,4 +1,3 @@
-import { MusicSettings } from "./GuildMusic.jsx";
 import StarBalances from "./StarBalances.jsx";
 import AccountReviews from "./AccountReviews.jsx";
 import OverlayLicenses from "./OverlayLicenses.jsx";
@@ -114,7 +113,6 @@ export default function Admin({
           ["professions", "職業清單"],
           ["quantities", "數量項目"],
           ["discord", "Discord 通知"],
-          ["music", "公會音樂"],
           ["voice", "語音統計"],
           ["licenses", "軟體授權碼"],
         ].map(([id, name]) => (
@@ -298,8 +296,6 @@ export default function Admin({
             </div>
           ))}
         </section>
-      ) : tab === "music" ? (
-        <MusicSettings track={data.guildMusic} mutate={mutate} busy={isSaving("music.save")} />
       ) : tab === "discord" ? (
         <DiscordSettings data={data} mutate={mutate} isSaving={isSaving} />
       ) : tab === "quantities" ? (

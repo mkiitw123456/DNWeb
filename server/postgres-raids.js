@@ -97,7 +97,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
         'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
        from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
-  const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,body->'guildMusic' as music,
+  const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
     ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, page === "characters" ? [token.id,ownerId] : [token.id]);
   const user = actor(row,token);
   if (page === "characters") {
@@ -106,7 +106,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
   }
   const week = periods().week;
   const characters = (row.characters || []).map(c => c.week === week ? c : {...c,week,runs:{}});
-  const panel = {professions:row.professions || [],dungeons:row.dungeons || [],guildMusic:row.music};
+  const panel = {professions:row.professions || [],dungeons:row.dungeons || []};
   if (page === "characters") Object.assign(panel,{characters,quantityTypes:row.quantities || []});
   else {
     const users = row.users || [];

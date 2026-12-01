@@ -1,4 +1,3 @@
-import { httpsUrl } from "../shared/guild-music.js";
 import { validatePlayTimes } from "../shared/play-times.js";
 import { removeUser } from "./user-deletion.js";
 import { emojiNamePattern } from "./emojis.js";
@@ -270,7 +269,6 @@ export function publicState(s, u) {
       ownerName: displayName(b.ownerId),
     })),
     professions: s.professions || [],
-    guildMusic: s.guildMusic,
     dungeons: s.dungeons,
     quantityTypes: s.quantityTypes || [],
     itemPosts: (s.itemPosts || []).map((item) => ({
@@ -374,16 +372,6 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     );
     if (!owner) fail("找不到已啟用的 MrAirWolf 帳號", 404);
     owner.admin = true;
-    return;
-  }
-  if (type === "music.save") {
-    admin();
-    const sourceUrl = httpsUrl(p.sourceUrl);
-    if (!sourceUrl) fail("請輸入 HTTPS 來源連結");
-    const audio = httpsUrl(p.audioUrl);
-    if (p.audioUrl !== "" && (!audio || /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(audio.hostname)))
-      fail("請提供可直接播放的 HTTPS 音檔網址，影片連結請填在來源欄位");
-    s.guildMusic = { audioUrl: audio?.href || "", sourceUrl: sourceUrl.href, source: text(p.source, "來源署名", 100) };
     return;
   }
   if (type === "quantityType.save") {
