@@ -54,7 +54,7 @@ function BalanceEditor({ memberId, request, onSaved }) {
     {total === null && message && <Button type="button" onClick={()=>setAttempt(n=>n+1)}>重新讀取</Button>}
     <Field label="新的星星總數" type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required disabled={busy || total === null} value={value} onChange={e=>setValue(e.target.value)}/>
     <Field label="調整原因" required maxLength={300} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)}/>
-    <p className="muted">差額會同步計入本週積分。</p>
+    <p className="muted">這裡只調整可使用的星星餘額。每週排行榜依活動實得積分計算。</p>
     <Button primary disabled={busy || total === null || !value || !reason.trim() || Number(value) === total}>儲存星星數量</Button>
     {message && <p role="status">{message}</p>}
   </form>;

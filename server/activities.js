@@ -431,6 +431,23 @@ function visibleActivity(config, a, memberId, period, today, member, isAdmin) {
   }
   return result;
 }
+async function weeklyBoard(db, week) {
+  const key = `week_${week}`;
+  const board = await db.get(key);
+  if (!board) return { activityPointsOnly: true, members: {} };
+  if (board.activityPointsOnly) return board;
+  // Legacy boards included signed administrator adjustments in each member's score.
+  for (const { memberId, delta } of await db.weekAdjustments(week)) {
+    const row = board.members[memberId];
+    if (row) row.points -= delta;
+  }
+  for (const row of Object.values(board.members)) {
+    if (row.count === 0 && row.points === 0) delete board.members[row.memberId];
+  }
+  board.activityPointsOnly = true;
+  db.set(key, board);
+  return board;
+}
 function rankedRows(board, users) {
   const active = new Set(users.filter(user => user.active).map(user => user.id));
   return Object.values(board?.members || {})
@@ -452,7 +469,7 @@ async function lobbySummary(users, now) {
   const key = period.week + "/" + day;
   if (!cachedSummary || cachedSummary.key !== key || now >= cachedSummary.until) {
     const pending = activityTransaction(async db => Promise.all([
-      db.get(`week_${period.week}`), readAquarium(db,day),
+      weeklyBoard(db, period.week), readAquarium(db,day),
     ]));
     const entry = { key, until: now + 60000, pending };
     cachedSummary = entry;
@@ -473,7 +490,7 @@ export async function activityView(user, users, now = Date.now()) {
         db.get("config"),
         db.get(`member_${user.id}`),
         db.get(`day_${keyOf(user.id, daily.day)}`),
-        db.get(`week_${period.week}`),
+        weeklyBoard(db, period.week),
         readAquarium(db,daily.day),
       ]);
       const config = normalizeActivityConfig(
@@ -837,7 +854,7 @@ export async function activityAction(
         const member =
           (await db.get(`member_${user.id}`)) || defaultMember(user.id);
         const nickname = text(p.nickname, "遊戲暱稱", 30);
-        const board = (await db.get(`week_${period.week}`)) || { members: {} };
+        const board = await weeklyBoard(db, period.week);
         db.set(`member_${user.id}`, { ...member, nickname });
         if (board.members[user.id]) {
           board.members[user.id].nickname = nickname;
@@ -864,8 +881,8 @@ export async function activityAction(
         fail("找不到使用中的成員", 404);
       const [savedMember, savedDay, savedBoard] = await Promise.all([
         db.get(`member_${memberId}`),
-        db.get(`day_${keyOf(memberId, period.day)}`),
-        db.get(`week_${period.week}`),
+        type === "activity.submit" ? db.get(`day_${keyOf(memberId, period.day)}`) : null,
+        type === "activity.submit" ? weeklyBoard(db, period.week) : null,
       ]);
       const member = await ensureQuizStats(
           db,
@@ -1014,16 +1031,19 @@ export async function activityAction(
       // Monotonic timestamps ensure stable pagination when requests share a millisecond.
       const createdAt = Math.max(now, (member.lastRecordAt || 0) + 1);
       member.lastRecordAt = createdAt;
-      const weekMember = board.members[memberId] || {
-        memberId,
-        nickname: member.nickname,
-        points: 0,
-        count: 0,
-      };
-      weekMember.points += delta;
-      if (participation) weekMember.count++;
-      weekMember.nickname = member.nickname;
-      board.members[memberId] = weekMember;
+      if (type === "activity.submit") {
+        const weekMember = board.members[memberId] || {
+          memberId, nickname: member.nickname, points: 0, count: 0,
+        };
+        weekMember.points += delta;
+        if (participation) weekMember.count++;
+        weekMember.nickname = member.nickname;
+        board.members[memberId] = weekMember;
+        db.set(`week_${period.week}`, board);
+        db.set(`day_${keyOf(memberId, period.day)}`, {
+          ...day, memberId, expiresAt: now + 35 * 86400000,
+        });
+      }
       const record = {
         id: keyOf(user.id, submissionId),
         memberId,
@@ -1042,17 +1062,12 @@ export async function activityAction(
         contentId,
         quizCorrect,
         kind: bonus ? "bonus" : participation ? "participation" : "adjustment",
+        ...(type === "activity.adjust" ? { affectsRanking: false } : {}),
         ...(bonus ? { bonus: true } : {}),
         operatorId: user.id,
         reason,
       };
       db.set(`member_${memberId}`, member);
-      db.set(`day_${keyOf(memberId, period.day)}`, {
-        ...day,
-        memberId,
-        expiresAt: now + 35 * 86400000,
-      });
-      db.set(`week_${period.week}`, board);
       db.set(`records/ledger/${record.id}`, record);
 
       db.set(receiptKey, {

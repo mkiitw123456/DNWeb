@@ -35,6 +35,9 @@ export async function activityTransaction(
       set: (key,value) => writes.set(documentPath(key), value),
       delete: key => writes.set(documentPath(key), null),
       entries: async () => (await c.query("select substring(path from 16) as key,body from documents where starts_with(path,'guild_activity/')")).rows.map(r=>[r.key,r.body]),
+      weekAdjustments: async week => (await c.query(
+        "select body->>'memberId' as \"memberId\", body->'delta' as delta from documents where parent='guild_activity/records/ledger' and body->>'week'=$1 and body->>'kind'='adjustment' and body->>'affectsRanking' is distinct from 'false'", [week]
+      )).rows,
       quizRecords: async memberId => (await c.query("select body from documents where parent='guild_activity/records/ledger' and body->>'memberId'=$1 and body->>'activityId'='quiz' and body->>'kind'='participation'",[memberId])).rows.map(r=>r.body)
     });
     for (const [path,value] of writes) {
@@ -58,6 +61,9 @@ export async function activityTransaction(
         checkActivitySession(guild, authenticatedUser);
       }
       const result = await fn({
+        weekAdjustments: async week => (await tx.get(
+          db.collection("guild_activity/records/ledger").where("week", "==", week)
+        )).docs.map(doc => doc.data()).filter(row => row.kind === "adjustment" && row.affectsRanking !== false),
         quizRecords: async (memberId) =>
           (
             await tx.get(
@@ -104,6 +110,9 @@ export async function activityTransaction(
     let dirty = false;
     const result = await fn({
       entries: () => Object.entries(structuredClone(state)),
+      weekAdjustments: async week => Object.entries(state)
+        .filter(([key, row]) => key.startsWith("records/ledger/") && row.week === week && row.kind === "adjustment" && row.affectsRanking !== false)
+        .map(([, row]) => row),
       quizRecords: async (memberId) =>
         Object.entries(state)
           .filter(

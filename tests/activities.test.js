@@ -529,3 +529,28 @@ test("absolute star balances guard permissions, stale totals and duplicated save
   assert.equal(zero.delta,-123);
   assert.equal((await read(admin)).total,0);
 });
+
+test("legacy weekly rankings exclude signed admin edits exactly once and preserve earned points", async () => {
+  const { activityTransaction } = await import("../server/activity-store.js");
+  const time = Date.parse("2026-12-14T12:00:00+08:00");
+  const { week } = activityPeriods(time);
+  await activityTransaction(async db => {
+    db.set(`week_${week}`, {members: {
+      [member.id]: {memberId:member.id, points:1005,count:1},
+      [other.id]: {memberId:other.id, points:-30,count:0},
+    }});
+    for (const [id, delta] of [[member.id,1000],[other.id,-30]]) {
+      db.set(`records/ledger/old-adjust-${id}`, {week,memberId:id,kind:"adjustment",delta});
+    }
+  });
+  const before = await activityAction(admin,users,"activity.balance.state",{memberId:member.id},time);
+  await activityAction(admin,users,"activity.adjust",{memberId:member.id,expectedTotal:before.total,targetTotal:99999,
+    reason:"ranking regression",submissionId:crypto.randomUUID()},time);
+  for (let read=0; read<2; read++) {
+    const current = await view(member,time);
+    assert.equal(current.member.total,99999);
+    assert.equal(current.weekly,5);
+    assert.equal(current.weeklyCount,1);
+    assert.deepEqual(current.leaderboard.map(row=>row.memberId),[member.id]);
+  }
+});
