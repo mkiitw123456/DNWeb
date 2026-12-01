@@ -63,12 +63,13 @@ export default function NightSky({ count, playing, constellations = null }) {
       const hill = Math.round(79 + 8*Math.cos(x/48) + 2*Math.sin(x/14));
       block(x,hill,2,height-hill,"#242940");
     }
-    // Slit dome and lamplit viewing room on the near ridge.
-    block(74,62,29,13,"#262a41"); block(78,56,21,7,"#33364e");
-    block(82,52,13,5,"#43445d"); block(86,50,6,3,"#53536d");
-    block(90,53,2,11,"#202539"); block(72,64,33,2,"#616079");
-    block(78,68,4,4,"#ffca82"); block(85,68,4,4,"#dbac78");
-    block(74,74,29,12,"#242940");
+    // Lamplit timber cabin and fire pit on the ridge.
+    block(73,62,32,18,"#704737");
+    for(let y=64;y<79;y+=3) block(72,y,34,1,"#946548");
+    for(let i=0;i<10;i++) block(69+i*2,63-i,40-i*4,2,"#364256");
+    block(78,67,6,12,"#443530");block(91,67,9,6,"#ffd998");
+    block(95,67,1,6,"#725342");block(91,70,9,1,"#725342");
+    block(115,80,11,2,"#625654");
     // Keep the terrain, dome and trail lines in a static layer.
     const backdrop = document.createElement("canvas");
     backdrop.width = width;
@@ -77,6 +78,8 @@ export default function NightSky({ count, playing, constellations = null }) {
     const time = clock.current;
     function paint() {
       ctx.drawImage(backdrop, 0, 0);
+      const flame=Math.round(2*Math.sin(time.seconds*7));
+      block(118,76-flame,5,5+flame,"#fa9352");block(120,78-flame,2,3+flame,"#ffda80");
       for (let i = 0; i < 74; i++) {
         const pulse = (1 + Math.sin(time.seconds * (0.85 + (i % 4) / 5) + i * 2.4)) / 2;
         ctx.globalAlpha = pulse * 0.85;

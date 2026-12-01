@@ -464,3 +464,5 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .scenery-sky canvas.summit-view { position:absolute; inset:0; width:100%; height:100%; image-rendering:auto; touch-action:none; cursor:grab; }
 .scenery-sky canvas.summit-view:active { cursor:grabbing; }
 .summit-switch { position:absolute; top:8px; right:8px; border:1px solid #9baab477; border-radius:14px; padding:3px 10px; color:#e5edf9; background:#152038cc; cursor:pointer; font-size:.75rem; }
+.scenery-sky .aquarium-stage:has(.summit-view) { background:linear-gradient(#111b38,#3b4363 51%,#bd9084); }
+.scenery-sky .aquarium-stage::before { display:none; }
