@@ -44,6 +44,14 @@ export function createReelPainter(c) {
       c.beginPath();
       c.ellipse(0, 0, 110, 68, -0.35, 0, Math.PI * 2);
       if (rank >= 2) c.ellipse(0, 0, 110, 68, 1.1, 0, Math.PI * 2);
+      if (rank === 3) {
+        for (let i = 0; i <= 6; i++) {
+          const angle = i * Math.PI / 3;
+          const x = 103 * Math.cos(angle), y = 103 * Math.sin(angle);
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+      }
       c.stroke();
     }
     c.restore();
@@ -176,7 +184,9 @@ export function createReelPainter(c) {
       const flip = entry ? clip((time - flipStart) / flipDuration) : 0;
       const turns = up ? 5 : 1;
       const rotation = flip * turns * Math.PI;
-      const face = flip > 1 - 0.5 / turns;
+      const revealAt = flipStart + flipDuration * (up ? 1 : 1 - .5 / turns);
+      const sinceReveal = time - revealAt;
+      const face = Boolean(entry) && sinceReveal >= 0;
       // Use the same reel clock as the artwork. Ignore missed cues after a hidden tab resumes.
       const previous = previousTimes[i];
       previousTimes[i] = time;
@@ -185,23 +195,29 @@ export function createReelPainter(c) {
         if (crossed(3.75)) cue("reelStop");
         if (up && crossed(3.95)) cue("reelCharge");
         if (up && crossed(flipStart)) cue("reelFlip");
-        if (crossed(flipStart + flipDuration * (1 - .5 / turns))) cue(revealSounds[final]);
+        if (crossed(revealAt)) cue(revealSounds[final]);
       }
       if (face) opened++;
-      const color = colors[face || (up && shake > 0.2) ? final : base];
+      const color = colors[face ? final : base];
       rect(x, y, 230, 258, 10, "#101c2ddf", face ? color + "82" : "#47546b88");
       c.save();
       c.beginPath();
       c.roundRect(x + 2, y + 2, 226, 212, 8);
       c.clip();
       c.translate(x + 115, y + 108);
-      const awakened = Boolean(entry) && (face || (up && shake >= 0.2));
+      const awakened = face || (up && shake >= 0);
+      c.save();
+      if (up && face) {
+        const bloom = .55 + .45 * clip(sinceReveal / .40);
+        c.scale(bloom, bloom);
+      }
       illuminatedDial(
-        dialTime - 0.55 - i * 0.2,
-        awakened ? colors[final] : "#9fb5d1",
-        final,
+        dialTime - 0.55 - i * 0.2 - (up && face ? stop.extension + revealAt : 0),
+        awakened ? color : "#9fb5d1",
+        face ? final : base,
         awakened,
       );
+      c.restore();
       let u = clip(time / 3.75);
       const coast = Math.max(0, Math.min(local - 1.875, stop.extension));
       const distance =
@@ -251,7 +267,7 @@ export function createReelPainter(c) {
               back(0, 0, entry, final);
             }
             c.restore();
-          } else back(0, 0, entry, up && shake > 0.2 ? final : base);
+          } else back(0, 0, entry, base);
         } else {
           const decoy = decks[i][((j % 32) + 32) % 32];
           back(0, 0, decoy, tiers.indexOf(decoy.tier));
@@ -260,7 +276,7 @@ export function createReelPainter(c) {
       }
       if (entry)
         revealStars(
-          time - flipStart - flipDuration * (1 - 0.5 / turns),
+          sinceReveal,
           final,
           colors[final],
         );
@@ -289,16 +305,7 @@ export function createReelPainter(c) {
         face ? 18 : 16,
         face ? "#f2f1ea" : "#8190a8",
       );
-      if (up && shake >= 0.2)
-        label(
-          levels[base] + " → " + levels[final],
-          x + 215,
-          y + 252,
-          12,
-          colors[final],
-          "right",
-        );
-      else if (face) label(levels[final], x + 215, y + 238, 13, color, "right");
+      if (face) label(levels[final], x + 215, y + 238, 13, color, "right");
     }
     label(opened + "  /  10", width - 38, 71, 23, "#e2d5ad", "right");
     c.fillStyle = "#d6ba83";

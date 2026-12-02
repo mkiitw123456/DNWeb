@@ -279,6 +279,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const [guideOpen, setGuideOpen] = useState(false);
   const [starGuideOpen, setStarGuideOpen] = useState(false);
 
+  const drawLock = useRef(false);
+  const roundNumber = useRef(0);
   const [drawBusy, setDrawBusy] = useState(false);
   const [reveal, setReveal] = useState(null);
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
@@ -304,18 +306,27 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const population = tank
     ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`
     : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 25} 座`;
-  const draw = async (payload = {}) => {
-    if (drawing || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
+  const draw = async (payload = {}, repeat = false) => {
+    if (drawLock.current || busy || (repeat ? !reveal?.result : drawing) || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
     const count = payload.count || 1;
     if (payload.paid && stars < count * constellation.cost) return;
+    drawLock.current = true;
+    const round = ++roundNumber.current;
     setDrawBusy(true);
-    setReveal({ count, result: null });
+    setReveal({ round, count, result: null });
     try {
       const result = await onDraw(payload);
-      setReveal(result ? { count, result } : null);
+      setReveal(result ? { round, count, result } : null);
     } finally {
+      drawLock.current = false;
       setDrawBusy(false);
     }
+  };
+  const repeatCost = (constellation?.cost ?? 3) * (reveal?.count ?? 1);
+  const repeatProps = {
+    repeatCost,
+    canRepeat: !!onDraw && !busy && !drawBusy && !!constellation && stars >= repeatCost,
+    onRepeat: () => draw({paid:true, count:reveal.count}, true),
   };
   return (
     <section className={`guild-aquarium scenery-${scene}`} aria-labelledby="aquarium-title">
@@ -381,8 +392,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           onExchange={onExchange}
         />
       )}
-      {reveal?.count === 10 ? <StarTenReveal result={reveal.result} onDone={() => setReveal(null)} /> : reveal && (
-        <StarDrawReveal
+      {reveal?.count === 10 ? <StarTenReveal key={reveal.round} {...repeatProps} result={reveal.result} onDone={() => setReveal(null)} /> : reveal && (
+        <StarDrawReveal key={reveal.round} {...repeatProps}
           result={reveal.result}
           onDone={() => setReveal(null)}
         />

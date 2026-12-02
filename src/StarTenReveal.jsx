@@ -3,7 +3,7 @@ import { createReelPainter } from "./ten-reel-canvas.js";
 import { playSound } from "./sounds.js";
 import "./ten-reels.css";
 
-export default function StarTenReveal({ result, onDone }) {
+export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, repeatCost }) {
   const dialog = useRef(null);
   const canvas = useRef(null);
   const audio = useRef(null);
@@ -134,6 +134,7 @@ export default function StarTenReveal({ result, onDone }) {
         >
           {done ? "收下星光" : skipped ? "抽取中…" : "略過動畫"}
         </button>
+        {done && onRepeat && <button className="star-draw-action" type="button" disabled={!canRepeat} onClick={onRepeat}>再抽一次 · {repeatCost} 星</button>}
       </footer>
       <div className="reel-accessible">
         <output>{opened} / 10</output>

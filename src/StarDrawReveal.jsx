@@ -10,7 +10,7 @@ const rampSlots = rampMs / (2 * slotMs);
 const brakeSlots = 7;
 const brakeMs = 2 * brakeSlots * slotMs;
 
-export default function StarDrawReveal({ result, onDone }) {
+export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, repeatCost }) {
   const dialog = useRef(null);
   const title = useRef(null);
   const track = useRef(null);
@@ -75,7 +75,7 @@ export default function StarDrawReveal({ result, onDone }) {
         slot.style.opacity = String(Math.min(1, (1.6 - distance) * 2.5) * (index === winner ? 1 : 1 - progress * .86));
         slot.style.zIndex = String(10 - Math.round(distance * 4));
       });
-      if (winnerFace.current) winnerFace.current.hidden = angle < 630;
+      if (winnerFace.current) winnerFace.current.hidden = changesTier ? progress < 1 : angle < 630;
       if (progress === 1 && winnerFace.current) {
         const tier = confirmed.current.tier;
         playSound(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "steady");
@@ -94,15 +94,15 @@ export default function StarDrawReveal({ result, onDone }) {
   const winnerEntry = result && constellationById.get(result.constellationId);
   const sparks = result?.tier === "ancient" ? 38 : result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
-    <dialog className={`star-draw celestial-draw reveal-${finished ? result.tier : "pending"}`} ref={dialog} aria-label="觀星結果"
+    <dialog className={`star-draw celestial-draw reveal-${finished ? result.tier : (upgraded ? result?.baseTier : "pending")}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); if (finished) onDone(); }}>
       <header className="atlas-header"><span aria-hidden="true">✧</span><strong ref={title} tabIndex={-1}>觀星</strong><span aria-hidden="true">✧</span></header>
       <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>
-      <SkyDial />
+      <SkyDial key={finished && result?.baseTier ? result.tier : "base"} />
       {finished && <DrawConstellation entry={winnerEntry} />}
       <div className="star-draw-track" ref={track} aria-hidden="true">
         {deck.map((decoy, index) => {
-          const waitingUpgrade = index === landing && result?.baseTier && !upgraded;
+          const waitingUpgrade = index === landing && result?.baseTier && !finished;
           const entry = waitingUpgrade ? constellationsByTier.get(result.baseTier)[0] : index === landing ? winnerEntry : decoy;
           return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
             <span className={index === landing && upgraded && !finished ? "solo-tier-change" : undefined} style={{position:"absolute",inset:0}}><StarCardBack entry={entry} /></span>
@@ -124,6 +124,7 @@ export default function StarDrawReveal({ result, onDone }) {
         </>}
       </div>
       <button className="star-draw-action" type="button" disabled={!result} onClick={advance}>{finished ? "收下星光" : result ? "略過動畫" : "抽取中…"}</button>
+      {finished && onRepeat && <button className="star-draw-action" type="button" disabled={!canRepeat} onClick={onRepeat}>再抽一次 · {repeatCost} 星</button>}
     </dialog>
   );
 }

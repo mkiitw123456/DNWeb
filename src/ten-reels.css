@@ -38,3 +38,9 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.sky-ten footer [role="status"] { margin-right:auto; min-width:0; }
+@media (max-width:600px) {
+  .sky-ten footer { flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+  .sky-ten footer [role="status"]:not(:empty) { flex-basis:100%; }
+}
