@@ -58,8 +58,18 @@ export function createReelPainter(c) {
     c.globalAlpha = (1 - progress) ** 0.7;
     const count = 10 + rank * 8;
     for (let i = 0; i < count; i++) {
-      const a = i * 2.4,
-        radius = 48 + (1 - (1 - progress) ** 2) * (44 + (i % 5) * 9);
+      // Stagger three waves slightly so the center keeps sending out new sparks.
+      const phase = clip((progress - (i % 3) * .055) / .89);
+      if (!phase) continue;
+      const a = i * 2.4;
+      const reach = 70 + (i % 7) * 10;
+      const radius = reach * (1 - (1 - phase) ** 2);
+      const tail = reach * (1 - (1 - Math.max(0,phase - .10)) ** 2);
+      c.beginPath();
+      c.moveTo(Math.cos(a)*tail, Math.sin(a)*tail);
+      c.lineTo(Math.cos(a)*radius, Math.sin(a)*radius);
+      c.lineWidth = 1.4 + rank * .35;
+      c.stroke();
       const x = Math.cos(a) * radius,
         y = Math.sin(a) * radius;
       const r = (2 + (i % 3)) * (1 - progress * 0.55);
@@ -162,7 +172,7 @@ export function createReelPainter(c) {
       const up = base !== final,
         shake = time - 3.95;
       const flipStart = up ? 4.74 : 4.0;
-      const flipDuration = up ? 1.12 : 0.68;
+      const flipDuration = up ? 1.42 : 0.82;
       const flip = entry ? clip((time - flipStart) / flipDuration) : 0;
       const turns = up ? 5 : 1;
       const rotation = flip * turns * Math.PI;
@@ -213,7 +223,21 @@ export function createReelPainter(c) {
               Math.sin(shake * 86) * 6 * (1 - shake / 0.55),
               Math.cos(shake * 60) * 2,
             );
-          c.scale(Math.max(0.035, Math.abs(Math.cos(rotation))), 1);
+          const lift = Math.sin(flip * Math.PI);
+          const side = Math.sin(rotation);
+          c.translate(side * 9, -lift * 8);
+          c.rotate(side * .09);
+          c.scale(1 + lift * .10, 1 + lift * .10);
+          // Keep a lit spine visible when the card turns edge-on.
+          if (Math.abs(side) > .12) {
+            const edge = c.createLinearGradient(-5, 0, 5, 0);
+            edge.addColorStop(0, "#263347");
+            edge.addColorStop(.45, color);
+            edge.addColorStop(.58, "#fff9eb");
+            edge.addColorStop(1, "#364052");
+            rect(-5 * side - 4, -82, 8, 164, 3, edge);
+          }
+          c.transform(Math.max(.018, Math.abs(Math.cos(rotation))), side * .11, 0, 1, 0, 0);
           if (face) {
             rect(-64, -89, 128, 178, 6, color);
             c.save();
@@ -262,7 +286,7 @@ export function createReelPainter(c) {
         c.stroke();
         for (let k = 0; k < 18 + final * 6; k++) {
           let ang = k * 2.4,
-            r = 32 + (k % 7) * 6 + a * 76;
+            r = (1 - (1 - a) ** 2) * (76 + (k % 7) * 6);
           let px = Math.cos(ang) * r,
             py = Math.sin(ang) * r;
           c.fillStyle = color;
@@ -295,3 +319,4 @@ export function createReelPainter(c) {
     return opened;
   };
 }
+
