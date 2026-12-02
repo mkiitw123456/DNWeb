@@ -14,6 +14,69 @@ export function createReelPainter(c) {
       return pool[Math.floor(Math.random() * pool.length)];
     }),
   );
+  // Engrave the dial once. Each reel rotates the same geometry around its own card.
+  const dial = new Path2D();
+  for (const radius of [86, 96, 100]) {
+    dial.moveTo(radius, 0);
+    dial.arc(0, 0, radius, 0, 2 * Math.PI);
+  }
+  for (let tick = 0; tick < 72; tick++) {
+    const angle = (tick * Math.PI) / 36;
+    const inner = tick % 6 === 0 ? 87 : 93;
+    dial.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    dial.lineTo(Math.cos(angle) * 98, Math.sin(angle) * 98);
+  }
+  function illuminatedDial(clock, color, rank, active) {
+    c.save();
+    const glow = c.createRadialGradient(0, 0, 18, 0, 0, 151);
+    glow.addColorStop(0, color + "78");
+    glow.addColorStop(0.62, color + "56");
+    glow.addColorStop(1, color + "00");
+    c.globalAlpha = active ? 1 : 0.25;
+    c.fillStyle = glow;
+    c.fillRect(-114, -106, 228, 212);
+    c.globalAlpha = active ? 0.88 : 0.34;
+    c.strokeStyle = color;
+    c.rotate(clock * 0.18);
+    c.stroke(dial);
+    if (active && rank >= 1) {
+      c.rotate(-clock * 0.45);
+      c.beginPath();
+      c.ellipse(0, 0, 110, 68, -0.35, 0, Math.PI * 2);
+      if (rank >= 2) c.ellipse(0, 0, 110, 68, 1.1, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.restore();
+  }
+  function revealStars(age, rank, color) {
+    const duration = 0.85 + rank * 0.16;
+    if (age < 0 || age >= duration) return;
+    const progress = age / duration;
+    c.save();
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.globalAlpha = (1 - progress) ** 0.7;
+    const count = 10 + rank * 8;
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4,
+        radius = 48 + (1 - (1 - progress) ** 2) * (44 + (i % 5) * 9);
+      const x = Math.cos(a) * radius,
+        y = Math.sin(a) * radius;
+      const r = (2 + (i % 3)) * (1 - progress * 0.55);
+      c.beginPath();
+      c.moveTo(x, y - r * 1.8);
+      c.lineTo(x + r * 0.38, y - r * 0.32);
+      c.lineTo(x + r, y);
+      c.lineTo(x + r * 0.32, y + r * 0.32);
+      c.lineTo(x, y + r * 1.8);
+      c.lineTo(x - r * 0.32, y + r * 0.32);
+      c.lineTo(x - r, y);
+      c.lineTo(x - r * 0.32, y - r * 0.32);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+  }
   function rect(x, y, w, h, r, fill, stroke) {
     c.beginPath();
     c.roundRect(x, y, w, h, r);
@@ -96,8 +159,12 @@ export function createReelPainter(c) {
         base = tiers.indexOf(result?.baseTier ?? entry?.tier);
       const up = base !== final,
         shake = time - 3.95;
-      const flip = entry ? clip((time - (up ? 4.74 : 4.0)) / 0.68) : 0,
-        face = flip > 0.5;
+      const flipStart = up ? 4.74 : 4.0;
+      const flipDuration = up ? 1.12 : 0.68;
+      const flip = entry ? clip((time - flipStart) / flipDuration) : 0;
+      const turns = up ? 5 : 1;
+      const rotation = flip * turns * Math.PI;
+      const face = flip > 1 - 0.5 / turns;
       if (face) opened++;
       const color = colors[face || (up && shake > 0.2) ? final : base];
       rect(x, y, 230, 258, 10, "#101c2ddf", face ? color + "82" : "#47546b88");
@@ -106,6 +173,13 @@ export function createReelPainter(c) {
       c.roundRect(x + 2, y + 2, 226, 212, 8);
       c.clip();
       c.translate(x + 115, y + 108);
+      const awakened = Boolean(entry) && (face || (up && shake >= 0.2));
+      illuminatedDial(
+        local,
+        awakened ? colors[final] : "#9fb5d1",
+        final,
+        awakened,
+      );
       let u = clip(time / 3.75);
       const coast = Math.max(0, Math.min(local - 1.875, stop.extension));
       const distance =
@@ -127,7 +201,7 @@ export function createReelPainter(c) {
               Math.sin(shake * 86) * 6 * (1 - shake / 0.55),
               Math.cos(shake * 60) * 2,
             );
-          c.scale(Math.max(0.035, Math.abs(Math.cos(flip * Math.PI))), 1);
+          c.scale(Math.max(0.035, Math.abs(Math.cos(rotation))), 1);
           if (face) {
             rect(-64, -89, 128, 178, 6, color);
             c.save();
@@ -160,6 +234,12 @@ export function createReelPainter(c) {
         }
         c.restore();
       }
+      if (entry)
+        revealStars(
+          time - flipStart - flipDuration * (1 - 0.5 / turns),
+          final,
+          colors[final],
+        );
       if (up && shake > 0.18 && shake < 1.45) {
         let a = clip((shake - 0.18) / 1.27);
         c.globalAlpha = 1 - a;
@@ -185,7 +265,16 @@ export function createReelPainter(c) {
         face ? 18 : 16,
         face ? "#f2f1ea" : "#8190a8",
       );
-      if (face) label(levels[final], x + 215, y + 238, 13, color, "right");
+      if (up && shake >= 0.2)
+        label(
+          levels[base] + " → " + levels[final],
+          x + 215,
+          y + 252,
+          12,
+          colors[final],
+          "right",
+        );
+      else if (face) label(levels[final], x + 215, y + 238, 13, color, "right");
     }
     label(opened + "  /  10", width - 38, 71, 23, "#e2d5ad", "right");
     c.fillStyle = "#d6ba83";
