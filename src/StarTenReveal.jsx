@@ -1,57 +1,132 @@
-import { useEffect, useRef, useState } from "react";
-import { StarCardBack } from "./StarCard.jsx";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createReelPainter } from "./ten-reel-canvas.js";
 import { playSound } from "./sounds.js";
-import { constellationsByTier, constellationById, tierFromRate } from "../shared/constellation-catalog.js";
 import "./ten-reels.css";
 
-function decoy() {
-  const pool = constellationsByTier.get(tierFromRate(Math.random()).id);
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
-function Reel({ index, deck, card, instant, onOpen }) {
-  const [open, setOpen] = useState(false);
-  const upgraded = Boolean(card?.baseTier);
-  const entry = card && constellationById.get(card.constellationId);
-  const revealed = Boolean(card) && (open || instant);
+export default function StarTenReveal({ result, onDone }) {
+  const dialog = useRef(null);
+  const canvas = useRef(null);
+  const state = useRef({ cards: null, skip: false, redraw: null });
+  const [skipped, setSkipped] = useState(false);
+  const [opened, setOpened] = useState(0);
+  const [done, setDone] = useState(false);
+  useLayoutEffect(() => {
+    state.current.cards = result?.cards;
+    state.current.redraw?.();
+  }, [result]);
   useEffect(() => {
-    if (!card || instant) return;
-    const timer = setTimeout(() => {
-      setOpen(true);
-      playSound(["legend","ancient"].includes(card.tier) ? "jackpot" : card.tier === "rare" ? "coin" : "cardPass");
-      onOpen();
-    }, index * 200 + (upgraded ? 5510 : 4770));
-    return () => clearTimeout(timer);
-  }, [card, instant, index, upgraded, onOpen]);
-  return <section className={'sky-reel' + (card ? ' rolling' : ' waiting') + (revealed ? ' opened' : '')}
-    style={{'--delay':index * .2+'s','--flip-at':(index*.2+(upgraded?4.74:4))+'s'}}>
-    <div className="reel-window" aria-hidden="true"><div className="reel-strip">
-      {deck.map((item,i)=><div className="reel-step" key={i}><StarCardBack entry={item}/></div>)}
-      <div className="reel-step"><div className={'reel-winner'+(upgraded?' upgrades':'')}>
-        {entry && <><StarCardBack entry={card.baseTier ? {...entry,tier:card.baseTier} : entry}/>
-          {upgraded && <span className="upgraded-back"><StarCardBack entry={entry}/></span>}
-          <img src={'/constellations/'+entry.id+'.webp'} alt=""/></>}
-      </div></div>
-    </div></div>
-    <div className="reel-label"><b>{revealed ? card.constellationName : '✧'}</b>{revealed && <small>{card.tierName}</small>}</div>
-  </section>;
-}
-export default function StarTenReveal({result,onDone}) {
-  const dialog=useRef(null);
-  const [decks]=useState(()=>Array.from({length:10},()=>Array.from({length:12},decoy)));
-  const [skip,setSkip]=useState(false);
-  const [opened,setOpened]=useState(0);
-  const [onOpen]=useState(()=>()=>setOpened(n=>n+1));
-  const [reduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const instant=skip||reduced;
-  const cards=result?.cards;
-  const count=instant && cards ? cards.length : opened;
-  const done=Boolean(cards && count===cards.length);
-  useEffect(()=>{const el=dialog.current;el.showModal();return ()=>el.close()},[]);
-  return <dialog ref={dialog} className={'sky-ten'+(instant?' instant':'')} aria-label="星卡十連抽"
-    onCancel={e=>{e.preventDefault();if(done)onDone();else setSkip(true)}}>
-    <header><div><small>DDStar ／ 觀星台</small><h2>星卡十連抽</h2></div><output>{count} / 10</output></header>
-    <div className="sky-reels">{decks.map((deck,i)=><Reel key={i} index={i} deck={deck} card={cards?.[i]} instant={instant} onOpen={onOpen}/>)}</div>
-    <footer><span role="status">{done ? result.summary : ''}</span><button type="button" className="star-draw-action" disabled={skip && !cards} onClick={()=>done?onDone():setSkip(true)}>{done?'收下星光':skip?'抽取中…':'略過動畫'}</button></footer>
-  </dialog>;
+    const modal = dialog.current;
+    modal.showModal();
+    const surface = canvas.current;
+    const paint = createReelPainter(surface.getContext("2d"));
+    const pictures = new Map();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const start = performance.now();
+    let frame,
+      stop,
+      lastCount = 0,
+      active = true;
+    function schedule() {
+      if (active && !frame) frame = requestAnimationFrame(draw);
+    }
+    function draw(now) {
+      frame = 0;
+      const seconds = (now - start) / 1000;
+      const { cards, skip } = state.current;
+      if (cards && !stop) {
+        // Beyond peak speed, coast by whole slots so the winning card lands exactly in the center.
+        const extraSlots = Math.max(0, Math.ceil((seconds - 2.425) * 6.4));
+        stop = { extension: extraSlots / 6.4, landing: 12 + extraSlots };
+        for (const card of cards) {
+          if (pictures.has(card.constellationId)) continue;
+          const image = new Image();
+          pictures.set(card.constellationId, image);
+          image.onload = schedule;
+          image.src = "/constellations/" + card.constellationId + ".webp";
+        }
+      }
+      const instant = reduced.matches || skip;
+      const end = 8 + (stop?.extension || 0);
+      const t = instant ? (cards ? end : 0) : seconds;
+      const portrait = surface.clientWidth < surface.clientHeight;
+      const width = portrait ? 516 : 1280,
+        height = portrait ? 1540 : 720;
+      const scale =
+        Math.min(surface.clientWidth / width, surface.clientHeight / height) *
+        Math.min(devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(width * scale)),
+        h = Math.max(1, Math.round(height * scale));
+      if (surface.width !== w || surface.height !== h) {
+        surface.width = w;
+        surface.height = h;
+      }
+      const count = paint(
+        t,
+        stop ?? { extension: Infinity, landing: Infinity },
+        cards,
+        pictures,
+        portrait,
+      );
+      if (count !== lastCount) {
+        if (!instant) playSound("cardPass");
+        lastCount = count;
+        setOpened(count);
+      }
+      if (cards && t >= end) setDone(true);
+      else if (!instant) schedule();
+    }
+    state.current.redraw = schedule;
+    const observer = new ResizeObserver(schedule);
+    observer.observe(surface);
+    reduced.addEventListener("change", schedule);
+    schedule();
+    return () => {
+      active = false;
+      state.current.redraw = null;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      reduced.removeEventListener("change", schedule);
+      for (const image of pictures.values()) image.onload = null;
+      modal.close();
+    };
+  }, []);
+  function advance() {
+    if (done) return onDone();
+    state.current.skip = true;
+    setSkipped(true);
+    state.current.redraw?.();
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="sky-ten"
+      aria-label="星卡十連抽"
+      onCancel={(e) => {
+        e.preventDefault();
+        advance();
+      }}
+    >
+      <canvas ref={canvas} aria-hidden="true" />
+      <footer>
+        <span role="status">{done ? result?.summary : ""}</span>
+        <button
+          className="star-draw-action"
+          type="button"
+          disabled={skipped && !done}
+          onClick={advance}
+        >
+          {done ? "收下星光" : skipped ? "抽取中…" : "略過動畫"}
+        </button>
+      </footer>
+      <div className="reel-accessible">
+        <output>{opened} / 10</output>
+        {done &&
+          result.cards.map((card, i) => (
+            <span key={i}>
+              {card.constellationName} · {card.tierName}{" "}
+            </span>
+          ))}
+      </div>
+    </dialog>
+  );
 }
