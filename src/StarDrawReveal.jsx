@@ -94,9 +94,9 @@ export default function StarDrawReveal({ result, onDone }) {
       {finished && <DrawConstellation entry={winnerEntry} />}
       <div className="star-draw-track" ref={track} aria-hidden="true">
         {deck.map((decoy, index) => {
-          const entry = index === landing && finished ? winnerEntry : decoy;
+          const entry = index === landing ? winnerEntry : decoy;
           return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
-            <StarCardBack entry={decoy} />
+            <StarCardBack entry={entry} />
             {index === landing && <img hidden ref={winnerFace} src={`/constellations/${winnerEntry.id}.webp`} alt="" />}
           </div>;
         })}
