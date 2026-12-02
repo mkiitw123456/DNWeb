@@ -127,7 +127,7 @@ test("the twentieth pull guarantees a legendary constellation and restarts the c
   await patchMember(user.id, { total: 100, starPity: 19, constellations: {} });
   const result = await draw(user, await dayOf(user), { paid: true });
   assert.equal(result.forced, true);
-  assert.equal(result.tier, "legend");
+  assert.equal(result.baseTier ?? result.tier, "legend");
   assert.equal(result.pity, 0);
   assert.equal((await viewOf(user)).constellation.pity, 0);
 });
@@ -168,7 +168,7 @@ test("ten draws guarantee two actual gold cards across every possible starting p
     assert.ok(result.cards.filter(c=>c.tier==="rare").length>=2);
     for (const [i,card] of result.cards.entries()) {
       const turn = (start+i)%20+1;
-      if (turn===20) assert.equal(card.tier,"legend");
+      if (turn===20) assert.equal(card.baseTier ?? card.tier,"legend");
       if (turn%5===0) assert.notEqual(card.tier,"common");
     }
     assert.equal(result.after,result.bonusStars);
@@ -180,3 +180,4 @@ test("ten draws guarantee two actual gold cards across every possible starting p
   await assert.rejects(draw(user,day,{paid:true,count:10}),{status:409});
   assert.equal((await viewOf(user)).member.total,29);
 });
+

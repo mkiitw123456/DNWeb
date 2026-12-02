@@ -1,3 +1,4 @@
+import { upgradedSoloTier } from "../shared/solo-upgrade.js";
 import { createHash, randomInt } from "node:crypto";
 import {
   constellations,
@@ -118,9 +119,10 @@ function drawOutcome(member, guaranteeGold) {
   const milestone = turn % 5 === 0;
   const roll = randomInt(100) / 100;
   const forced = milestone || guaranteeGold;
-  const tier = turn === STAR_PITY_LIMIT ? tierById.get("legend")
+  const baseTier = turn === STAR_PITY_LIMIT ? tierById.get("legend")
     : milestone ? tierById.get(roll < .9 ? "rare" : "legend")
     : guaranteeGold ? tierById.get("rare") : tierFromRate(roll);
+  const tier = guaranteeGold ? baseTier : tierById.get(upgradedSoloTier(baseTier.id, randomInt(100)));
   const pool = constellationsByTier.get(tier.id);
   const fragments = fragmentsOf(member);
   const chosen = pool[randomInt(pool.length)];
@@ -131,6 +133,7 @@ function drawOutcome(member, guaranteeGold) {
   if (!duplicate) fragments[chosen.id] = current + 1;
   return {
     chosen,
+    baseTier,
     tier,
     forced,
     duplicate,
@@ -211,6 +214,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
       bonus += outcome.bonus;
       dust += outcome.dustDelta;
       cards.push({ constellationId: outcome.chosen.id, constellationName: outcome.chosen.name,
+        ...(outcome.baseTier.id !== outcome.tier.id ? {baseTier: outcome.baseTier.id} : {}),
         tier: outcome.tier.id, tierName: outcome.tier.name, fragments: outcome.fragments[outcome.chosen.id],
         need: outcome.chosen.need, duplicate: outcome.duplicate, forced: outcome.forced });
     }
@@ -257,6 +261,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     constellationId: outcome.chosen.id,
     constellationName: outcome.chosen.name,
     tier: outcome.tier?.id ?? tierById.get(outcome.chosen.tier).id,
+    ...(outcome.baseTier && outcome.baseTier.id !== outcome.tier.id ? { baseTier: outcome.baseTier.id } : {}),
     tierName: outcome.tier?.name ?? tierById.get(outcome.chosen.tier).name,
     need: outcome.chosen.need,
     fragments: outcome.fragments[outcome.chosen.id] || 0,

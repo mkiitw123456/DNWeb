@@ -96,3 +96,9 @@ dialog.celestial-draw {
 .celestial-draw.instant-deal .ten-flip { transition:none; }
 .celestial-draw.instant-deal .ten-foil { display:none; }
 .celestial-draw .ten-grid::before { display:none; }
+
+.solo-tier-change { animation: solo-tier-quake .55s ease-out; }
+.solo-tier-change::after { content:""; position:absolute; inset:-8%; border:2px solid #fff5d8; border-radius:14%; pointer-events:none; animation:solo-tier-ring .8s ease-out both; }
+@keyframes solo-tier-quake { 15%,48%{translate:-4px 1px;rotate:-2deg} 32%,66%{translate:4px -1px;rotate:2deg} 76%{filter:brightness(1.9)} }
+@keyframes solo-tier-ring { from{opacity:0;scale:.88} 22%{opacity:1;box-shadow:0 0 18px #fff8} to{opacity:0;scale:1.4} }
+@media(prefers-reduced-motion:reduce){.solo-tier-change,.solo-tier-change::after{animation:none}.solo-tier-change::after{display:none}}

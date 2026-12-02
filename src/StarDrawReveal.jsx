@@ -18,6 +18,7 @@ export default function StarDrawReveal({ result, onDone }) {
   const confirmed = useRef(null);
   const skip = useRef(false);
   const [landing, setLanding] = useState(-1);
+  const [upgraded, setUpgraded] = useState(false);
   const [finished, setFinished] = useState(false);
   const [deck] = useState(() => constellations.map(() => {
     const pool = constellationsByTier.get(tierFromRate(Math.random()).id);
@@ -34,7 +35,7 @@ export default function StarDrawReveal({ result, onDone }) {
     const start = performance.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let brakeAt, brakeSlot, winner, resultAt, frame;
-    let lastTick = 0;
+    let lastTick = 0, signaled = false;
     function paint(now) {
       const elapsed = now - start;
       if (confirmed.current && brakeAt === undefined) {
@@ -54,7 +55,14 @@ export default function StarDrawReveal({ result, onDone }) {
       const crossed = Math.floor(position);
       if (crossed > lastTick && !fastFinish) playSound("cardPass");
       lastTick = crossed;
-      const progress = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (elapsed - brakeAt - brakeMs) / 1500 || 0));
+      const changesTier = !!confirmed.current?.baseTier;
+      const sinceStop = elapsed - brakeAt - brakeMs;
+      if (changesTier && !signaled && (fastFinish || sinceStop >= 320)) {
+        signaled = true;
+        setUpgraded(true);
+        if (!fastFinish) playSound("coin");
+      }
+      const progress = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (sinceStop - (changesTier ? 1100 : 0)) / 1500 || 0));
       const angle = 720 * (1 - (1 - progress) ** 2);
       slots.forEach((slot, index) => {
         const offset = ((index - position + count / 2) % count + count) % count - count / 2;
@@ -94,9 +102,10 @@ export default function StarDrawReveal({ result, onDone }) {
       {finished && <DrawConstellation entry={winnerEntry} />}
       <div className="star-draw-track" ref={track} aria-hidden="true">
         {deck.map((decoy, index) => {
-          const entry = index === landing ? winnerEntry : decoy;
+          const waitingUpgrade = index === landing && result?.baseTier && !upgraded;
+          const entry = waitingUpgrade ? constellationsByTier.get(result.baseTier)[0] : index === landing ? winnerEntry : decoy;
           return <div key={index} className={`star-draw-slot back-${entry.tier}`} hidden>
-            <StarCardBack entry={entry} />
+            <span className={index === landing && upgraded && !finished ? "solo-tier-change" : undefined} style={{position:"absolute",inset:0}}><StarCardBack entry={entry} /></span>
             {index === landing && <img hidden ref={winnerFace} src={`/constellations/${winnerEntry.id}.webp`} alt="" />}
           </div>;
         })}
