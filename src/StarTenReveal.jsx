@@ -26,12 +26,14 @@ export default function StarTenReveal({ result, onDone }) {
     const cue = kind => playSound(kind, controller.signal);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const start = performance.now();
+    let idleTimer, settled = false;
     let frame,
       stop,
       lastCount = 0,
       active = true;
     function schedule() {
-      if (active && !frame) frame = requestAnimationFrame(draw);
+      clearTimeout(idleTimer);
+      if (active && !document.hidden && !frame) frame = requestAnimationFrame(draw);
     }
     function draw(now) {
       frame = 0;
@@ -50,8 +52,8 @@ export default function StarTenReveal({ result, onDone }) {
         }
       }
       const instant = reduced.matches || skip;
-      const end = 10 + (stop?.extension || 0);
-      const t = instant ? (cards ? end : 0) : seconds;
+      const end = 10.8 + (stop?.extension || 0);
+      const t = instant || settled ? (cards ? end : 0) : seconds;
       const portrait = surface.clientWidth < surface.clientHeight;
       const width = portrait ? 516 : 1280,
         height = portrait ? 1540 : 720;
@@ -70,18 +72,25 @@ export default function StarTenReveal({ result, onDone }) {
         cards,
         pictures,
         portrait,
-        instant ? undefined : cue,
+        instant || settled ? undefined : cue,
+        reduced.matches ? 0 : seconds,
       );
       if (count !== lastCount) {
         lastCount = count;
         setOpened(count);
       }
-      if (cards && t >= end) setDone(true);
-      else if (!instant) schedule();
+      if (cards && t >= end) {
+        if (!settled) {
+          settled = true;
+          setDone(true);
+        }
+        if (!reduced.matches) idleTimer = setTimeout(schedule, 50);
+      } else if (!instant) schedule();
     }
     state.current.redraw = schedule;
     const observer = new ResizeObserver(schedule);
     observer.observe(surface);
+    document.addEventListener("visibilitychange", schedule);
     reduced.addEventListener("change", schedule);
     schedule();
     return () => {
@@ -89,6 +98,8 @@ export default function StarTenReveal({ result, onDone }) {
       active = false;
       state.current.redraw = null;
       cancelAnimationFrame(frame);
+      clearTimeout(idleTimer);
+      document.removeEventListener("visibilitychange", schedule);
       observer.disconnect();
       reduced.removeEventListener("change", schedule);
       for (const image of pictures.values()) image.onload = null;

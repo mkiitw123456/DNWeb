@@ -139,7 +139,7 @@ export function createReelPainter(c) {
   }
   const previousTimes = Array(10).fill(-Infinity);
   const revealSounds = ["reelBlue", "reelGold", "reelRed", "reelAncient"];
-  return function paint(t, stop, results, pictures, portrait, cue) {
+  return function paint(t, stop, results, pictures, portrait, cue, dialTime = t) {
     const width = portrait ? 516 : 1280,
       height = portrait ? 1540 : 720;
     c.save();
@@ -172,7 +172,7 @@ export function createReelPainter(c) {
       const up = base !== final,
         shake = time - 3.95;
       const flipStart = up ? 4.74 : 4.0;
-      const flipDuration = up ? 1.42 : 0.82;
+      const flipDuration = up ? 2.1 : 0.82;
       const flip = entry ? clip((time - flipStart) / flipDuration) : 0;
       const turns = up ? 5 : 1;
       const rotation = flip * turns * Math.PI;
@@ -197,7 +197,7 @@ export function createReelPainter(c) {
       c.translate(x + 115, y + 108);
       const awakened = Boolean(entry) && (face || (up && shake >= 0.2));
       illuminatedDial(
-        local,
+        dialTime - 0.55 - i * 0.2,
         awakened ? colors[final] : "#9fb5d1",
         final,
         awakened,
@@ -223,21 +223,9 @@ export function createReelPainter(c) {
               Math.sin(shake * 86) * 6 * (1 - shake / 0.55),
               Math.cos(shake * 60) * 2,
             );
-          const lift = Math.sin(flip * Math.PI);
-          const side = Math.sin(rotation);
-          c.translate(side * 9, -lift * 8);
-          c.rotate(side * .09);
-          c.scale(1 + lift * .10, 1 + lift * .10);
-          // Keep a lit spine visible when the card turns edge-on.
-          if (Math.abs(side) > .12) {
-            const edge = c.createLinearGradient(-5, 0, 5, 0);
-            edge.addColorStop(0, "#263347");
-            edge.addColorStop(.45, color);
-            edge.addColorStop(.58, "#fff9eb");
-            edge.addColorStop(1, "#364052");
-            rect(-5 * side - 4, -82, 8, 164, 3, edge);
-          }
-          c.transform(Math.max(.018, Math.abs(Math.cos(rotation))), side * .11, 0, 1, 0, 0);
+          const side = Math.abs(Math.sin(rotation));
+          if (side > .12) rect(-side * 3, -82, side * 6, 164, 2, color);
+          c.scale(Math.max(.018, Math.abs(Math.cos(rotation))), 1);
           if (face) {
             rect(-64, -89, 128, 178, 6, color);
             c.save();
