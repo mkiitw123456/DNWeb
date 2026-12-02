@@ -16,6 +16,13 @@ const sounds = {
   error: { notes: [260, 196] },
   tick: { notes: [880] },
   cardPass: { notes: [480], length: 0.038, wave: "triangle" },
+  reelStop: { notes: [294], length: .055, wave: "triangle", gainScale: .075 },
+  reelCharge: { notes: [196, 247, 330], beat: .075, length: .14, wave: "triangle", gainScale: .14 },
+  reelFlip: { notes: [659, 880], beat: .055, length: .075, gainScale: .10 },
+  reelBlue: { notes: [587], length: .13, gainScale: .12 },
+  reelGold: { notes: [659, 988], beat: .065, length: .17, gainScale: .14 },
+  reelRed: { notes: [740, 988, 1245], beat: .07, length: .18, gainScale: .14 },
+  reelAncient: { notes: [659, 831, 988, 1319], beat: .09, length: .26, gainScale: .16 },
   coin: { notes: [1047, 1319, 1568, 2093] },
   choose: { notes: [392, 494], beat: 0.045, length: 0.07, wave: "triangle" },
   chooseExtra: { notes: [554, 831], beat: 0.055, length: 0.09 },
@@ -84,8 +91,9 @@ export function unlockSound() {
     /* Audio is optional. */
   }
 }
-export function playSound(kind = "click") {
+export function playSound(kind = "click", signal) {
   if (
+    signal?.aborted ||
     !settings.enabled ||
     settings.volume <= 0 ||
     !context ||
@@ -117,6 +125,7 @@ export function playSound(kind = "click") {
     length = 0.16,
     beat = 0.09,
     wave = "sine",
+    gainScale = .18,
   } = sounds[kind] || sounds.click;
   notes.forEach((frequency, i) => {
     const oscillator = context.createOscillator(),
@@ -125,13 +134,16 @@ export function playSound(kind = "click") {
     oscillator.type = wave;
     oscillator.frequency.setValueAtTime(frequency, start);
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(settings.volume * 0.18, start + 0.008);
+    gain.gain.linearRampToValueAtTime(settings.volume * gainScale, start + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
     oscillator.connect(gain);
     gain.connect(context.destination);
     oscillator.start(start);
     oscillator.stop(start + length + 0.01);
+    const cancel = () => { oscillator.disconnect(); oscillator.stop(); };
+    signal?.addEventListener("abort", cancel, { once: true });
     oscillator.onended = () => {
+      signal?.removeEventListener("abort", cancel);
       oscillator.disconnect();
       gain.disconnect();
     };

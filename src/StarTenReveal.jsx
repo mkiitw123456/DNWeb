@@ -6,6 +6,7 @@ import "./ten-reels.css";
 export default function StarTenReveal({ result, onDone }) {
   const dialog = useRef(null);
   const canvas = useRef(null);
+  const audio = useRef(null);
   const state = useRef({ cards: null, skip: false, redraw: null });
   const [skipped, setSkipped] = useState(false);
   const [opened, setOpened] = useState(0);
@@ -20,6 +21,9 @@ export default function StarTenReveal({ result, onDone }) {
     const surface = canvas.current;
     const paint = createReelPainter(surface.getContext("2d"));
     const pictures = new Map();
+    const controller = new AbortController();
+    audio.current = controller;
+    const cue = kind => playSound(kind, controller.signal);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const start = performance.now();
     let frame,
@@ -66,9 +70,9 @@ export default function StarTenReveal({ result, onDone }) {
         cards,
         pictures,
         portrait,
+        instant ? undefined : cue,
       );
       if (count !== lastCount) {
-        if (!instant) playSound("cardPass");
         lastCount = count;
         setOpened(count);
       }
@@ -81,6 +85,7 @@ export default function StarTenReveal({ result, onDone }) {
     reduced.addEventListener("change", schedule);
     schedule();
     return () => {
+      controller.abort();
       active = false;
       state.current.redraw = null;
       cancelAnimationFrame(frame);
@@ -92,6 +97,7 @@ export default function StarTenReveal({ result, onDone }) {
   }, []);
   function advance() {
     if (done) return onDone();
+    audio.current?.abort();
     state.current.skip = true;
     setSkipped(true);
     state.current.redraw?.();

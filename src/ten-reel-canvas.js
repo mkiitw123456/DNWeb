@@ -127,7 +127,9 @@ export function createReelPainter(c) {
     label("✧", 0, 72, 12, col, "center");
     c.restore();
   }
-  return function paint(t, stop, results, pictures, portrait) {
+  const previousTimes = Array(10).fill(-Infinity);
+  const revealSounds = ["reelBlue", "reelGold", "reelRed", "reelAncient"];
+  return function paint(t, stop, results, pictures, portrait, cue) {
     const width = portrait ? 516 : 1280,
       height = portrait ? 1540 : 720;
     c.save();
@@ -165,6 +167,16 @@ export function createReelPainter(c) {
       const turns = up ? 5 : 1;
       const rotation = flip * turns * Math.PI;
       const face = flip > 1 - 0.5 / turns;
+      // Use the same reel clock as the artwork. Ignore missed cues after a hidden tab resumes.
+      const previous = previousTimes[i];
+      previousTimes[i] = time;
+      if (cue && entry && time - previous < .22) {
+        const crossed = at => previous < at && time >= at;
+        if (crossed(3.75)) cue("reelStop");
+        if (up && crossed(3.95)) cue("reelCharge");
+        if (up && crossed(flipStart)) cue("reelFlip");
+        if (crossed(flipStart + flipDuration * (1 - .5 / turns))) cue(revealSounds[final]);
+      }
       if (face) opened++;
       const color = colors[face || (up && shake > 0.2) ? final : base];
       rect(x, y, 230, 258, 10, "#101c2ddf", face ? color + "82" : "#47546b88");
