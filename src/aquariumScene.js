@@ -1086,7 +1086,8 @@ export function evolutionFocus(camera, feed, age) {
   if (!plan) return null;
   const zoom = smooth((age-3.58)/.88) * smooth((6.85-age)/.8);
   const shake = age < 3.58 ? Math.sin((age-3.2)*Math.PI/.38) : 0;
-  const [x,y] = project(camera,[plan.seat.x,plan.seat.y,plan.seat.z]);
+  const target = plan.hold || plan.seat;
+  const [x,y] = project(camera,[target.x,target.y,target.z]);
   const scale = 1 + zoom*.85;
   const shift = (p,size) => Math.max(-(scale-1)/2, Math.min((scale-1)/2, (.5-p/size)*scale))*zoom;
   return {scale, x:shift(x,camera.width)+shake*.006*Math.sin(age*91),
@@ -1143,7 +1144,7 @@ export function feedingPoses(fish,t,arrivals,feed) {
       // Carry ordinary fish through the food, banking to their own side.
       const outbound=Math.atan2(exit.z-seat.z,exit.x-seat.x);
       const turn=bearing+.65*Math.atan2(Math.sin(outbound-bearing),Math.cos(outbound-bearing));
-      const biteSpeed=evolves ? 0 : 9;
+      const biteSpeed=evolves ? 0 : 16;
       const biteVelocity={x:Math.cos(turn)*biteSpeed,y:0,z:Math.sin(turn)*biteSpeed};
       plan={seat,entry,exit,evolves,biteVelocity,outbound,
         v0:orbitVelocity(original,feed.start,arrivals.get(i)),v1:orbitVelocity(f,until,arrivals.get(i))};
@@ -1154,8 +1155,14 @@ export function feedingPoses(fish,t,arrivals,feed) {
         f.ordinal === i + fish.length * Math.floor((feed.result.totalCheckIns-1-i)/fish.length)) {
       plan.evolves = true;
       plan.confirmedAt = elapsed;
-      plan.exit = fishPose(f,feed.start+feedDuration,arrivals.get(i));
-      plan.v1 = orbitVelocity(f,feed.start+feedDuration,arrivals.get(i));
+      const delay = feed.evolutionDelay || 0;
+      if (delay && elapsed >= plan.seat.bite) {
+        const here = elapsed >= feedDuration ? fishPose(f,t,arrivals.get(i)) : plan.previous;
+        if (here) plan.hold = {...here};
+      }
+      const until = feed.start + feedDuration + delay;
+      plan.exit = fishPose(f,until,arrivals.get(i));
+      plan.v1 = orbitVelocity(f,until,arrivals.get(i));
     }
     const {seat,entry,exit,evolves,v0,v1}=plan;
     let biteVelocity = plan.biteVelocity;
@@ -1163,14 +1170,17 @@ export function feedingPoses(fish,t,arrivals,feed) {
       const weight = 1-smooth((elapsed-plan.confirmedAt)/Math.max(.01,seat.bite-plan.confirmedAt));
       biteVelocity = {x:biteVelocity.x*weight,y:0,z:biteVelocity.z*weight};
     }
-    const leave=evolves ? evolutionEnd : seat.bite;
+    if (!evolves && elapsed >= feedDuration) return fishPose(f,t,arrivals.get(i));
+    const hold = plan.hold || seat;
+    const delay = evolves ? feed.evolutionDelay || 0 : 0;
+    const leave=evolves ? evolutionEnd + delay : seat.bite;
     frozen[i]=evolves && elapsed>=seat.bite && elapsed<=leave;
     let position;
     if(elapsed<seat.bite) position=swimCurve(entry,seat,v0,biteVelocity,elapsed/seat.bite,seat.bite);
-    else if(frozen[i]) position={x:seat.x,y:seat.y,z:seat.z};
+    else if(frozen[i]) position={x:hold.x,y:hold.y,z:hold.z};
     else {
-      const u=clamp((elapsed-leave)/(feedDuration-leave));
-      position=swimCurve(seat,exit,biteVelocity,v1,u,feedDuration-leave);
+      const u=clamp((elapsed-leave)/(feedDuration+delay-leave));
+      position=swimCurve(hold,exit,biteVelocity,v1,u,feedDuration+delay-leave);
       const arc=(Math.sin(f.phase)>=0 ? 1 : -1)*10*Math.sin(Math.PI*u)**2;
       position.x-=arc*Math.sin(plan.outbound);
       position.z+=arc*Math.cos(plan.outbound);
@@ -1347,20 +1357,28 @@ function feedingMeal(buf,fish,t,arrivals,feed) {
     const ownedSlot=f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
     const old=fishById.get(feed.result.before[i]),next=fishById.get(feed.result.species[i]);
     const evolves=ownedSlot && old && next && old.id!==next.id;
-    const display=evolves ? {...f,species:age<evolutionChange?old:next} : f;
-    if (!evolves || age < seat.bite || age > evolutionEnd) drawRarityWake(buf,display,t,pose);
+    const evolutionAge = age - (feed.evolutionDelay || 0);
+    const display=evolves ? {...f,species:evolutionAge<evolutionChange?old:next} : f;
+    if (!evolves || age < seat.bite || evolutionAge > evolutionEnd) drawRarityWake(buf,display,t,pose);
     buf.fishId=i+1;
-    drawBody(buf,display,evolves && age>evolutionGlowStart && age<evolutionEnd ? feed.start+evolutionGlowStart : t,pose);
+    drawBody(buf,display,evolves && evolutionAge>evolutionGlowStart && evolutionAge<evolutionEnd ? t-evolutionAge+evolutionGlowStart : t,pose);
     buf.fishId=0;
     for(let k=0;k<3;k++){
       const release=.10+(i%7)*.08+k*.13, end=seat.bite+k*.08;
       if(age<release || age>end) continue;
       const p=clamp((age-release)/(end-release));
-      const x=mix(-6,seat.x+5*Math.cos(pose.heading),p)+Math.sin(Math.PI*p+f.phase)*3*p*(1-p);
-      const y=mix(surface+11,seat.y+1,p**.65),z=mix(0,seat.z,p);
+      const form = display.species.form;
+      const length = form === "ribbon" ? 1.4 : form === "slim" || form === "koi" ? 1.16 : 1;
+      const snout = (fishModels.get(form)?.mouthX ?? (form === "ray" ? 7.4 : 7)) * length * display.scale;
+      const reach = snout * Math.cos(pose.tilt);
+      // Finish at the rendered snout, including banking and separation from other fish.
+      const suction = smooth((age - end + .22) / .22);
+      const x=mix(mix(-6,seat.x,p), pose.x+reach*Math.cos(pose.heading), suction);
+      const y=mix(mix(surface+11,seat.y+1,p**.65),pose.y+snout*Math.sin(pose.tilt),suction);
+      const z=mix(mix(0,seat.z,p),pose.z+reach*Math.sin(pose.heading),suction);
       face(buf,k===1?0xefbd73:0xb77c45,[[x-1.3,y,z],[x,y+1.6,z+.6],[x+1.5,y,z],[x,y-1,z-.7]]);
     }
-    if (evolves) pearlBloom(buf, pose, display.scale, age);
+    if (evolves) pearlBloom(buf, pose, display.scale, evolutionAge);
 
   });
 }
@@ -1370,7 +1388,7 @@ export function paintTank(bed, frame, school, seconds, arrivals, feed) {
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
   frame.fishIds?.fill(0);
-  if (feed && seconds-feed.start < feedDuration) {
+  if (feed && seconds-feed.start < feedDuration + (feed.evolutionDelay || 0)) {
     feedingMeal(frame,school,seconds,arrivals,feed);
   } else {
     for (let i = 0; i < school.length; i++) drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);

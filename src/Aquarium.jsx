@@ -54,7 +54,10 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
     } else if (meal.pending) {
       feed.current = { pending: true, start: elapsed.current, result: meal };
     } else {
-      feed.current = { ...feed.current, start: feed.current?.start ?? elapsed.current, pending: false, result: meal, finish: finishMeal };
+      const start = feed.current?.start ?? elapsed.current;
+      const changed = meal.before.some((id,i)=>id !== meal.species[i]);
+      const evolutionDelay = changed ? Math.max(0, elapsed.current - start - 2.3) : 0;
+      feed.current = { ...feed.current, start, evolutionDelay, pending: false, result: meal, finish: finishMeal };
     }
     repaint.current?.();
   },[meal,day,finishMeal]);
@@ -108,7 +111,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       if (bed.camera !== camera) renderSeabed(bed, geometry, camera, lamp);
       const { fish, arrivals } = school.current;
       if (pointer && !buffer.fishIds) buffer.fishIds = new Uint8Array(buffer.pixels.length);
-      if (feed.current && !feed.current.pending && elapsed.current-feed.current.start >= feedDuration) {
+      if (feed.current && !feed.current.pending && elapsed.current-feed.current.start >= feedDuration + (feed.current.evolutionDelay || 0)) {
         const {finish} = feed.current;
         feed.current = null;
         finish(null);
@@ -116,9 +119,9 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
       present(buffer.image);
       const activeFeed = feed.current;
-      if (activeFeed?.plans) paintPearlLight(display, camera, activeFeed, elapsed.current-activeFeed.start);
+      if (activeFeed?.plans) paintPearlLight(display, camera, activeFeed, elapsed.current-activeFeed.start-(activeFeed.evolutionDelay || 0));
       const focus = activeFeed && !reducedMotion.matches &&
-        evolutionFocus(camera, activeFeed, elapsed.current-activeFeed.start);
+        evolutionFocus(camera, activeFeed, elapsed.current-activeFeed.start-(activeFeed.evolutionDelay || 0));
       node.style.transform = focus ? `translate(${focus.x*100}%,${focus.y*100}%) scale(${focus.scale})` : "";
       if (focus) tip.hidden = true;
       else if (pointer) updateTooltip();
@@ -128,9 +131,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       if (previous === null || bed.camera !== camera || now - previous >= 1000 / 30 - 1) {
         if ((enabled.current || feed.current) && previous !== null) {
           const step = Math.min(.1, (now - previous) / 1000);
-          // Ease toward the food while a slow response is outstanding, before the earliest bite at 2.3s.
-          const speed = feed.current?.pending ? Math.max(0, Math.min(1, (2.25 - (elapsed.current - feed.current.start)) / .65)) : 1;
-          elapsed.current += step * speed;
+          elapsed.current += step;
         }
         previous = now;
         paint();

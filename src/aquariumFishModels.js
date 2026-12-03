@@ -373,7 +373,7 @@ function buildModel(form, rings) {
   for (const primitive of [...faces, ...lines]) {
     primitive.vertices = primitive.vertices.map(indexPoint);
   }
-  return { faces, lines, vertices, tailX: tailRoot[0] };
+  return { faces, lines, vertices, tailX: tailRoot[0], mouthX: rings.at(-1)[0] };
 }
 
 export const fishModels = new Map(
