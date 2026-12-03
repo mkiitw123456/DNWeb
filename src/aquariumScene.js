@@ -1149,7 +1149,20 @@ export function feedingPoses(fish,t,arrivals,feed) {
         v0:orbitVelocity(original,feed.start,arrivals.get(i)),v1:orbitVelocity(f,until,arrivals.get(i))};
       plans.set(f.ordinal,plan);
     }
-    const {seat,entry,exit,evolves,biteVelocity,v0,v1}=plan;
+    // A meal may already be in motion when its confirmed evolution arrives.
+    if (!feed.pending && !plan.evolves && feed.result.before[i] !== feed.result.species[i] &&
+        f.ordinal === i + fish.length * Math.floor((feed.result.totalCheckIns-1-i)/fish.length)) {
+      plan.evolves = true;
+      plan.confirmedAt = elapsed;
+      plan.exit = fishPose(f,feed.start+feedDuration,arrivals.get(i));
+      plan.v1 = orbitVelocity(f,feed.start+feedDuration,arrivals.get(i));
+    }
+    const {seat,entry,exit,evolves,v0,v1}=plan;
+    let biteVelocity = plan.biteVelocity;
+    if (plan.confirmedAt != null) {
+      const weight = 1-smooth((elapsed-plan.confirmedAt)/Math.max(.01,seat.bite-plan.confirmedAt));
+      biteVelocity = {x:biteVelocity.x*weight,y:0,z:biteVelocity.z*weight};
+    }
     const leave=evolves ? evolutionEnd : seat.bite;
     frozen[i]=evolves && elapsed>=seat.bite && elapsed<=leave;
     let position;
@@ -1215,10 +1228,10 @@ export function feedingPoses(fish,t,arrivals,feed) {
   return poses;
 }
 
-function foodCan(buf,age,preparation = 0) {
+function foodCan(buf,age) {
   if(age>=2.1) return;
-  const tilt = smooth((age+preparation)/.45)*(1-smooth((age-1.4)/.7))*2.2;
-  const point=(x,y,z)=>[x*Math.cos(tilt)-y*Math.sin(tilt),surface+17+y*Math.cos(tilt)+x*Math.sin(tilt)+15*(1-smooth((age+preparation)/.3)+smooth((age-1.6)/.5)),z];
+  const tilt = smooth((age+.22)/.36)*(1-smooth((age-1.4)/.7))*2.2;
+  const point=(x,y,z)=>[x*Math.cos(tilt)-y*Math.sin(tilt),surface+17+y*Math.cos(tilt)+x*Math.sin(tilt)+15*(1-smooth((age+.18)/.26)+smooth((age-1.6)/.5)),z];
   const ring=(h,r)=>Array.from({length:12},(_,i)=>point(r*Math.cos(tau*i/12),h,r*Math.sin(tau*i/12)));
   const layers=[[-9,6,0x47726b],[-6,6,0xe7be71],[1,6,0x478f86],[7,6,0xe3d7a5],[8,6.7,0x394d50]];
   let base=ring(-10,6);
@@ -1231,10 +1244,9 @@ function foodCan(buf,age,preparation = 0) {
 }
 
 // Flecks strike the water at staggered times and leave low, spreading rings.
-function foodRipples(buf, age, preparing) {
+function foodRipples(buf, age) {
   for (let i = 0; i < 4; i++) {
-    let t = age - .28 - i * .16;
-    if (preparing && t >= 0) t %= 1.65;
+    const t = age - .08 - i * .16;
     if (t < 0 || t > .92) continue;
     const x = -5 + Math.sin(i * 2.4) * 5, z = Math.cos(i * 2.4) * 4;
     if (t < .26) {
@@ -1328,8 +1340,8 @@ export function paintPearlLight(ctx, camera, feed, age) {
 function feedingMeal(buf,fish,t,arrivals,feed) {
   const age=t-feed.start;
   const poses=feedingPoses(fish,t,arrivals,feed);
-  foodCan(buf,age,feed.preparation);
-  foodRipples(buf, age, false);
+  foodCan(buf,age);
+  foodRipples(buf, age);
   fish.forEach((f,i)=>{
     const {seat}=feed.plans.get(f.ordinal), pose=poses[i];
     const ownedSlot=f.ordinal===i+fish.length*Math.floor((feed.result.totalCheckIns-1-i)/fish.length);
@@ -1341,7 +1353,7 @@ function feedingMeal(buf,fish,t,arrivals,feed) {
     drawBody(buf,display,evolves && age>evolutionGlowStart && age<evolutionEnd ? feed.start+evolutionGlowStart : t,pose);
     buf.fishId=0;
     for(let k=0;k<3;k++){
-      const release=.48+(i%7)*.08+k*.13, end=seat.bite+k*.08;
+      const release=.10+(i%7)*.08+k*.13, end=seat.bite+k*.08;
       if(age<release || age>end) continue;
       const p=clamp((age-release)/(end-release));
       const x=mix(-6,seat.x+5*Math.cos(pose.heading),p)+Math.sin(Math.PI*p+f.phase)*3*p*(1-p);
@@ -1358,15 +1370,11 @@ export function paintTank(bed, frame, school, seconds, arrivals, feed) {
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
   frame.fishIds?.fill(0);
-  if (feed && !feed.pending && seconds-feed.start < feedDuration) {
+  if (feed && seconds-feed.start < feedDuration) {
     feedingMeal(frame,school,seconds,arrivals,feed);
   } else {
     for (let i = 0; i < school.length; i++) drawFish(frame, school[i], seconds, arrivals.get(i), i + 1);
-    if (feed?.pending) {
-      const age = seconds-feed.start;
-      foodCan(frame, Math.min(age,.85));
-      foodRipples(frame, age, true);
-    }
+
   }
   for (let i = 0; i < 10; i++) {
     const h = (seconds * (8 + (i % 3)) + i * 13) % surface;

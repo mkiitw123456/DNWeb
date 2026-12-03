@@ -52,10 +52,9 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
     if (!meal || meal.day !== day) {
       feed.current = null;
     } else if (meal.pending) {
-      feed.current = { pending: true, start: elapsed.current };
+      feed.current = { pending: true, start: elapsed.current, result: meal };
     } else {
-      const preparation = feed.current?.pending ? elapsed.current - feed.current.start : 0;
-      feed.current = { result: meal, start: elapsed.current, preparation, finish: finishMeal };
+      feed.current = { ...feed.current, start: feed.current?.start ?? elapsed.current, pending: false, result: meal, finish: finishMeal };
     }
     repaint.current?.();
   },[meal,day,finishMeal]);
@@ -127,7 +126,12 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
     function draw(now) {
       frame = 0;
       if (previous === null || bed.camera !== camera || now - previous >= 1000 / 30 - 1) {
-        if ((enabled.current || feed.current) && previous !== null) elapsed.current += Math.min(.1, (now - previous) / 1000);
+        if ((enabled.current || feed.current) && previous !== null) {
+          const step = Math.min(.1, (now - previous) / 1000);
+          // Ease toward the food while a slow response is outstanding, before the earliest bite at 2.3s.
+          const speed = feed.current?.pending ? Math.max(0, Math.min(1, (2.25 - (elapsed.current - feed.current.start)) / .65)) : 1;
+          elapsed.current += step * speed;
+        }
         previous = now;
         paint();
       }
@@ -264,7 +268,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     feedLock.current = true;
     setFeeding(true);
     setMealNotice("");
-    setMeal({ day: aquarium.day, pending: true });
+    const before = aquarium.species ?? [];
+    setMeal({ day: aquarium.day, pending: true, before, species: before, totalCheckIns: aquarium.totalCheckIns });
     try {
       const result = await onFeed();
       setMeal(current => current?.pending && current.day === result?.day ? result : null);
