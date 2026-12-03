@@ -12,6 +12,7 @@ import {
   searchRoster,
   raidAvailability,
 } from "../shared/scheduling.js";
+import { gearSlots } from "../shared/gear.js";
 import { playTimeAt } from "../shared/play-times.js";
 const statusLabel = {
   unsent: "尚未通知",
@@ -27,15 +28,7 @@ function MemberCard({ member, professions, subtitle, guildOwners }) {
   const profession = professions.find((p) => p.id === member.professionId);
   const gear = member.gear || {};
   return (
-    <span
-      className="raid-member"
-      style={Object.fromEntries(
-        ["equipment", "weapon", "accessory"].map((key) => [
-          "--" + key,
-          gradeColors[gear[key]] || "var(--border)",
-        ]),
-      )}
-    >
+    <span className="raid-member">
       {guildOwners.has(member.ownerId) && <span className="raid-guild-star" role="img" aria-label="公會成員" title="公會成員">★</span>}
       {profession?.icon && (
         <img
@@ -46,6 +39,15 @@ function MemberCard({ member, professions, subtitle, guildOwners }) {
       )}
       <strong>{member.name}</strong>
       {subtitle && <small>{subtitle}</small>}
+      <span className="raid-gear">
+        {gearSlots.map(({id, label}) => {
+          const grade = gear[id];
+          const description = label + "：" + (gradeColors[grade] ? grade + " 級" : "未設定");
+          return <span key={id} className="raid-gear-item" role="img" aria-label={description} title={description}>
+            <i aria-hidden="true" style={{backgroundColor: gradeColors[grade] || "var(--muted)"}} />{label}
+          </span>;
+        })}
+      </span>
     </span>
   );
 }
