@@ -1,0 +1,8 @@
+.engagement-panel { min-width:0; max-width:100%; }
+.engagement-scroll { max-width:100%; overflow-x:auto; }
+.engagement-scroll table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.engagement-scroll th,.engagement-scroll td { padding:.7rem .8rem; text-align:right; border-bottom:1px solid var(--border,currentColor); }
+.engagement-scroll :is(th,td):first-child {text-align:left;}
+.engagement-scroll th button { background:transparent; color:inherit; border:0; cursor:pointer; padding:.3rem 0; font:inherit; }
+.engagement-scroll th[aria-sort="ascending"],.engagement-scroll th[aria-sort="descending"] { color:var(--accent); }
+.engagement-scroll small {display:block;opacity:.7;}

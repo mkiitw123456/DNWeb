@@ -3,7 +3,7 @@ import { randomInt, randomUUID, createHash } from "node:crypto";
 import { journeyEvents } from "./journey.js";
 import { currentCampaign, scriptCatalog, validateCampaigns } from "./campaigns.js";
 import { fail, text, number } from "./domain.js";
-import { activityTransaction, activityQuery } from "./activity-store.js";
+import { activityTransaction, activityQuery, collectionTransaction } from "./activity-store.js";
 import { readAquarium, aquariumView, checkInAquarium, feedAquarium } from "./aquarium.js";
 import { constellationView, starAction } from "./constellations.js";
 import { diffActivityConfig, applyActivityPatch } from "../shared/activity-config-patch.js";
@@ -747,18 +747,18 @@ export async function activityAction(
     const {day} = dailyActivityPeriods(now);
     if (p.day !== day) fail("魚缸已換日，請重新開啟大廳",409);
     if (!/^[a-f0-9-]{36}$/i.test(p.submissionId || "")) fail("餵食識別碼無效");
-    return feedAquarium(user,day,keyOf(user.id,day,"feed",p.submissionId),now);
+    return feedAquarium(user,day,keyOf(user.id,day,"feed",p.submissionId),now,undefined,queueAudit);
   }
   if (type === "aquarium.checkIn") {
     const { day } = dailyActivityPeriods(now);
     if (p.day !== day) fail("簽到日期已更新，請重新載入大廳", 409);
-    return checkInAquarium(user, day, `day_${keyOf(user.id, day)}`, now, defaultMember(user.id));
+    return checkInAquarium(user, day, `day_${keyOf(user.id, day)}`, now, defaultMember(user.id),queueAudit);
   }
   if (type === "star.draw" || type === "star.exchange") {
     const daily = dailyActivityPeriods(now);
     const period = activityPeriods(now);
-    return activityTransaction(
-      async (db) => {
+    return collectionTransaction(user,queueAudit,
+      async (db,notify) => {
         const [storedMember, today] = await Promise.all([
           db.get(`member_${user.id}`),
           db.get(`day_${keyOf(user.id, daily.day)}`),
@@ -777,9 +777,8 @@ export async function activityAction(
           p,
           now,
           checkedInToday: today?.aquariumCheckedIn === true,
-        });
+        },notify);
       },
-      { authenticatedUser: user },
     );
   }
   if (type === "activity.history") fail("個人明細已停用，請查看積分摘要", 410);
@@ -1026,7 +1025,11 @@ export async function activityAction(
       const previous = member.total;
       member.total += delta;
       const participation = type === "activity.submit" && !bonus;
-      if (participation) member.count++;
+      if (participation) {
+        member.count++;
+        if (activityId === "fortune") member.fortunes = (member.fortunes || 0) + 1;
+        if (activityId === "event") member.adventures = (member.adventures || 0) + 1;
+      }
       if (type === "activity.submit") member.lastAt = now;
       // Monotonic timestamps ensure stable pagination when requests share a millisecond.
       const createdAt = Math.max(now, (member.lastRecordAt || 0) + 1);
@@ -1061,6 +1064,7 @@ export async function activityAction(
         version: config.version,
         contentId,
         quizCorrect,
+        engagementCounted: true,
         kind: bonus ? "bonus" : participation ? "participation" : "adjustment",
         ...(type === "activity.adjust" ? { affectsRanking: false } : {}),
         ...(bonus ? { bonus: true } : {}),

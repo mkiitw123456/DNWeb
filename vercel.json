@@ -4,6 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/app.js": {
+      "includeFiles": "server/collection-art/*.png",
       "maxDuration": 30
     },
     "api/discord.js": {

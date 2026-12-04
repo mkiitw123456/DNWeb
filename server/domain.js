@@ -41,6 +41,7 @@ export function register(s, payload) {
   if (payload.password.length > 128) fail("密碼最多 128 個字元");
   const user = {
     id: id(),
+    createdAt: Date.now(),
     username,
     password: hash(payload.password),
     discordId: "",
@@ -149,6 +150,7 @@ export function initialState() {
     users: [
       {
         id: founderId,
+        createdAt: Date.now(),
         username: "MrAirWolf",
         password: hash(process.env.INITIAL_ADMIN_PASSWORD),
         discordId: process.env.INITIAL_ADMIN_DISCORD_ID || "",
@@ -246,6 +248,7 @@ export function publicState(s, u) {
           logConfigured: !!s.discordWebhooks?.log,
           raidConfigured: !!s.discordWebhooks?.raid,
           casinoConfigured: !!s.discordWebhooks?.casino,
+          collectionConfigured: !!s.discordWebhooks?.collection,
         }
       : null,
     deliveries: u.admin
@@ -258,7 +261,7 @@ export function publicState(s, u) {
             status: event.status,
             createdAt: event.createdAt,
             attemptAt: event.attemptAt || null,
-            summary: event.message.content.split("\n")[0],
+            summary: event.message.content?.split("\n")[0] ?? event.message.embeds?.[0]?.title ?? "",
             retryable: deliveryRetryable(event),
           }))
       : [],
@@ -544,6 +547,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     if (!password) fail("請輸入密碼");
     const item = {
       id: old?.id || id(),
+      ...(!old && {createdAt:now}),
       username,
       discordId,
       password,

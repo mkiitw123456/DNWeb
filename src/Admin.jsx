@@ -1,3 +1,4 @@
+import Engagement from "./Engagement.jsx";
 import StarBalances from "./StarBalances.jsx";
 import AccountReviews from "./AccountReviews.jsx";
 import OverlayLicenses from "./OverlayLicenses.jsx";
@@ -113,6 +114,7 @@ export default function Admin({
           ["professions", "職業清單"],
           ["quantities", "數量項目"],
           ["discord", "Discord 通知"],
+          ["engagement", "活躍度"],
           ["voice", "語音統計"],
           ["licenses", "軟體授權碼"],
         ].map(([id, name]) => (
@@ -129,7 +131,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
+      {tab === "engagement" ? <Engagement request={request} onUnauthorized={onUnauthorized}/> : tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
         <VoiceStats request={request} onUnauthorized={onUnauthorized} />
       ) : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (

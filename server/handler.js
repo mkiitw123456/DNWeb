@@ -3,6 +3,7 @@ import { competitionRequest } from "./competition-store.js";
 import { casinoAction, settleCasino } from "./casino.js";
 import { gameAction } from "./guild-games.js";
 import { duelAction, advanceDuels } from "./duels.js";
+import { engagementReport } from "./engagement.js";
 import { voiceView } from "./voice-tracking.js";
 import { firebaseUsage } from "./firebase-usage.js";
 import {
@@ -19,6 +20,7 @@ import { waitUntil } from "@vercel/functions";
 import { activityAction, activityView } from "./activities.js";
 import { emojiNamePattern, fetchGuildEmojis } from "./emojis.js";
 import { audit } from "./scheduling.js";
+import { collectionDelivery } from "./collection-notices.js";
 import { claimDeliveries, sendClaimedDeliveries, sendDiscordDM } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
@@ -345,6 +347,10 @@ export default async function handler(req, res) {
       if (!limitedMemberActions.has(type)) fail("此功能限 DDS VIP 使用",403);
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
+    if (type === "engagement.state") {
+      if (!viewer.admin) fail("僅管理員可查看活躍度",403);
+      return res.status(200).json(await engagementReport(viewer));
+    }
     if (type === "accountReviews.state") {
       if (!viewer.admin) fail("僅管理員可查看待審核帳號",403);
       const pending = usePostgres() ? await pgTransaction(async c => (await c.query(`
@@ -493,18 +499,21 @@ export default async function handler(req, res) {
         "activity.config",
         "activity.profile",
       ].includes(type);
-      const queueAudit = (s) => auditJobs(s, auth.user, type, payload);
+      const collection = ["aquarium.feed","aquarium.checkIn","star.draw","star.exchange"].includes(type);
+      const queueAudit = collection
+        ? (s,notice) => claimDeliveries(s,[collectionDelivery(s,auth.user,notice)])
+        : (s) => auditJobs(s, auth.user, type, payload);
       const response = await activityAction(
         auth.user,
         auth.users,
         type,
         payload,
         Date.now(),
-        audited ? queueAudit : undefined,
+        audited || collection ? queueAudit : undefined,
       );
-      if (audited) background(sendClaimedDeliveries(response.jobs));
+      if (audited || collection) background(sendClaimedDeliveries(response.jobs));
       cookie(res, auth.user);
-      return res.status(200).json(audited ? response.result : response);
+      return res.status(200).json(audited || collection ? response.result : response);
     }
     let verifiedDiscordId = null;
     if (type === "profile.discordRequest") {

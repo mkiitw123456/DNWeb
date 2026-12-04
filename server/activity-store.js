@@ -24,7 +24,7 @@ function checkActivitySession(guild, user) {
 // Independent documents keep growing activity history out of dnweb/state.
 export async function activityTransaction(
   fn,
-  { authenticatedUser, queueAudit } = {},
+  { authenticatedUser, queueAudit, queueChannel, hasNotice } = {},
 ) {
   if (usePostgres()) return pgTransaction(async c => {
     const guild = authenticatedUser ? await guildDoc(c) : null;
@@ -45,8 +45,9 @@ export async function activityTransaction(
       else await putDoc(c,path,value);
     }
     if (!queueAudit) return result;
-    const jobs = writes.size ? queueAudit(guild) : [];
-    if (writes.size) await putDoc(c,"dnweb/state",guild);
+    if (!writes.size || (hasNotice && !hasNotice()) || (queueChannel && !guild.discordWebhooks?.[queueChannel])) return {result,jobs:[]};
+    const jobs = queueAudit(guild);
+    await c.query("update documents set body=jsonb_set(body,'{deliveries}',$1::jsonb) where path='dnweb/state'",[JSON.stringify(guild.deliveries)]);
     return {result,jobs};
   });
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
@@ -202,4 +203,16 @@ export async function activityQuery(
     .map(([, x]) => x)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit);
+}
+
+// A retried transaction must discard any notification from its earlier attempt.
+export function collectionTransaction(user, queue, work) {
+  let notice;
+  return activityTransaction(db => {
+    notice = null;
+    return work(db, value => { notice = value; });
+  }, {
+    authenticatedUser:user, queueChannel:"collection", hasNotice:() => !!notice,
+    queueAudit:queue && (guild => notice && guild.discordWebhooks?.collection ? queue(guild,notice) : []),
+  });
 }

@@ -169,7 +169,7 @@ function exchangeOutcome(member, p) {
   };
 }
 
-export async function starAction(db, { type, user, member, day, week, p, now, checkedInToday = false }) {
+export async function starAction(db, { type, user, member, day, week, p, now, checkedInToday = false }, notify = () => {}) {
   if (!user.active) fail("請重新登入", 401);
   const submissionId = validateSubmission(p);
   if (p.day !== day) fail("觀星日期已更新，請重新載入大廳", 409);
@@ -233,6 +233,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
       summary = `十連抽 · ${gold} 張金卡、${cards.filter(c => c.tier === "legend").length} 張紅卡、${cards.filter(c => c.tier === "ancient").length} 張上古卡`;
       details = cards.map(c => c.constellationName).join("、");
     }
+    member.drawCount = (member.drawCount || 0) + count;
     member.starDraws = state;
     member.starPity = outcome.pity;
   } else {
@@ -294,6 +295,7 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     constellationId: outcome.chosen.id,
     kind,
     extra: {
+      engagementCounted: true,
       dustDelta: outcome.dustDelta,
       bonusStars: outcome.bonus,
       duplicate: !!outcome.duplicate,
@@ -307,6 +309,15 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     result,
     memberId: user.id,
     expiresAt: createdAt + 35 * 86400000,
+  });
+  const completed = type === "star.draw"
+    ? cards.filter(c => !c.duplicate && c.fragments === c.need).map(c => c.constellationId)
+    : outcome.lit ? [outcome.chosen.id] : [];
+  if (cards.length || completed.length) notify({
+    kind:cards.length ? "draw" : "exchange",
+    ids:cards.length ? cards.map(c => c.constellationId) : completed,
+    completed,
+    complete:completed.length > 0 && constellations.every(c => isLit(outcome.fragments,c)),
   });
   return result;
 }

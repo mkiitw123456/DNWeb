@@ -14,15 +14,17 @@ export default function DiscordSettings({ data, mutate, isSaving }) {
     important: "",
     raid: "",
     casino: "",
+    collection: "",
   });
   return (
     <section className="admin-panel">
       <h2>Discord 通知設定</h2>
       <p className="hint">
-        四個頻道分開設定。網址僅存於伺服器，不會回傳到瀏覽器。舊交易通知維持原有設定。
+        各通知頻道可分開設定。網址僅存於伺服器，不會回傳到瀏覽器。舊交易通知維持原有設定。
       </p>
       <div className="discord-settings-grid">
         {[
+          ["collection", "抽卡資訊", "簽到漁獲、魚類進化、星卡抽取與圖鑑完成會附上結果圖片。"],
           [
             "casino",
             "賭場抽獎通知",
@@ -100,13 +102,13 @@ export default function DiscordSettings({ data, mutate, isSaving }) {
         .filter(
           (e) =>
             (e.retryable ?? ["failed", "unconfigured"].includes(e.status)) &&
-            ["log", "important", "casino"].includes(e.channel),
+            ["log", "important", "casino", "collection"].includes(e.channel),
         )
         .slice(-5)
         .map((e) => (
           <div className="delivery-row" key={e.id}>
             <span>
-              {e.channel === "casino"
+              {e.channel === "collection" ? "抽卡資訊" : e.channel === "casino"
                 ? "抽獎"
                 : e.channel === "important"
                   ? "重大通知"

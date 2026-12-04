@@ -1,4 +1,4 @@
-import { activityTransaction } from "./activity-store.js";
+import { collectionTransaction } from "./activity-store.js";
 import { fail } from "./domain.js";
 import { randomInt } from "node:crypto";
 import { drawFishSpecies, fishCatalog, fishById } from "../shared/fish-catalog.js";
@@ -31,10 +31,10 @@ export function aquariumView(day, tank, today, member) {
   };
 }
 
-export function checkInAquarium(user, day, dayKey, now, defaultMember) {
+export function checkInAquarium(user, day, dayKey, now, defaultMember, queue) {
   if (!user.active) fail("請重新登入", 401);
-  return activityTransaction(
-    async (db) => {
+  return collectionTransaction(user,queue,
+    async (db, notify) => {
       const memberKey = `member_${user.id}`;
       const [tank, today, savedMember] = await Promise.all([
         readAquarium(db,day,true),
@@ -69,6 +69,7 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
         ...today,
         memberId: user.id,
         aquariumCheckedIn: true,
+        engagementCounted: true,
         fishSpecies: id,
         expiresAt,
       };
@@ -76,21 +77,24 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember) {
       db.set(dayKey, nextDay);
       const nextMember = {
         ...member,
+        checkIns: (member.checkIns || 0) + 1,
         fishCollection: {
           ...member.fishCollection,
           [id]: (member.fishCollection?.[id] ?? 0) + 1,
         },
       };
       db.set(memberKey, nextMember);
+      notify({kind:"catch",ids:[id], complete:!member.fishCollection?.[id] &&
+        fishCatalog.every(f => nextMember.fishCollection[f.id] > 0)});
       return aquariumView(day, nextTank, nextDay, nextMember);
     },
-    { authenticatedUser: user },
+
   );
 }
 
 // The receipt, wallet and tank commit together, including on a serialization retry.
-export function feedAquarium(user,day,id,now,roll = randomInt) {
-  return activityTransaction(async db => {
+export function feedAquarium(user,day,id,now,roll = randomInt,queue) {
+  return collectionTransaction(user,queue,async (db,notify) => {
     const receipt = "receipt_feed_"+id;
     const previous = await db.get(receipt);
     if (previous) return previous.result;
@@ -113,12 +117,15 @@ export function feedAquarium(user,day,id,now,roll = randomInt) {
       collection[evolved] = (collection[evolved] ?? 0)+1;
       return evolved;
     });
+    const pairs = species.flatMap((to,i) => to === before[i] ? [] : [before[i],to]);
+    if (pairs.length) notify({kind:"evolve",ids:pairs,complete:
+      fishCatalog.every(f => collection[f.id] > 0) && !fishCatalog.every(f => member.fishCollection?.[f.id] > 0)});
     const at = Math.max(now,(member.lastRecordAt || 0)+1);
     const feeds = (tank.feeds ?? 0)+1;
     const result = {id,day,at,before,species,feeds,owners:tank.owners ?? [],collection,totalCheckIns:tank.totalCheckIns,balance:member.total-3};
     db.set(currentTankKey,{...tank,day,species,feeds});
-    db.set("member_"+user.id,{...member,feedProgress:guaranteed >= 0 ? 0 : feedProgress,fishCollection:collection,total:result.balance,lastRecordAt:at});
-    db.set(receipt,{memberId:user.id,result,expiresAt:now+2*86400000});
+    db.set("member_"+user.id,{...member,feedCount:(member.feedCount || 0)+1,feedProgress:guaranteed >= 0 ? 0 : feedProgress,fishCollection:collection,total:result.balance,lastRecordAt:at});
+    db.set(receipt,{engagementCounted:true,memberId:user.id,result,expiresAt:now+2*86400000});
     return result;
-  },{authenticatedUser:user});
+  });
 }

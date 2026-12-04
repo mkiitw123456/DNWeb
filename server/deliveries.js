@@ -46,6 +46,7 @@ export function claimDeliveries(s, ids) {
         message: event.message,
         attemptAt: event.attemptAt,
         channel: event.channel,
+        ...(event.collectionImage && {collectionImage:event.collectionImage}),
       });
   }
   return jobs;
@@ -83,7 +84,7 @@ export async function sendDiscordDM(member, message, nonce) {
 export async function sendClaimedDeliveries(jobs) {
   if (!jobs.length) return;
   const results = await Promise.all(
-    jobs.map(async ({ id, url, message, attemptAt, recipients }) => {
+    jobs.map(async ({ id, url, message, attemptAt, recipients, collectionImage }) => {
       if (recipients) {
         const members = await Promise.all(recipients.map(async (member, index) => ({
           ownerId: member.ownerId, name: member.name, character: member.character,
@@ -95,10 +96,13 @@ export async function sendClaimedDeliveries(jobs) {
       }
       let status = "failed";
       try {
+        const body = collectionImage
+          ? await (await import("./collection-image.js")).collectionForm(message,collectionImage)
+          : JSON.stringify(message);
         const response = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(message),
+          headers: collectionImage ? undefined : { "Content-Type": "application/json" },
+          body,
           redirect: "error",
           signal: AbortSignal.timeout(8000),
         });
