@@ -11,8 +11,7 @@ import {
 import { fail, text } from "./domain.js";
 
 export const STAR_DRAW_COST = 3;
-export const STAR_FRAGMENT_DUST = 10;
-export const STAR_LIGHT_DUST = 40;
+const fragmentCost = { common: 50, rare: 100, legend: 200 };
 export const STAR_DUPLICATE_DUST = 2;
 export const STAR_COMPLETE_BONUS = 5;
 export const STAR_PITY_LIMIT = 20;
@@ -58,14 +57,12 @@ export function constellationView(day, member, checkedInToday = false) {
     dust: Number.isSafeInteger(member.starDust) ? member.starDust : 0,
     pity: Number.isSafeInteger(member.starPity) ? member.starPity : 0,
     pityLimit: STAR_PITY_LIMIT,
-    fragmentDust: STAR_FRAGMENT_DUST,
-    lightDust: STAR_LIGHT_DUST,
     duplicateDust: STAR_DUPLICATE_DUST,
     completeBonus: STAR_COMPLETE_BONUS,
     litCount: constellations.filter((c) => isLit(fragments, c)).length,
     total: constellations.length,
     tiers: constellationTiers.map(({ id, name, rate, need, color }) => ({
-      id, name, rate, need, color,
+      id, name, rate, need, color, fragmentDust: fragmentCost[id] ?? null,
     })),
     entries: constellations.map((c) => ({
       id: c.id,
@@ -146,7 +143,7 @@ function drawOutcome(member, guaranteeGold) {
 }
 
 function exchangeOutcome(member, p) {
-  const mode = p.mode === "light" ? "light" : "fragment";
+  if (p.mode !== undefined && p.mode !== "fragment") fail("目前只開放兌換單一碎片", 409);
   const constellationId = text(p.constellationId, "星座", 80);
   const chosen = constellationById.get(constellationId);
   if (!chosen) fail("找不到指定的星座", 404);
@@ -154,17 +151,16 @@ function exchangeOutcome(member, p) {
   const fragments = fragmentsOf(member);
   if (isLit(fragments, chosen)) fail("此星座已點亮", 409);
   const dust = Number.isSafeInteger(member.starDust) ? member.starDust : 0;
-  const cost = mode === "light" ? STAR_LIGHT_DUST : STAR_FRAGMENT_DUST;
+  const cost = fragmentCost[chosen.tier];
   if (dust < cost) fail("星塵不足，繼續觀星或抽到重複碎片吧", 409);
   const current = fragments[chosen.id] || 0;
-  const next = mode === "light" ? chosen.need : current + 1;
+  const next = current + 1;
   fragments[chosen.id] = next;
   return {
-    mode,
     chosen,
     fragments,
     dustDelta: -cost,
-    bonus: mode === "light" ? 0 : next >= chosen.need ? STAR_COMPLETE_BONUS : 0,
+    bonus: next >= chosen.need ? STAR_COMPLETE_BONUS : 0,
     lit: next >= chosen.need,
   };
 }
@@ -240,11 +236,9 @@ export async function starAction(db, { type, user, member, day, week, p, now, ch
     outcome = exchangeOutcome(member, p);
     delta = outcome.bonus;
     kind = "starExchange";
-    title = outcome.mode === "light" ? "星塵點亮星座" : "星塵兌換碎片";
-    summary = `${outcome.mode === "light" ? "點亮" : "兌換碎片"}「${outcome.chosen.name}」`;
-    details = outcome.mode === "light"
-      ? `耗費 ${STAR_LIGHT_DUST} 星塵，直接點亮「${outcome.chosen.name}」。`
-      : `耗費 ${STAR_FRAGMENT_DUST} 星塵，獲得「${outcome.chosen.name}」碎片。`;
+    title = "星塵兌換碎片";
+    summary = `兌換碎片「${outcome.chosen.name}」`;
+    details = `耗費 ${-outcome.dustDelta} 星塵，獲得「${outcome.chosen.name}」碎片。`;
   }
 
   member.constellations = outcome.fragments;

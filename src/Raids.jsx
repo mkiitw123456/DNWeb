@@ -24,6 +24,10 @@ const statusLabel = {
   unconfigured: "尚未設定出團 Webhook",
 };
 const gradeColors = { A: "#d8751f", S: "#9353d6", L: "#a82348" };
+function memberHint(member, scheduleHint) {
+  const note = member?.note?.trim();
+  return [note && `角色備註：${note}`, scheduleHint].filter(Boolean).join("\n") || undefined;
+}
 function MemberCard({ member, professions, subtitle, guildOwners }) {
   const profession = professions.find((p) => p.id === member.professionId);
   const gear = member.gear || {};
@@ -138,7 +142,7 @@ function CharacterPicker({
           return u.characters.map((c) => (
             <button
               className={conflict ? "member-choice time-conflict" : "member-choice"}
-              title={schedule?.hint}
+              title={memberHint(c, schedule?.hint)}
               key={c.id}
               disabled={chosenOwners.has(u.id) || !availability(c).remaining}
               onClick={() => onPick(c.id)}
@@ -420,6 +424,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 {r.slots.map((slot, i) => (
                   <li
                     key={i}
+                    title={data.me.admin ? memberHint(slot) : undefined}
                     className={slot?.ownerId === data.me.id ? "is-me" : ""}
                   >
                     {slot ? (
@@ -783,6 +788,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                       <div key={i}>
                         <button
                           type="button"
+                          title={memberHint(c)}
                           aria-label={`選擇位置 ${i + 1}`}
                           onClick={() => setPicker(i)}
                         >

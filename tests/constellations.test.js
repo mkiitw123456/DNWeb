@@ -8,8 +8,6 @@ import { activityTransaction } from "../server/activity-store.js";
 import { constellations, tierFromRate } from "../shared/constellation-catalog.js";
 import {
   STAR_DRAW_COST,
-  STAR_FRAGMENT_DUST,
-  STAR_LIGHT_DUST,
 } from "../server/constellations.js";
 
 let folder;
@@ -85,7 +83,7 @@ test("paid draws cost stars beyond the former daily limit, and never alter the w
   assert.equal(view.constellation.freeAvailable, true);
 });
 
-test("full collection turns new fragments into dust, which can buy fragments or light a constellation", async () => {
+test("full collection turns new fragments into dust, which buys one fragment at the displayed tier price", async () => {
   const user = users[3];
   const all = Object.fromEntries(constellations.map((c) => [c.id, c.need]));
   await patchMember(user.id, { constellations: all, starDust: 0, total: 100 });
@@ -95,23 +93,21 @@ test("full collection turns new fragments into dust, which can buy fragments or 
   assert.equal(duplicate.bonusStars, 0);
   assert.equal((await viewOf(user)).constellation.dust, 2);
 
-  await patchMember(user.id, { constellations: {}, starDust: 100 });
+  await patchMember(user.id, { constellations: {}, starDust: 350 });
   const day = await dayOf(user);
-  const fragment = await activityAction(user, users, "star.exchange", {
-    day, submissionId: crypto.randomUUID(), mode: "fragment", constellationId: "aries",
+  const exchange = (id, mode = "fragment") => activityAction(user, users, "star.exchange", {
+    day, submissionId: crypto.randomUUID(), mode, constellationId: id,
   }, now);
-  assert.equal(fragment.dust, 100 - STAR_FRAGMENT_DUST);
-  assert.equal(fragment.fragments, 1);
-  const light = await activityAction(user, users, "star.exchange", {
-    day, submissionId: crypto.randomUUID(), mode: "light", constellationId: "orion",
-  }, now);
-  assert.equal(light.dust, 100 - STAR_FRAGMENT_DUST - STAR_LIGHT_DUST);
-  assert.equal(light.lit, true);
-  assert.equal(light.bonusStars, 0);
-  assert.equal((await viewOf(user)).constellation.entries.find((e) => e.id === "orion").fragments, 3);
-  await assert.rejects(activityAction(user, users, "star.exchange", {
-    day, submissionId: crypto.randomUUID(), mode: "fragment", constellationId: "orion",
-  }, now), { status: 409 });
+  assert.deepEqual((await viewOf(user)).constellation.tiers.map(t => t.fragmentDust), [50, 100, 200, null]);
+  await assert.rejects(exchange("orion", "light"), {status:409});
+  await assert.rejects(exchange("she-yilang"), {status:409});
+  for (const [id, price, balance] of [["aries",50,300],["orion",100,200],["draco",200,0]]) {
+    const result = await exchange(id);
+    assert.equal(result.dustDelta, -price);
+    assert.equal(result.dust, balance);
+    assert.equal(result.fragments, 1);
+  }
+  await assert.rejects(exchange("aries"), {status:409});
 });
 
 test("unit rolls select tiers across all 100 percentile buckets", () => {

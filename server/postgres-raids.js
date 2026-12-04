@@ -54,7 +54,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
     from documents left join lateral (select raid,pos from jsonb_array_elements(body->'raids')
       with ordinality as a(raid,pos) where raid->>'id'=$2 limit 1) r on true
     left join lateral (select jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name',
-      'raidOptIn',c->'raidOptIn','professionId',c->'professionId','gear',c->'gear','week',c->'week','runs',c->'runs') as person from jsonb_array_elements(body->'characters') c
+      'raidOptIn',c->'raidOptIn','professionId',c->'professionId','gear',c->'gear','note',c->'note','week',c->'week','runs',c->'runs') as person from jsonb_array_elements(body->'characters') c
       where c->>'id'=$3 limit 1) ch on true where path='dnweb/state' for update of documents`, [token.id,p.id,p.characterId]);
   const user = actor(row,token);
   if (row.person && row.person.week !== periods(now).week) {
@@ -78,7 +78,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
       (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint>$6)))
     where path='dnweb/state'`, [String(row.idx),String(p.index),JSON.stringify(raid.slots[p.index]),JSON.stringify(meta),
     JSON.stringify(state.deliveries),now-86400000]);
-  return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid).slots[p.index],...meta}}};
+  return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid,user.admin).slots[p.index],...meta}}};
 }
 
 // The shell already has the rest of the website. Project only the active panel on subsequent reads.
@@ -96,7 +96,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
       from jsonb_array_elements(body->'users') u where (a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists (
         select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id')))) as users,
     (select jsonb_agg(jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name','gear',c->'gear',
-        'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
+        'note',case when a.actor->'admin'='true'::jsonb then c->'note' end, 'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
        from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
   const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,

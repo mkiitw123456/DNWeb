@@ -25,6 +25,7 @@ export function raidView(s, r, admin = false) {
       const owner = s.users.find((u) => u.id === slot.ownerId);
       return {
         ...slot,
+        ...(admin && c?.note ? {note:c.note} : {}),
         gear: c?.gear || slot.gear || {},
         name: c?.name || slot.name,
         professionId: c?.professionId ?? slot.professionId,

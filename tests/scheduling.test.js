@@ -99,6 +99,10 @@ test("eight slots validate members, duplicate owners, dates and revisions; reade
   assert.equal(publicState(s, a).raids.length, 1);
   assert.equal(publicState(s, a).roster.length, 0);
   assert.equal(publicState(s, owner).roster.length, 3);
+  s.characters[0].note = "請開這隻補師";
+  assert.equal(publicState(s, owner).roster.find(c => c.id === draft.slots[0]).note, "請開這隻補師");
+  assert.equal(publicState(s, owner).raids[0].slots[0].note, "請開這隻補師");
+  assert.equal(publicState(s, a).raids[0].slots[0].note, undefined);
   assert.equal(publicState(s, owner).characters.length, 0);
   assert.throws(
     () => action(s, owner, "raid.save", { ...draft, id: r.id, revision: 0 }),

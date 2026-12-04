@@ -229,8 +229,8 @@ export function publicState(s, u) {
     roster: u.admin
       ? s.characters
           .filter((c) => c.raidOptIn === true && s.users.some((x) => x.id === c.ownerId && x.active))
-          .map(({ id, name, ownerId, professionId, week, runs, gear }) => ({
-            week, runs, gear,
+          .map(({ id, name, ownerId, professionId, week, runs, gear, note }) => ({
+            week, runs, gear, note,
             id,
             name,
             ownerId,

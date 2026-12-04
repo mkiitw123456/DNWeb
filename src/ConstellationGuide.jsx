@@ -1,6 +1,6 @@
 import { StarCardViewer } from "./StarCard.jsx";
 import { useState } from "react";
-import { Button, Modal } from "./ui.jsx";
+import { Modal } from "./ui.jsx";
 import { Sparkles, Stars } from "lucide-react";
 
 export default function ConstellationGuide({ constellation, stars, busy, onClose, onExchange }) {
@@ -8,11 +8,11 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
   const [working, setWorking] = useState(null);
   const [message, setMessage] = useState("");
   const dust = constellation?.dust || 0;
-  const exchange = async (mode, id) => {
+  const exchange = async (id) => {
     if (busy || working) return;
-    setWorking(`${mode}:${id}`);
+    setWorking(id);
     setMessage("");
-    const result = await onExchange({ mode, constellationId: id });
+    const result = await onExchange({ mode: "fragment", constellationId: id });
     if (result) setMessage(`${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
     setWorking(null);
   };
@@ -27,7 +27,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
       </div>
       {message && <p className="constellation-message" role="status">{message}</p>}
       <p className="muted">
-        抽到重複碎片會化成 {constellation.duplicateDust} 星塵；{constellation.fragmentDust} 星塵可指定兌換一片，{constellation.lightDust} 星塵可直接點亮一座。首次點亮回饋 {constellation.completeBonus} 顆星星。
+        星卡集滿後再抽到，可獲得 {constellation.duplicateDust} 星塵。每次兌換可獲得指定星卡的 1 個碎片，首次集滿回饋 {constellation.completeBonus} 顆星星。
       </p>
       <div className="constellation-groups">
         {(constellation.tiers || []).map((tier) => (
@@ -50,17 +50,10 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
                     <div className="constellation-entry-actions">
                       <button
                         type="button"
-                        disabled={busy || !!working || dust < constellation.fragmentDust}
-                        onClick={() => exchange("fragment", entry.id)}
+                        disabled={busy || !!working || !tier.fragmentDust || dust < tier.fragmentDust}
+                        onClick={() => exchange(entry.id)}
                       >
-                        碎片 · {constellation.fragmentDust}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy || !!working || dust < constellation.lightDust}
-                        onClick={() => exchange("light", entry.id)}
-                      >
-                        點亮 · {constellation.lightDust}
+                        換 1 個碎片 · {tier.fragmentDust} 星塵
                       </button>
                     </div>
                   )}
