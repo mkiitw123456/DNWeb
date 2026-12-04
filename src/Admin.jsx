@@ -389,6 +389,13 @@ export default function Admin({
                   }
                 />
                 <Field
+                  label="暱稱（選填）"
+                  value={editing.nickname ?? ""}
+                  maxLength={30}
+                  placeholder="留白會顯示帳號"
+                  onChange={(e) => setEditing({ ...editing, nickname: e.target.value })}
+                />
+                <Field
                   label={editing.id ? "新密碼（留白保留原密碼）" : "密碼"}
                   type="password"
                   required={!editing.id}

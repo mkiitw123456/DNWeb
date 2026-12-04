@@ -40,6 +40,7 @@ export async function linkedGuildUsers(client, token, readOnly = false) {
 
 export async function saveRaidSeat(client, token, p, now = Date.now()) {
   const {rows:[row]} = await client.query(`select ${actorProjection} as actor, r.raid, r.pos-1 as idx,
+    (select g from jsonb_array_elements(body->'raidGuests') g where g->>'id'=$3 limit 1) as guest,
     ch.person, (select jsonb_build_object('id',u->'id','active',u->'active','username',u->'username')
       from jsonb_array_elements(body->'users') u where u->>'id'=ch.person->>'ownerId' limit 1) as owner,
     (select d from jsonb_array_elements(body->'dungeons') d where d->>'id'=r.raid->>'dungeonId' limit 1) as dungeon,
@@ -62,7 +63,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
   }
   const raid = row.raid;
   const state = {raids: raid ? [raid,...(row.reservations || [])] : [], users:row.owner ? [row.owner] : [],
-    dungeons:row.dungeon ? [row.dungeon] : [], characters:row.person ? [row.person] : [],
+    raidGuests:row.guest ? [row.guest] : [], dungeons:row.dungeon ? [row.dungeon] : [], characters:row.person ? [row.person] : [],
     deliveries:row.notices || [], discordWebhooks:{log:row.log,important:row.important}};
   schedulingAction(state,user,"raid.seat",p,now);
   state.deliveries = [];
@@ -88,6 +89,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
     body->'quantityTypes' as quantities,
     (select jsonb_agg(c - 'hp' - 'attack' - 'fatigue' - 'day') from jsonb_array_elements(body->'characters') c
        where c->>'ownerId'=$2) as characters` : `
+    case when a.actor->'admin'='true'::jsonb then body->'raidGuests' end as guests,
     body->'raids' as raids, case when a.actor->'admin'='true'::jsonb then body->'raidTemplates' end as templates,
     (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username',
         'nickname',u->'nickname','playTimes',case when a.actor->'admin'='true'::jsonb then u->'playTimes' end,'discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
@@ -111,7 +113,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
   else {
     const users = row.users || [];
     const active = new Set(users.filter(u=>u.active).map(u=>u.id));
-    Object.assign(panel,{raids:(row.raids || []).map(r=>raidView({characters,users},r,user.admin)),
+    Object.assign(panel,{raidGuests:row.guests || [], raids:(row.raids || []).map(r=>raidView({characters,users},r,user.admin)),
       roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }

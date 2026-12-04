@@ -47,6 +47,7 @@ export function remainingRaidRuns(character, dungeon, startsAt) {
 }
 
 export function raidAvailability(character, dungeon, startsAt, raids, editingId) {
+  if (character?.guest) return {remaining: Infinity, reservedBy: ""};
   const remaining = remainingRaidRuns(character, dungeon, startsAt);
   if (!remaining) return { remaining: 0, reservedBy: "" };
   const week = periods(startsAt).week;

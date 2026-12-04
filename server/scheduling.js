@@ -10,13 +10,17 @@ export function deliveryRetryable(event, now = Date.now()) {
       now - (event.attemptAt || event.createdAt) > 60000)
   );
 }
+function guestSlot(state, characterId) {
+  const guest = state.raidGuests?.find(g => g.id === characterId);
+  return guest ? { guest: true, characterId, ownerId: characterId, name: guest.name, username: guest.name, professionId: guest.professionId } : null;
+}
 export function raidView(s, r, admin = false) {
   const { previewReport, ...raid } = r;
   return {
     ...raid,
     ...(admin && previewReport?.revision === r.revision ? {previewReport} : {}),
     slots: r.slots.map((slot) => {
-      if (!slot) return null;
+      if (!slot || slot.guest) return slot;
       const c = s.characters.find((c) => c.id === slot.characterId);
       const owner = s.users.find((u) => u.id === slot.ownerId);
       return {
@@ -38,6 +42,15 @@ export function schedulingAction(s, u, type, p, now) {
   )
     return false;
   if (!u.admin) fail("僅管理員可操作", 403);
+  if (type === "raid.guestAdd") {
+    const name = text(p.name, "臨時人員名稱", 40);
+    const professionId = p.professionId || "";
+    if (professionId && !s.professions.some(job => job.id === professionId)) fail("職業不存在");
+    s.raidGuests ??= [];
+    if (s.raidGuests.some(g => g.name.toLowerCase() === name.toLowerCase())) fail("已有相同名稱的臨時人員");
+    s.raidGuests.push({id: id(), name, professionId});
+    return true;
+  }
   if (type === "raidTemplate.save") {
     const raid = s.raids.find((r) => r.id === p.raidId);
     if (!raid) fail("找不到要儲存的出團名單", 404);
@@ -119,7 +132,7 @@ export function schedulingAction(s, u, type, p, now) {
     if (!dungeon) fail("副本已移除");
     const members = raidView(s, old).slots.filter(Boolean);
     if (!members.length) fail("請先加入出團成員");
-    const charged = members.map(slot => {
+    const charged = members.filter(slot => !slot.guest).map(slot => {
       const c = s.characters.find(c => c.id === slot.characterId);
       if (slot.unavailable || !remainingRaidRuns(c, dungeon, old.startsAt))
         fail(slot.name + " 無法扣場，請先調整名單", 409);
@@ -133,8 +146,10 @@ export function schedulingAction(s, u, type, p, now) {
   }
   if (type === "raid.seat") {
     if (!old || !Number.isInteger(p.index) || p.index < 0 || p.index >= 8) fail("位置無效");
-    let slot = null;
-    if (p.characterId !== null) {
+    let slot = guestSlot(s, p.characterId);
+    if (slot && old.slots.some((other,i) => i !== p.index && other?.characterId === slot.characterId))
+      fail("同一臨時人員每團限選一次");
+    if (!slot && p.characterId !== null) {
       const c = s.characters.find(c => c.id === p.characterId);
       const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
       const dungeon = s.dungeons.find(d => d.id === old.dungeonId);
@@ -176,6 +191,12 @@ export function schedulingAction(s, u, type, p, now) {
     const owners = new Set();
     const slots = p.slots.map((characterId, index) => {
       if (characterId === null) return null;
+      const guest = guestSlot(s, characterId);
+      if (guest) {
+        if (owners.has(characterId)) fail("同一臨時人員每團限選一次");
+        owners.add(characterId);
+        return guest;
+      }
       const c = s.characters.find((c) => c.id === characterId);
       const owner = c && s.users.find((x) => x.id === c.ownerId && x.active);
       if (!c || !owner) fail("角色已刪除或帳號已停用，請重新選擇");
@@ -223,14 +244,14 @@ export function schedulingAction(s, u, type, p, now) {
     if (view.slots.some((x) => x?.unavailable))
       fail("部分角色已刪除或停用，請先更新名單");
     const dungeon = s.dungeons.find(d => d.id === old.dungeonId);
-    for (const slot of view.slots.filter(Boolean)) {
+    for (const slot of view.slots.filter(slot => slot && !slot.guest)) {
       if (!remainingRaidRuns(s.characters.find(c => c.id === slot.characterId), dungeon, old.startsAt))
         fail(`${slot.name} 已無可用副本場次，請更新排班`, 409);
     }
     const previous = old.previewReport;
     const retryFailures = previous?.revision === old.revision && previous.members.some(m => m.reason);
     const recipients = joinNow ? null : view.slots.filter(Boolean).map(slot => {
-      const owner = s.users.find(user => user.id === slot.ownerId);
+      const owner = s.users.find(user => user.id === slot.ownerId) || {id:slot.ownerId, username:slot.name};
       return {
         ownerId: owner.id,
         name: owner.nickname || owner.username,
@@ -269,10 +290,8 @@ export function raidMessage(s, r, joinNow = false) {
       hourCycle: "h23",
     }).format(r.startsAt);
     const names = r.slots.filter(Boolean).map(slot => {
-      const owner = s.users.find(user => user.id === slot.ownerId);
       const profession = s.professions.find(p => p.id === slot.professionId);
-      const nickname = escape(owner?.nickname?.trim() || "未設定暱稱");
-      return `${nickname}（${escape(profession?.name || "未設定職業")}）`;
+      return `${escape(slot.name)}（${escape(profession?.name || "未設定職業")}）`;
     });
     return {
       content: `時間：${local}（台灣時間）\n副本：${escape(r.dungeonName)}\n團員：${names.join("、")}`,
@@ -348,6 +367,7 @@ export function audit(s, u, type, p, now = Date.now()) {
     "character.run": "更新副本次數",
     "character.complete": "完成副本",
     "character.quantity": "更新數量",
+    "raid.guestAdd": "新增排班臨時人員",
     "raidTemplate.save": "儲存常用出團名單",
     "raidTemplate.delete": "刪除常用出團名單",
     "raid.save": p.id ? "修改出團排班" : "建立出團排班",

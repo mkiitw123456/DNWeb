@@ -38,8 +38,8 @@ function MemberCard({ member, professions, subtitle, guildOwners }) {
         />
       )}
       <strong>{member.name}</strong>
-      {subtitle && <small>{subtitle}</small>}
-      <span className="raid-gear">
+      {member.guest ? <small>臨時人員</small> : subtitle && <small>{subtitle}</small>}
+      {!member.guest && <span className="raid-gear">
         {gearSlots.map(({id, label}) => {
           const grade = gear[id];
           const description = label + "：" + (gradeColors[grade] ? grade + " 級" : "未設定");
@@ -47,7 +47,7 @@ function MemberCard({ member, professions, subtitle, guildOwners }) {
             <i aria-hidden="true" style={{backgroundColor: gradeColors[grade] || "var(--muted)"}} />{label}
           </span>;
         })}
-      </span>
+      </span>}
     </span>
   );
 }
@@ -70,6 +70,8 @@ function CharacterPicker({
   }
   const [query, setQuery] = useState("");
   const [selectedProfessions, setSelectedProfessions] = useState([]);
+  const guests = available.filter(c => c.guest && c.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (!selectedProfessions.length || selectedProfessions.includes(c.professionId)));
   const groups = searchRoster(
     available.filter((c) => {
       const id = data.professions.some((p) => p.id === c.professionId)
@@ -121,9 +123,15 @@ function CharacterPicker({
         }}
       />
       <p className="hint">
-        只列出在出團當週還有此副本場次的角色。同一帳號每團限選一個角色。
+        會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。
       </p>
       <div className="roster-search-results">
+        {guests.map(c => (
+          <button key={c.id} className="member-choice" disabled={chosenOwners.has(c.id)} onClick={() => onPick(c.id)}>
+            <MemberCard member={c} professions={professions} guildOwners={guildOwners} />
+            {chosenOwners.has(c.id) && <small>已在團內</small>}
+          </button>
+        ))}
         {groups.flatMap((u) => {
           const schedule = playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
@@ -151,18 +159,20 @@ function CharacterPicker({
             </button>
           ));
         })}
-        {!groups.length && (
+        {!groups.length && !guests.length && (
           <p className="hint">
             {selectedProfessions.length
               ? "沒有符合條件且仍有此副本場次的角色。"
-              : "請先勾選職業以顯示角色。"}
+              : "勾選職業即可查看會員角色。"}
           </p>
         )}
       </div>
     </Modal>
   );
 }
-export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
+export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
+  const data = {...state, roster:[...(state.roster || []), ...(state.raidGuests || []).map(g => ({...g, guest:true, ownerId:g.id}))]};
+  const guestDialog = useSubmitDialog();
   const [guildOwners, setGuildOwners] = useState(() => new Set());
   const [guildError, setGuildError] = useState(false);
   useEffect(() => {
@@ -258,6 +268,24 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
         onAdd={data.me.admin ? add : undefined}
         addLabel="新增出團"
       />
+      {data.me.admin && <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>}
+      {data.me.admin && guestDialog.draft && <Modal title="新增臨時人員" onClose={guestDialog.close}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          guestDialog.submit(person => mutate("raid.guestAdd", person, "已新增臨時人員"));
+        }}>
+          <Field label="名稱" autoFocus required maxLength={40} value={guestDialog.draft.name}
+            onChange={e => guestDialog.setDraft({...guestDialog.draft, name:e.target.value})} />
+          <Field label="職業"><select value={guestDialog.draft.professionId}
+            onChange={e => guestDialog.setDraft({...guestDialog.draft, professionId:e.target.value})}>
+            <option value="">未指定</option>
+            {data.professions.map(job => <option key={job.id} value={job.id}>{job.name}</option>)}
+          </select></Field>
+          <p className="hint">新增後即可在各團選用，不受副本場次或可遊玩時間限制。</p>
+          <div className="actions"><Button type="button" onClick={guestDialog.close}>取消</Button>
+            <Button primary type="submit" disabled={busy || !guestDialog.draft.name.trim()}>新增</Button></div>
+        </form>
+      </Modal>}
       {guildError && <p className="hint" role="status">暫時無法確認 Discord 公會身分，排班仍可使用。</p>}
       <section className="raid-calendar" aria-label="我的未來七天排班">
         <div className="section-title">
@@ -552,7 +580,8 @@ export default function Raids({ data, mutate, busy, ask, pendingSeats = [] }) {
                       onClick={async () => {
                         if (
                           await ask(
-                            "確定刪除此出團排班？已發送的 Discord 訊息不會撤回。",
+                            `刪除 ${taipeiDay(r.startsAt)} ${taipeiTime(r.startsAt)} 的「${r.dungeonName}」團？`,
+                            {yes:"是", no:"否"},
                           )
                         )
                           mutate(

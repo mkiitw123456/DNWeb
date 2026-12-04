@@ -148,7 +148,7 @@ test("Taipei seven-day calendar handles month/year rollover and own participatio
   assert.equal(mine(s.raids[0], a.id), true);
   assert.equal(mine(s.raids[0], owner.id), false);
 });
-test("Private preview has three lines and plain-text nicknames and professions; public call retains emoji and tags", () => {
+test("Private preview has three lines and in-game character names and professions; public call retains emoji and tags", () => {
   const { s, owner, a, draft } = fixture();
   a.discordId = "123456789012345678";
   owner.discordId = "123456789012345679";
@@ -159,7 +159,7 @@ test("Private preview has three lines and plain-text nicknames and professions; 
   a.nickname = "小狼";
   r.slots[1].professionId = "";
   const preview = raidMessage(s, r);
-  assert.equal(preview.content, `時間：2026-11-10 20:30（台灣時間）\n副本：${r.dungeonName}\n團員：小狼（${s.professions[0].name}）、未設定暱稱（未設定職業）`);
+  assert.equal(preview.content, `時間：2026-11-10 20:30（台灣時間）\n副本：${r.dungeonName}\n團員：完全不同的名字（${s.professions[0].name}）、別人的角色（未設定職業）`);
   assert.deepEqual(preview.allowed_mentions, {parse: []});
   const message = raidMessage(s, r, true);
   assert.match(message.content, /<:sword:123456789012345680>/);
@@ -436,4 +436,44 @@ test("guild arrangement is opt-in and applies to new seats, saved teams and dire
   setOptIn(s.characters[1],true);
   action(s, owner, "raid.seat", {id:raid.id,revision:2,index:0,characterId:s.characters[1].id});
   assert.equal(raid.slots[0].characterId,s.characters[1].id);
+});
+
+test("guest seats are admin-managed, reusable across raids and exempt from run charges", () => {
+  const {s, owner, a, draft} = fixture();
+  const person = {name:"臨時補位", professionId:s.professions[0].id};
+  assert.throws(() => action(s,a,"raid.guestAdd",person), {status:403});
+  action(s,owner,"raid.guestAdd",person);
+  assert.throws(() => action(s,owner,"raid.guestAdd",person));
+  const [guest] = s.raidGuests;
+  assert.deepEqual(publicState(s,a).raidGuests, []);
+  const slots = [guest.id, ...Array(7).fill(null)];
+  action(s,owner,"raid.save",{...draft, slots});
+  action(s,owner,"raid.save",{...draft, slots:Array(8).fill(null)});
+  const [first, second] = s.raids;
+  action(s,owner,"raid.seat",{id:second.id,revision:second.revision,index:3,characterId:guest.id});
+  assert.throws(() => action(s,owner,"raid.seat",{id:second.id,revision:second.revision,index:4,characterId:guest.id}));
+  action(s,owner,"raid.notify",{id:second.id,revision:second.revision});
+  assert.match(s.deliveries.at(-1).message.content,/臨時補位/);
+  const runs = structuredClone(s.characters.map(c=>c.runs));
+  first.startsAt = Date.now() - 1;
+  action(s,owner,"raid.settle",{id:first.id,revision:first.revision});
+  assert.ok(first.settledAt);
+  assert.deepEqual(s.characters.map(c=>c.runs),runs);
+});
+
+test("admin account editor creates, updates and clears a member nickname", () => {
+  const {s, owner, a} = fixture();
+  const fields = {username:"GuestTest",password:"sample",nickname:" 團員甲 "};
+  action(s,owner,"user.save",fields);
+  const member = s.users.find(u => u.username === fields.username);
+  assert.equal(member.nickname,"團員甲");
+  const edit = {id:member.id,username:member.username};
+  action(s,owner,"user.save",edit);
+  assert.equal(member.nickname,"團員甲");
+  assert.throws(() => action(s,a,"user.save",{...edit,nickname:"測試"}),{status:403});
+  action(s,owner,"user.save",{...edit,nickname:"團員乙"});
+  assert.equal(member.nickname,"團員乙");
+  assert.throws(() => action(s,owner,"user.save",{...edit,nickname:"甲".repeat(31)}));
+  action(s,owner,"user.save",{...edit,nickname:""});
+  assert.equal(member.nickname,"");
 });

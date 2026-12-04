@@ -194,7 +194,7 @@ function limitedMemberShell(state) {
   return {me:{id,username,nickname,playTimes,onboardingCompleted,discordId,discordSetupDone,admin:false}, raidOnly:true, raids:state.raids.map(({previewReport,...r})=>r),
     discordDirectoryConfigured:!!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID),
     professions:state.professions, dungeons:state.dungeons, storage:state.storage,
-    roster:[], raidTemplates:[], users:[], characters:state.characters.filter(c => c.ownerId === id),
+    roster:[], raidGuests:[], raidTemplates:[], users:[], characters:state.characters.filter(c => c.ownerId === id),
     quantityTypes:state.quantityTypes || [], ...(state.savedRecordId ? {savedRecordId:state.savedRecordId,savedCreateAttempt:state.savedCreateAttempt,savedCredentialInput:state.savedCredentialInput} : {})};
 }
 

@@ -224,6 +224,7 @@ export function publicState(s, u) {
         gear: { ...emptyGear, ...c.gear },
       })),
     raids: (s.raids || []).map((r) => raidView(s, r, u.admin)),
+    raidGuests: u.admin ? s.raidGuests || [] : [],
     raidTemplates: u.admin ? s.raidTemplates || [] : [],
     roster: u.admin
       ? s.characters
@@ -548,6 +549,9 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     const item = {
       id: old?.id || id(),
       ...(!old && {createdAt:now}),
+      ...(p.nickname !== undefined && {
+        nickname: typeof p.nickname === "string" && !p.nickname.trim() ? "" : text(p.nickname, "暱稱", 30),
+      }),
       username,
       discordId,
       password,

@@ -152,8 +152,8 @@ export default function App() {
     applyTheme(loadTheme(data?.me.id || "guest"));
   }, [data?.me.id]);
   const [sessionChecked, setSessionChecked] = useState(false);
-  const ask = (message) =>
-    new Promise((resolve) => setConfirmation({ message, resolve }));
+  const ask = (message, labels) =>
+    new Promise((resolve) => setConfirmation({ message, resolve, labels }));
   const answer = (value) => {
     confirmation.resolve(value);
     setConfirmation(null);
@@ -655,9 +655,9 @@ export default function App() {
           <Modal title="確認操作" onClose={() => answer(false)}>
             <p>{confirmation.message}</p>
             <div className="form-actions">
-              <Button onClick={() => answer(false)}>取消</Button>
+              <Button onClick={() => answer(false)}>{confirmation.labels?.no || "取消"}</Button>
               <Button primary onClick={() => answer(true)}>
-                確認
+                {confirmation.labels?.yes || "確認"}
               </Button>
             </div>
           </Modal>
