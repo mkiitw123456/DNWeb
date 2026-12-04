@@ -645,7 +645,6 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
           if (key === "note") {
             if (typeof value !== "string" || value.length > 500) fail("角色備註最多 500 字");
           } else if (key === "raidOptIn") {
-            if (c.ownerId !== u.id) fail("只能調整自己的公會安排", 403);
             if (typeof value !== "boolean") fail("公會安排設定無效");
           } else fail("角色更新欄位不正確");
           changes[key] = value;

@@ -25,6 +25,7 @@ export default function Characters({
   busy,
   ask,
   isSaving,
+  memberCharacterSaved,
   pendingChanges,
   failedChanges,
   retry,
@@ -49,13 +50,25 @@ export default function Characters({
     if (!ownerId) return;
     let live = true;
     setMemberView(null);
+    // A queued save can finish while the selected member is being loaded.
+    let loading = true;
+    const concurrent = new Map();
+    memberCharacterSaved.current = patch => {
+      if (loading) concurrent.set(patch.id, {...concurrent.get(patch.id), ...patch});
+      setMemberView(view => view?.ownerId === ownerId && view.characters
+        ? {...view, characters:view.characters.map(c => c.id === patch.id ? {...c,...patch} : c)}
+        : view);
+    };
     request("memberCharacters.state",{ownerId}).then(result => {
-      if (live) setMemberView({...result,ownerId});
+      if (live) {
+        loading = false;
+        setMemberView({...result,ownerId,characters:result.characters.map(c => ({...c,...concurrent.get(c.id)}))});
+      }
     }).catch(error => {
       if (live) setMemberView({error:error.message,ownerId});
     });
-    return () => { live = false; };
-  }, [ownerId, request, attempt]);
+    return () => { live = false; memberCharacterSaved.current = null; };
+  }, [ownerId, request, attempt, memberCharacterSaved]);
   const characters = own ? data.characters.filter(c => c.ownerId === data.me.id) : visible?.characters || [];
   const name = member?.nickname || member?.username;
   const showGuide = own && guideOpen;
@@ -70,7 +83,7 @@ export default function Characters({
     <div className="characters-page">
       <Heading
         title="角色資訊"
-        description={own ? "管理自己的角色裝備與副本進度" : `正在查看 ${name} 的角色資訊（唯讀）`}
+        description={own ? "管理自己的角色裝備與副本進度" : `正在管理 ${name} 的角色，可直接調整公會安排與角色參數`}
         onAdd={own ? add : undefined}
         addLabel="新增角色"
       />
@@ -168,7 +181,7 @@ export default function Characters({
               professions={data.professions || []}
               dungeons={data.dungeons}
               quantityTypes={data.quantityTypes}
-              canEdit={own}
+              canEdit={own || data.me.admin}
               busy={busy}
               pending={pendingChanges[c.id]}
               failed={failedChanges[c.id]}
@@ -200,7 +213,11 @@ export default function Characters({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await saveEditor(mutate);
+              await saveEditor(async (...args) => {
+                const result = await mutate(...args);
+                if (!own && result && !result.characterPatch) setAttempt(n => n + 1);
+                return result;
+              });
             }}
           >
             <Field
@@ -265,7 +282,7 @@ export default function Characters({
                 }
               />
             </fieldset>
-            {editing.id && (
+            {own && editing.id && (
               <Button
                 type="button"
                 disabled={

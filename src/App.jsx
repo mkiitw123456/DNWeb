@@ -129,12 +129,14 @@ export default function App() {
     tail.current = result.catch(() => {});
     return result;
   }, []);
+  const memberCharacterSaved = useRef(null);
   const characterSaves = useCharacterSaves(
     setData,
     revision,
     refreshShell,
     enqueueWrite,
     {
+      memberCharacterSaved,
       memberId: data?.me.id,
       isCurrent: () => authVersion.current === generation,
       onUnauthorized,
@@ -278,6 +280,7 @@ export default function App() {
         }
         if (type === "character.delete") characterSaves.forget(payload.id);
         confirmGearDrafts?.();
+        if (next?.characterPatch) memberCharacterSaved.current?.(next.characterPatch);
         setData((current) => {
           if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
@@ -622,6 +625,7 @@ export default function App() {
                     failedChanges={characterSaves.failed}
                     retry={characterSaves.retry}
                     change={characterSaves.change}
+                    memberCharacterSaved={memberCharacterSaved}
                   />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />

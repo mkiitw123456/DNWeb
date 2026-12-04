@@ -153,6 +153,7 @@ export default function useCharacterSaves(
             if (store.getItem(k) === receipt) store.removeItem(k);
         });
         revision.current++;
+        owner.memberCharacterSaved.current?.(saved);
         setData(state => {
           const own = state?.characters.find(c => c.id === id && c.ownerId === state.me.id);
           return own ? applyCharacterPatch(state, {...own,...saved}) : state;

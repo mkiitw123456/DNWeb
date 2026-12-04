@@ -437,7 +437,9 @@ test("guild arrangement is opt-in and applies to new seats, saved teams and dire
   assert.throws(() => action(s, owner, "raid.save", draft), /公會安排/);
   assert.throws(() => action(s, owner, "raid.seat", {id:raid.id, revision:1, index:0, characterId:s.characters[1].id}), /公會安排/);
   action(s, owner, "raid.save", {...draft,id:raid.id,revision:1});
-  setOptIn(s.characters[1],true);
+  action(s, owner, "character.quickSave", {id:s.characters[1].id, details:{raidOptIn:true}});
+  assert.deepEqual(publicState(s, owner).roster.filter(c=>c.ownerId===a.id).map(c=>c.id),[s.characters[1].id]);
+  assert.equal(s.characters[0].raidOptIn,false);
   action(s, owner, "raid.seat", {id:raid.id,revision:2,index:0,characterId:s.characters[1].id});
   assert.equal(raid.slots[0].characterId,s.characters[1].id);
 });
