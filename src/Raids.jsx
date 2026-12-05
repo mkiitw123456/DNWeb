@@ -566,7 +566,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                         onClick={async () => {
                           const prompt = joinNow
                             ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
-                            : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？若上次有失敗，這次只補送未送達者。`;
+                            : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？已收到過的團員也會再收到一次。`;
                           if (await ask(prompt))
                             await mutate(
                               "raid.notify",

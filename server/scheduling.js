@@ -249,8 +249,6 @@ export function schedulingAction(s, u, type, p, now) {
       if (!remainingRaidRuns(s.characters.find(c => c.id === slot.characterId), dungeon, old.startsAt))
         fail(`${slot.name} 已無可用副本場次，請更新排班`, 409);
     }
-    const previous = old.previewReport;
-    const retryFailures = previous?.revision === old.revision && previous.members.some(m => m.reason);
     const recipients = joinNow ? null : view.slots.filter(Boolean).map(slot => {
       const owner = s.users.find(user => user.id === slot.ownerId) || {id:slot.ownerId, username:slot.name};
       return {
@@ -258,7 +256,6 @@ export function schedulingAction(s, u, type, p, now) {
         name: owner.nickname || owner.username,
         character: slot.name,
         discordId: owner.discordId || "",
-        alreadySent: retryFailures && previous.members.some(m => m.ownerId === owner.id && !m.reason),
       };
     });
     old.notificationEventId = queueDelivery(
