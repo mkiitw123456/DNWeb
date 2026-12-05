@@ -82,7 +82,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
   }
 });
 
-test("preview privately delivers per member, reports failures to admins and retries only missed members", async () => {
+test("preview privately delivers per member, reports failures to admins and resends to all linked members on reconfirmation", async () => {
   const folder = await mkdtemp(join(tmpdir(), "dnweb-preview-"));
   const originalFetch = globalThis.fetch;
   const oldDir = process.env.LOCAL_DATA_DIR, oldToken = process.env.DISCORD_BOT_TOKEN;
@@ -128,8 +128,8 @@ test("preview privately delivers per member, reports failures to admins and retr
     blocked=false;
     const retry=await send();
     assert.deepEqual(retry.previewReport.members.map(m=>m.reason),["","","尚未綁定 Discord"]);
-    assert.equal(sends.length,3);
-    assert.equal(sends.filter(url=>url.includes(ids[0])).length,1);
+    assert.equal(sends.length,4);
+    for (const id of ids.slice(0,2)) assert.equal(sends.filter(url=>url.includes(id)).length,2);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldToken === undefined) delete process.env.DISCORD_BOT_TOKEN; else process.env.DISCORD_BOT_TOKEN=oldToken;
