@@ -265,7 +265,22 @@ export default function App() {
         if (precedingSeat && precedingSeat.revision == null)
           throw Object.assign(new Error("前一個席次未儲存，請確認名單後再調整。"), {status:409});
         const body = precedingSeat ? {...payload,revision:precedingSeat.revision} : payload;
-        const next = await performRequest(type, partial ? {...body,partial:true} : body);
+        let next;
+        let requestBody = partial ? {...body, partial:true} : body;
+        for (;;) {
+          try {
+            next = await performRequest(type, requestBody);
+            break;
+          } catch (error) {
+            const review = error.raidSettlementReview;
+            if (type !== "raid.settle" || !Array.isArray(review)) throw error;
+            const names = review.map(item => item.name + "（已用 " + item.used + " 場）").join("、");
+            const prompt = names ? names + " 已登記場次。略過這些角色，只扣其餘團員並完成結算？"
+              : "場次已再次變動，現在全員都可以扣場。確定重新結算？";
+            if (!await ask(prompt) || authVersion.current !== version) return false;
+            requestBody = {...body, skipUsed:Object.fromEntries(review.map(item => [item.id,item.used]))};
+          }
+        }
         if (ticket.seat) ticket.seat.receipt.revision = next?.seatPatch?.revision ??
           next?.raids?.find(raid => raid.id === payload.id)?.revision;
         if (authVersion.current !== version) return false;

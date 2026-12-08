@@ -9,7 +9,7 @@ import {
 } from "../server/domain.js";
 import { raidMessage, audit } from "../server/scheduling.js";
 import {
-  nextSevenDays,
+  raidCalendarDays,
   searchRoster,
   taipeiDay,
   mine,
@@ -136,15 +136,16 @@ test("search matches any case-insensitive username or character fragment and app
   );
   assert.equal(searchRoster(s.characters, s.users, "不存在", "").length, 0);
 });
-test("Taipei seven-day calendar handles month/year rollover and own participation", () => {
-  assert.deepEqual(nextSevenDays(Date.parse("2026-12-31T17:00:00Z")), [
+test("Taipei raid calendar handles month/year rollover and own participation", () => {
+  assert.deepEqual(raidCalendarDays(Date.parse("2026-12-31T17:00:00Z")), [
+    "2026-12-29", "2026-12-30", "2026-12-31",
     "2027-01-01",
     "2027-01-02",
     "2027-01-03",
     "2027-01-04",
     "2027-01-05",
     "2027-01-06",
-    "2027-01-07",
+    "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10",
   ]);
   assert.equal(taipeiDay(Date.parse("2026-11-10T16:01:00Z")), "2026-11-11");
   const { s, owner, a, draft } = fixture();
@@ -495,4 +496,24 @@ test("admin account editor creates, updates and clears a member nickname", () =>
   assert.throws(() => action(s,owner,"user.save",{...edit,nickname:"甲".repeat(31)}));
   action(s,owner,"user.save",{...edit,nickname:""});
   assert.equal(member.nickname,"");
+});
+
+test("settlement confirms the current used counts before charging the other seats", () => {
+  const {s, owner, draft} = fixture();
+  const now = Date.now(), dungeon = s.dungeons[0];
+  dungeon.max = 3;
+  draft.startsAt = new Date(now).toISOString();
+  action(s,owner,"raid.save",draft,now);
+  const raid = s.raids[0], payload = {id:raid.id, revision:raid.revision};
+  const manual = s.characters[0], other = s.characters[2];
+  manual.runs[dungeon.id] = 1;
+  assert.throws(() => action(s,owner,"raid.settle",payload,now),
+    e => e.raidSettlementReview?.[0]?.id === manual.id);
+  manual.runs[dungeon.id] = 2;
+  assert.throws(() => action(s,owner,"raid.settle",{...payload,skipUsed:{[manual.id]:1}},now),{status:409});
+  assert.equal(other.runs[dungeon.id] || 0,0);
+  action(s,owner,"raid.settle",{...payload,skipUsed:{[manual.id]:2}},now);
+  assert.equal(manual.runs[dungeon.id],2);
+  assert.equal(other.runs[dungeon.id],1);
+  assert.ok(raid.settledAt);
 });

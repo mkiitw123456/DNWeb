@@ -7,10 +7,11 @@ import {
   taipeiDay,
   taipeiTime,
   dateInput,
-  nextSevenDays,
+  raidCalendarDays,
   mine,
   searchRoster,
   raidAvailability,
+  remainingRaidRuns,
 } from "../shared/scheduling.js";
 import { gearSlots } from "../shared/gear.js";
 import { playTimeAt } from "../shared/play-times.js";
@@ -28,7 +29,7 @@ function memberHint(member, scheduleHint) {
   const note = member?.note?.trim();
   return [note && `角色備註：${note}`, scheduleHint].filter(Boolean).join("\n") || undefined;
 }
-function MemberCard({ member, professions, subtitle, guildOwners }) {
+function MemberCard({ member, professions, subtitle, guildOwners, nickname }) {
   const profession = professions.find((p) => p.id === member.professionId);
   const gear = member.gear || {};
   return (
@@ -41,7 +42,7 @@ function MemberCard({ member, professions, subtitle, guildOwners }) {
           alt={profession.name}
         />
       )}
-      <strong>{member.name}</strong>
+      <strong>{member.name}{nickname && !member.guest && <small className="raid-owner"> · {nickname}</small>}</strong>
       {member.guest ? <small>臨時人員</small> : subtitle && <small>{subtitle}</small>}
       {!member.guest && <span className="raid-gear">
         {gearSlots.map(({id, label}) => {
@@ -61,8 +62,9 @@ function CharacterPicker({
   available,
   availability,
   startsAt,
-  slots,
+  slots = [],
   index,
+  children,
   onPick,
   onClose,
 }) {
@@ -73,7 +75,7 @@ function CharacterPicker({
     professions.push({ id: "", name: "未設定職業" });
   }
   const [query, setQuery] = useState("");
-  const [selectedProfessions, setSelectedProfessions] = useState([]);
+  const [selectedProfessions, setSelectedProfessions] = useState(() => professions.map(p => p.id));
   const guests = available.filter(c => c.guest && c.name.toLowerCase().includes(query.trim().toLowerCase()) &&
     (!selectedProfessions.length || selectedProfessions.includes(c.professionId)));
   const groups = searchRoster(
@@ -92,7 +94,8 @@ function CharacterPicker({
       .map((id) => data.roster.find((c) => c.id === id)?.ownerId),
   );
   return (
-    <Modal title="選擇成員" onClose={onClose} explicitCloseOnly>
+    <Modal title={onPick ? "選擇成員" : "還沒打的玩家"} onClose={onClose} explicitCloseOnly>
+      {children}
       <fieldset className="raid-professions">
         <legend>職業篩選</legend>
         <div className="raid-profession-options">
@@ -119,7 +122,7 @@ function CharacterPicker({
         </div>
       </fieldset>
       <Field
-        label="搜尋 ID、帳號或角色名稱"
+        label="搜尋暱稱、ID、帳號或角色名稱"
         placeholder="輸入任意片段，不分大小寫"
         value={query}
         onChange={(e) => {
@@ -127,7 +130,7 @@ function CharacterPicker({
         }}
       />
       <p className="hint">
-        會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。
+        {onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "顯示本週此副本已用 0 場、已開啟公會安排的角色。已排班的角色也會列出。"}
       </p>
       <div className="roster-search-results">
         {guests.map(c => (
@@ -139,29 +142,34 @@ function CharacterPicker({
         {groups.flatMap((u) => {
           const schedule = playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
-          return u.characters.map((c) => (
-            <button
-              className={conflict ? "member-choice time-conflict" : "member-choice"}
+          const Row = onPick ? "button" : "div";
+          return u.characters.map((c) => {
+            const { remaining, reservedBy } = availability(c);
+            return (
+            <Row
+              className={onPick && conflict ? "member-choice time-conflict" : "member-choice"}
               title={memberHint(c, schedule?.hint)}
               key={c.id}
-              disabled={chosenOwners.has(u.id) || !availability(c).remaining}
-              onClick={() => onPick(c.id)}
+              disabled={onPick ? chosenOwners.has(u.id) || !remaining : undefined}
+              onClick={onPick ? () => onPick(c.id) : undefined}
             >
               <MemberCard
                 guildOwners={guildOwners}
+                nickname={u.nickname || u.username}
                 member={c}
                 professions={data.professions}
                 subtitle={
-                  availability(c).reservedBy ||
+                  reservedBy ||
                   "剩 " +
-                    availability(c).remaining +
+                    remaining +
                     " 場" +
                     (chosenOwners.has(u.id) ? " · 已在團內" : "")
                 }
               />
-              {conflict && <small>時間不符</small>}
-            </button>
-          ));
+              {onPick && conflict && <small>時間不符</small>}
+            </Row>
+            );
+          });
         })}
         {!groups.length && !guests.length && (
           <p className="hint">
@@ -216,7 +224,12 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       raids,
       quick.raid.id,
     );
-  const days = nextSevenDays();
+  const [unplayedId, setUnplayedId] = useState(null);
+  const unplayedDungeon = data.dungeons.find(d => d.id === unplayedId);
+  const users = data.raidUsers ?? data.users;
+  const nicknames = new Map(users.map(u => [u.id, u.nickname || u.username]));
+  const today = Date.now();
+  const days = raidCalendarDays(today);
   const raids = (data.raids || [])
     .map((raid) => {
       const edits = pendingSeats.filter(item => item.id === raid.id);
@@ -290,13 +303,22 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             <Button primary type="submit" disabled={busy || !guestDialog.draft.name.trim()}>新增</Button></div>
         </form>
       </Modal>}
+      {data.me.admin && <Button disabled={!data.dungeons.length} onClick={() => setUnplayedId(data.dungeons[0].id)}>查看還沒打的玩家</Button>}
+      {data.me.admin && unplayedDungeon && <CharacterPicker data={data} guildOwners={guildOwners}
+        available={data.roster.filter(c => !c.guest && remainingRaidRuns(c, unplayedDungeon, today) === unplayedDungeon.max && unplayedDungeon.max > 0)}
+        availability={c => raidAvailability(c, unplayedDungeon, today, raids)}
+        startsAt={today} onClose={() => setUnplayedId(null)}>
+        <Field label="副本"><select value={unplayedId} onChange={e => setUnplayedId(e.target.value)}>
+          {data.dungeons.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select></Field>
+      </CharacterPicker>}
       {guildError && <p className="hint" role="status">暫時無法確認 Discord 公會身分，排班仍可使用。</p>}
-      <section className="raid-calendar" aria-label="我的未來七天排班">
+      <section className="raid-calendar" aria-label="我的出團日曆">
         <div className="section-title">
           <h2>
-            <CalendarDays size={18} /> 我的未來 7 天
+            <CalendarDays size={18} /> 我的出團日曆
           </h2>
-          <small>今天起算 · 紅色表示有安排到你</small>
+          <small>前三天及從今天起十天 · 紅色表示有安排到你</small>
         </div>
         <div className="raid-week">
           {days.map((day, i) => {
@@ -315,7 +337,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 }}
               >
                 <span>
-                  {i === 0
+                  {i === 3
                     ? "今天"
                     : new Intl.DateTimeFormat("zh-TW", {
                         timeZone: "Asia/Taipei",
@@ -430,6 +452,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                     {slot ? (
                       <MemberCard
                         member={slot}
+                        nickname={data.me.admin && (nicknames.get(slot.ownerId) || slot.username)}
                         guildOwners={guildOwners}
                         professions={data.professions}
                         subtitle={slot.unavailable ? "已停用" : ""}
@@ -519,13 +542,13 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                               r.dungeonName +
                               "」？" +
                               names.join("、") +
-                              " 各扣 1 場，結算後將鎖定名單。",
+                              " 將核對會員角色場次，結算後鎖定名單。",
                           )
                         )
                           await mutate(
                             "raid.settle",
                             { id: r.id, revision: r.revision },
-                            "已結算並扣除入場次數",
+                            "已完成出團結算",
                           );
                       }}
                     >
@@ -795,6 +818,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                           {c ? (
                             <MemberCard
                               member={c}
+                              nickname={nicknames.get(c.ownerId) || c.username}
                               guildOwners={guildOwners}
                               professions={data.professions}
                               subtitle={retainedSeat(id, i) ? "已排入此團" : `剩 ${remaining(c)} 場`}

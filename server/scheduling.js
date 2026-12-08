@@ -133,13 +133,37 @@ export function schedulingAction(s, u, type, p, now) {
     if (!dungeon) fail("副本已移除");
     const members = raidView(s, old).slots.filter(Boolean);
     if (!members.length) fail("請先加入出團成員");
-    const charged = members.filter(slot => !slot.guest).map(slot => {
+    const charged = [];
+    const review = [];
+    for (const slot of members) {
+      if (slot.guest) continue;
+      if (slot.unavailable) fail(slot.name + " 已停用，請先調整名單", 409);
       const c = s.characters.find(c => c.id === slot.characterId);
-      if (slot.unavailable || !remainingRaidRuns(c, dungeon, old.startsAt))
-        fail(slot.name + " 無法扣場，請先調整名單", 409);
-      return c;
-    });
-    for (const c of charged) c.runs[dungeon.id] = (c.runs[dungeon.id] || 0) + 1;
+      const used = dungeon.max - remainingRaidRuns(c, dungeon, old.startsAt);
+      if (used >= dungeon.max || used > (slot.usedAtBooking ?? 0)) {
+        review.push({id:c.id, name:c.name, used});
+      } else {
+        charged.push(c);
+      }
+    }
+    const acknowledged = p.skipUsed ?? {};
+    if (review.length !== Object.keys(acknowledged).length ||
+        review.some(item => acknowledged[item.id] !== item.used)) {
+      throw Object.assign(new Error("請確認已登記場次的角色"), {status:409, raidSettlementReview:review});
+    }
+    for (const c of charged) {
+      c.runs[dungeon.id] = (c.runs[dungeon.id] || 0) + 1;
+    }
+    // Account for this completed run in every other booking for the same character.
+    for (const {id:characterId} of [...charged, ...review]) {
+      for (const raid of s.raids) {
+        if (raid === old || raid.settledAt || raid.dungeonId !== dungeon.id ||
+            periods(raid.startsAt).week !== periods(old.startsAt).week) continue;
+        const seat = raid.slots.find(seat => seat?.characterId === characterId);
+        if (seat) seat.usedAtBooking = (seat.usedAtBooking ?? 0) + 1;
+      }
+    }
+    old.skippedCharges = review.map(item => item.id);
     old.settledAt = now;
     old.settledBy = u.id;
     old.revision++;
@@ -209,6 +233,10 @@ export function schedulingAction(s, u, type, p, now) {
       owners.add(owner.id);
       return {
         characterId: c.id,
+        usedAtBooking: old?.dungeonId === dungeon.id && periods(old.startsAt).week === periods(startsAt).week &&
+          old.slots.some(seat => seat?.characterId === c.id)
+          ? old.slots.find(seat => seat?.characterId === c.id).usedAtBooking ?? 0
+          : dungeon.max - remainingRaidRuns(c, dungeon, startsAt),
         ownerId: owner.id,
         name: c.name,
         username: owner.username,

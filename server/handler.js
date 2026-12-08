@@ -662,6 +662,6 @@ export default async function handler(req, res) {
     if (!e.status) console.error(e);
     return res
       .status(e.status || 500)
-      .json({ error: e.status ? e.message : "伺服器發生錯誤，請稍後再試" });
+      .json({ ...(e.raidSettlementReview ? {raidSettlementReview:e.raidSettlementReview} : {}), error: e.status ? e.message : "伺服器發生錯誤，請稍後再試" });
   }
 }

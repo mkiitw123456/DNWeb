@@ -47,6 +47,7 @@ export async function performRequest(type, payload) {
   if (!response.ok)
     throw Object.assign(new Error(result.error || "連線失敗，請稍後重試"), {
       status: response.status,
+      raidSettlementReview: result.raidSettlementReview,
     });
   return result;
 }

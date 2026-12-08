@@ -13,9 +13,9 @@ export const taipeiTime = (value) =>
     hourCycle: "h23",
   }).format(value);
 export const dateInput = (value) => `${taipeiDay(value)}T${taipeiTime(value)}`;
-export function nextSevenDays(now = Date.now()) {
+export function raidCalendarDays(now = Date.now()) {
   const start = Date.parse(taipeiDay(now) + "T00:00:00+08:00");
-  return Array.from({ length: 7 }, (_, i) => taipeiDay(start + i * 86400000));
+  return Array.from({ length: 13 }, (_, i) => taipeiDay(start + (i - 3) * 86400000));
 }
 export const mine = (raid, userId) =>
   raid.slots.some((x) => x?.ownerId === userId);
