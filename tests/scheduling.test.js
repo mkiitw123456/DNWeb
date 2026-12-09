@@ -174,7 +174,7 @@ test("Private preview has three lines and in-game character names and profession
     users: [a.discordId],
   });
 });
-test("a second preview of an unchanged raid includes previously notified members after partial delivery", () => {
+test("a second preview of an unchanged raid skips previously notified members after partial delivery", () => {
   const { s, owner, a, b, draft } = fixture();
   a.discordId = "123456789012345678";
   action(s, owner, "raid.save", draft);
@@ -185,7 +185,7 @@ test("a second preview of an unchanged raid includes previously notified members
   action(s, owner, "raid.notify", { id:raid.id, revision:raid.revision });
   const recipients = s.deliveries.find(e => e.id === raid.notificationEventId).recipients;
   assert.deepEqual(recipients.map(m => m.ownerId), [a.id, b.id]);
-  assert.ok(recipients.every(m => !m.alreadySent));
+  assert.deepEqual(recipients.map(m => m.alreadySent), [true, false]);
 });
 test("webhooks and emojis validate; secrets never appear in public state or logs", () => {
   const { s, owner, draft } = fixture();

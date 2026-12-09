@@ -82,7 +82,7 @@ test("separate Discord channels persist success, failure, retry and missing conf
   }
 });
 
-test("preview privately delivers per member, reports failures to admins and resends to all linked members on reconfirmation", async () => {
+test("preview privately delivers per member, reports failures to admins and only retries undelivered members on reconfirmation", async () => {
   const folder = await mkdtemp(join(tmpdir(), "dnweb-preview-"));
   const originalFetch = globalThis.fetch;
   const oldDir = process.env.LOCAL_DATA_DIR, oldToken = process.env.DISCORD_BOT_TOKEN;
@@ -128,8 +128,24 @@ test("preview privately delivers per member, reports failures to admins and rese
     blocked=false;
     const retry=await send();
     assert.deepEqual(retry.previewReport.members.map(m=>m.reason),["","","尚未綁定 Discord"]);
-    assert.equal(sends.length,4);
-    for (const id of ids.slice(0,2)) assert.equal(sends.filter(url=>url.includes(id)).length,2);
+    assert.equal(sends.length,3);
+    assert.deepEqual(ids.slice(0,2).map(id => sends.filter(url=>url.includes(id)).length),[1,2]);
+    await transact(s => {
+      const raid = s.raids[0];
+      const notify = () => action(s,s.users[0],"raid.notify",{id:raid.id,revision:raid.revision});
+      const replace = (index,characterId) => action(s,s.users[0],"raid.seat",{id:raid.id,revision:raid.revision,index,characterId});
+      replace(2,null);
+      notify();
+      assert.equal(raid.notificationEventId,undefined);
+      const next = register(s,{username:"Replacement",password:"test"});
+      next.discordId="100000000000000004";
+      const hero = action(s,next,"character.save",{name:"NextHero"});
+      action(s,next,"character.quickSave",{id:hero,details:{raidOptIn:true}});
+      replace(1,hero);
+      notify();
+      const event=s.deliveries.find(e=>e.id===raid.notificationEventId);
+      assert.deepEqual(event.recipients.filter(m=>!m.alreadySent).map(m=>m.ownerId),[next.id]);
+    });
   } finally {
     globalThis.fetch = originalFetch;
     if (oldToken === undefined) delete process.env.DISCORD_BOT_TOKEN; else process.env.DISCORD_BOT_TOKEN=oldToken;

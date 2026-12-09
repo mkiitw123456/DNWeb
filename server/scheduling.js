@@ -18,7 +18,7 @@ export function raidView(s, r, admin = false) {
   const { previewReport, ...raid } = r;
   return {
     ...raid,
-    ...(admin && previewReport?.revision === r.revision ? {previewReport} : {}),
+    ...(admin && previewReport?.revision === r.revision ? {previewReport:{revision:previewReport.revision, members:previewReport.members}} : {}),
     slots: r.slots.map((slot) => {
       if (!slot || slot.guest) return slot;
       const c = s.characters.find((c) => c.id === slot.characterId);
@@ -277,15 +277,36 @@ export function schedulingAction(s, u, type, p, now) {
       if (!remainingRaidRuns(s.characters.find(c => c.id === slot.characterId), dungeon, old.startsAt))
         fail(`${slot.name} 已無可用副本場次，請更新排班`, 409);
     }
+    const delivered = new Set(old.previewReport?.deliveredOwnerIds || []);
+    for (const member of old.previewReport?.members || []) {
+      if (member.reason === "") delivered.add(member.ownerId);
+    }
+    // Older raids may also have successful previews from an earlier lineup.
+    for (const event of s.deliveries) {
+      if (event.raidId === old.id && event.status === "sent")
+        for (const member of event.recipients || []) delivered.add(member.ownerId);
+    }
     const recipients = joinNow ? null : view.slots.filter(Boolean).map(slot => {
       const owner = s.users.find(user => user.id === slot.ownerId) || {id:slot.ownerId, username:slot.name};
       return {
         ownerId: owner.id,
+        alreadySent: delivered.has(owner.id),
         name: owner.nickname || owner.username,
         character: slot.name,
         discordId: owner.discordId || "",
       };
     });
+    if (recipients) {
+      old.previewReport = {...old.previewReport, deliveredOwnerIds:[...delivered]};
+      if (recipients.every(member => member.alreadySent)) {
+        old.previewReport.revision = old.revision;
+        old.previewReport.members = recipients.map(({ownerId, name, character}) => ({ownerId, name, character, reason:""}));
+        old.notification = "sent";
+        old.joinNow = false;
+        delete old.notificationEventId;
+        return true;
+      }
+    }
     old.notificationEventId = queueDelivery(
       s,
       "raid",

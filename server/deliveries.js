@@ -135,7 +135,11 @@ export async function sendClaimedDeliveries(jobs) {
       const raid = currentRaid(s, event);
       if (raid) {
         raid.notification = status;
-        if (members) raid.previewReport = {revision:raid.revision, members};
+        if (members) {
+          const delivered = new Set(raid.previewReport?.deliveredOwnerIds || []);
+          for (const member of members) if (member.reason === "") delivered.add(member.ownerId);
+          raid.previewReport = {revision:raid.revision, members, deliveredOwnerIds:[...delivered]};
+        }
         if (status === "sent") raid.notifiedAt = Date.now();
       }
     }
