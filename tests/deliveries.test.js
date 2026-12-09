@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transact } from "../server/store.js";
 import { action, register, publicState } from "../server/domain.js";
+import { recordRaidReply } from "../server/raid-attendance.js";
 import { audit } from "../server/scheduling.js";
 import { deliverEvents } from "../server/deliveries.js";
 test("separate Discord channels persist success, failure, retry and missing configuration without real network", async () => {
@@ -95,6 +96,7 @@ test("preview privately delivers per member, reports failures to admins and only
     const body = JSON.parse(options.body);
     if (url.endsWith("/users/@me/channels")) return {ok:true,json:async()=>({id:body.recipient_id})};
     assert.match(url,/discord.com\/api\/v10\/channels\/\d+\/messages$/);
+    assert.deepEqual(body.components[0].components.map(b=>b.label),["可以出席","這場不能來"]);
     sends.push(url);
     if (blocked && url.includes(ids[1])) return {ok:false,status:403,json:async()=>({code:50007})};
     assert.deepEqual(body.allowed_mentions,{parse:[]});
@@ -125,6 +127,10 @@ test("preview privately delivers per member, reports failures to admins and only
     const first = await send();
     assert.equal(first.notification,"partial");
     assert.deepEqual(first.previewReport.members.map(m=>m.reason),["","Discord 不允許 Bot 私訊此成員","尚未綁定 Discord"]);
+    const key=first.slots[0].rsvp.key;
+    const reply=(answer,discordId=ids[0])=>recordRaidReply({customId:"raid:"+answer+":"+key,discordId,interactionId:"100000000000000099"});
+    assert.match((await reply("yes",ids[1])).message,/不符/);
+    assert.match((await reply("yes")).message,/已確認/);
     blocked=false;
     const retry=await send();
     assert.deepEqual(retry.previewReport.members.map(m=>m.reason),["","","尚未綁定 Discord"]);
@@ -145,6 +151,14 @@ test("preview privately delivers per member, reports failures to admins and only
       notify();
       const event=s.deliveries.find(e=>e.id===raid.notificationEventId);
       assert.deepEqual(event.recipients.filter(m=>!m.alreadySent).map(m=>m.ownerId),[next.id]);
+      assert.equal(raid.slots[0].rsvp.status,"yes");
+    });
+    assert.match((await reply("no")).message,/釋出/);
+    assert.match((await reply("no")).message,/已釋出/);
+    await transact(s=>{
+      assert.equal(s.raids[0].slots[0],null);
+      assert.ok(s.raids[0].slots[1]);
+      assert.equal(s.raids[0].declines.length,1);
     });
   } finally {
     globalThis.fetch = originalFetch;

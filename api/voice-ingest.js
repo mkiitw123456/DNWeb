@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { recordRaidReply } from "../server/raid-attendance.js";
 import { recordVoiceSnapshot } from "../server/voice-tracking.js";
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -27,6 +28,7 @@ export default async function handler(req, res) {
   if (req.body.guildId !== process.env.DISCORD_GUILD_ID)
     return res.status(403).json({ error: "Wrong guild" });
   try {
+    if (req.body.kind === "raid.reply") return res.status(200).json(await recordRaidReply(req.body));
     return res.status(200).json(await recordVoiceSnapshot(req.body));
   } catch (e) {
     return res

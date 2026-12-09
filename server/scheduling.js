@@ -185,6 +185,8 @@ export function schedulingAction(s, u, type, p, now) {
       if (old.slots.some((s,i) => i !== p.index && s?.ownerId === owner.id)) fail("同一帳號每團限一位角色");
       slot = {characterId:c.id, ownerId:owner.id, username:owner.username, name:c.name, professionId:c.professionId};
     }
+    if (slot && slot.characterId === old.slots[p.index]?.characterId && old.slots[p.index].rsvp)
+      slot.rsvp = old.slots[p.index].rsvp;
     old.slots[p.index] = slot;
     old.revision++;
     old.updatedAt = now;
@@ -231,8 +233,11 @@ export function schedulingAction(s, u, type, p, now) {
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);
       if (owners.has(owner.id)) fail("同一帳號每團只能安排一個角色");
       owners.add(owner.id);
+      const previous = old?.startsAt === startsAt && old.dungeonId === dungeon.id
+        ? old.slots.find(seat => seat?.characterId === characterId) : null;
       return {
         characterId: c.id,
+        ...(previous?.rsvp && {rsvp:previous.rsvp}),
         usedAtBooking: old?.dungeonId === dungeon.id && periods(old.startsAt).week === periods(startsAt).week &&
           old.slots.some(seat => seat?.characterId === c.id)
           ? old.slots.find(seat => seat?.characterId === c.id).usedAtBooking ?? 0
@@ -286,11 +291,23 @@ export function schedulingAction(s, u, type, p, now) {
       if (event.raidId === old.id && event.status === "sent")
         for (const member of event.recipients || []) delivered.add(member.ownerId);
     }
-    const recipients = joinNow ? null : view.slots.filter(Boolean).map(slot => {
+    const recipients = joinNow ? null : view.slots.flatMap((slot, index) => {
+      if (!slot) return [];
       const owner = s.users.find(user => user.id === slot.ownerId) || {id:slot.ownerId, username:slot.name};
+      const seat = old.slots[index];
+      const sent = delivered.has(owner.id);
+      // Existing previews had no buttons. Keep their original delivery receipts.
+      const previouslyInvited = old.invitedOwners?.includes(owner.id);
+      const alreadySent = !!seat.rsvp?.sent || (sent && !previouslyInvited);
+      if (!seat.guest && !alreadySent) {
+        seat.rsvp ||= {key:id(), status:"pending"};
+        old.invitedOwners ||= [];
+        if (!previouslyInvited) old.invitedOwners.push(owner.id);
+      }
       return {
+        rsvpKey: seat.rsvp?.key,
         ownerId: owner.id,
-        alreadySent: delivered.has(owner.id),
+        alreadySent,
         name: owner.nickname || owner.username,
         character: slot.name,
         discordId: owner.discordId || "",

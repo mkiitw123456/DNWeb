@@ -99,6 +99,19 @@ async function sync() {
   finally {uploading=false;}
 }
 setupReactionRole(client,guildId);
+client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith("raid:")) {
+    if (interaction.inGuild()) return;
+    try {
+      await interaction.deferReply();
+      const result = await post({kind:"raid.reply", customId:interaction.customId, discordId:interaction.user.id, interactionId:interaction.id});
+      await interaction.editReply(result.message);
+    } catch {
+      if (interaction.deferred) await interaction.editReply("暫時無法確認回覆，請稍後再試。").catch(()=>{});
+    }
+    return;
+  }
+});
 client.on(Events.MessageCreate,m=>{
   if (m.guildId===guildId && !m.author.bot && !m.webhookId && !m.system) buffer.message(m.author.id,m.createdTimestamp);
 });

@@ -455,7 +455,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                         nickname={data.me.admin && (nicknames.get(slot.ownerId) || slot.username)}
                         guildOwners={guildOwners}
                         professions={data.professions}
-                        subtitle={slot.unavailable ? "已停用" : ""}
+                        subtitle={slot.unavailable ? "已停用" : data.me.admin && slot.rsvp
+                          ? slot.rsvp.status === "yes" ? "已確認出席" : slot.rsvp.sent ? "等待出席回覆" : "等待送達"
+                          : ""}
                       />
                     ) : (
                       <span className="muted">待補</span>
@@ -520,6 +522,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                       <div key={m.ownerId}>{m.name}（{m.character}） · {m.reason}</div>
                     ))}
                   </div>
+                )}
+                {data.me.admin && r.declines?.length > 0 && (
+                  <small>已請假：{r.declines.map(d => d.name).join("、")}</small>
                 )}
                 {r.settledAt && <strong> · 已結算</strong>}
                 {data.me.admin && !r.settledAt && (
@@ -643,8 +648,8 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           data={data}
           available={data.roster.filter(
             (c) =>
-              quickAvailability(c).remaining > 0 ||
-              quickAvailability(c).reservedBy,
+              !quick.raid.declines?.some(d => d.ownerId === c.ownerId) &&
+              (quickAvailability(c).remaining > 0 || quickAvailability(c).reservedBy),
           )}
           startsAt={quick.raid.startsAt}
           availability={quickAvailability}
@@ -872,7 +877,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
         <CharacterPicker
           guildOwners={guildOwners}
           data={data}
-          available={available}
+          available={available.filter(c => !draft.declines?.some(d => d.ownerId === c.ownerId))}
           startsAt={startsAt}
           availability={availability}
           slots={draft.slots}

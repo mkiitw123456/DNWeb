@@ -73,6 +73,10 @@ export async function sendDiscordDM(member, message, nonce) {
     const { id } = await channel.json();
     if (!/^\d{17,20}$/.test(id)) return "無法建立私訊";
     const sent = await post("channels/" + id + "/messages", {
+      ...(member.rsvpKey && {components:[{type:1, components:[
+        {type:2, style:3, label:"可以出席", custom_id:"raid:yes:"+member.rsvpKey},
+        {type:2, style:2, label:"這場不能來", custom_id:"raid:no:"+member.rsvpKey},
+      ]}]}),
       content: message.content, allowed_mentions: { parse: [] }, nonce, enforce_nonce: true,
     });
     return sent.ok ? "" : await failure(sent);
@@ -133,6 +137,14 @@ export async function sendClaimedDeliveries(jobs) {
       if (!event || event.attemptAt !== attemptAt) continue;
       event.status = status;
       const raid = currentRaid(s, event);
+      if (members) {
+        const target = s.raids.find(r => r.id === event.raidId);
+        for (const member of members) {
+          const key = event.recipients.find(r => r.ownerId === member.ownerId)?.rsvpKey;
+          const seat = key && target?.slots.find(slot => slot?.rsvp?.key === key);
+          if (seat && !member.reason) seat.rsvp.sent = true;
+        }
+      }
       if (raid) {
         raid.notification = status;
         if (members) {
