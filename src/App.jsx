@@ -242,7 +242,7 @@ export default function App() {
       signature: JSON.stringify(payload),
       actor: data?.me.id,
       profile: type === "profile.nickname" ? { nickname: payload.nickname.trim() }
-        : type === "profile.playTimes" ? {playTimes:payload.days}
+        : type === "profile.playTimes" && (!payload.ownerId || payload.ownerId === data.me.id) ? {playTimes:payload.days}
         : type === "onboarding.tourComplete" ? { tourCompleted: true }
         : type === "onboarding.discordSkip" ? { discordSetupDone: true } : null,
       record: pendingRecord(type, payload),
@@ -297,6 +297,7 @@ export default function App() {
         confirmGearDrafts?.();
         if (next?.characterPatch) memberCharacterSaved.current?.(next.characterPatch);
         setData((current) => {
+          if (next?.memberPlayTimesPatch) return current;
           if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
           if (next?.characterPatch) return current && applyCharacterPatch(current, next.characterPatch);

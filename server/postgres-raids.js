@@ -14,15 +14,18 @@ function actor(row, token) {
   return row.actor;
 }
 
-export async function savePlayTimes(client, token, days) {
+export async function savePlayTimes(client, token, days, ownerId = token.id) {
   const error = validatePlayTimes(days);
   if (error) fail(error);
   const {rows} = await client.query(`update documents set body=jsonb_set(body,
     array['users',(select (idx-1)::text from jsonb_array_elements(body->'users') with ordinality as a(u,idx)
-      where u->>'id'=$1 limit 1),'playTimes'],$3::jsonb)
+      where u->>'id'=$4 limit 1),'playTimes'],$3::jsonb)
     where path='dnweb/state' and exists (select 1 from jsonb_array_elements(body->'users') u
-      where u->>'id'=$1 and u->'active'='true'::jsonb and u->>'version'=$2) returning 1`,
-    [token.id,String(token.version),JSON.stringify(days)]);
+      where u->>'id'=$1 and u->'active'='true'::jsonb and u->>'version'=$2 and ($1=$4 or u->'admin'='true'::jsonb))
+      and exists (select 1 from jsonb_array_elements(body->'users') target where target->>'id'=$4) returning 1`,
+    [token.id,String(token.version),JSON.stringify(days),ownerId]);
+  if (!rows.length && ownerId !== token.id) fail("無權修改或找不到這位成員",403);
+  if (ownerId !== token.id) return {memberPlayTimesPatch:{ownerId,playTimes:days}};
   if (!rows.length) fail("登入已過期，請重新登入",401);
   return {profilePatch:{playTimes:days}};
 }

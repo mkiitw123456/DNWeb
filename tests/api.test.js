@@ -353,6 +353,16 @@ test("retired groups cannot reveal characters and onboarding persists per accoun
   assert.equal((await call("memberCharacters.state",{ownerId},b.cookie)).status,403);
   const snapshot=await call("memberCharacters.state",{ownerId},adminCookie);
   assert.equal(snapshot.status,200);
+  const days = [[["19:00","22:00"]],null,null,null,null,null,null];
+  const adminBefore = await call("state",{},adminCookie);
+  assert.equal((await call("profile.playTimes",{ownerId,days},b.cookie)).status,403);
+  assert.equal((await call("profile.playTimes",{ownerId,days},adminCookie)).status,200);
+  assert.deepEqual((await call("memberCharacters.state",{ownerId},adminCookie)).data.playTimes,days);
+  assert.deepEqual((await call("state",{},adminCookie)).data.me.playTimes,adminBefore.data.me.playTimes);
+  assert.equal((await call("character.save",{ownerId,name:"代建角色"},adminCookie)).status,200);
+  const added = (await call("memberCharacters.state",{ownerId},adminCookie)).data.characters.find(c=>c.name==="代建角色");
+  assert.equal(added.ownerId,ownerId);
+  assert.equal((await call("character.delete",{id:added.id},adminCookie)).status,200);
   assert.deepEqual(snapshot.data.characters.map(c=>[c.name,c.raidOptIn,c.note]),[["SecretA",true,"出團用"]]);
   assert.equal((await call("memberCharacters.state",{ownerId:b.data.me.id},adminCookie)).data.characters.length,0);
   assert.equal(own.me.onboardingCompleted, true);

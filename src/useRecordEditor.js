@@ -32,7 +32,7 @@ export default function useRecordEditor(type) {
     session.current++;
     if (record && !record.id) {
       for (const [key, ticket] of registry.records) {
-        if (ticket.type === type && ticket.failed && !ticket.draft.id) {
+        if (ticket.type === type && ticket.failed && !ticket.draft.id && ticket.draft.ownerId === record.ownerId) {
           registry.records.delete(key);
           setRecord(ticket.draft);
           return;

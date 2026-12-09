@@ -312,7 +312,11 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
   if (type === "profile.playTimes") {
     const error = validatePlayTimes(p.days);
     if (error) fail(error);
-    u.playTimes = p.days;
+    const targetId = p.ownerId ?? u.id;
+    if (targetId !== u.id && !u.admin) fail("沒有修改權限",403);
+    const target = s.users.find(member => member.id === targetId);
+    if (!target) fail("找不到這位成員",404);
+    target.playTimes = p.days;
     return;
   }
   if (type === "account.review") {

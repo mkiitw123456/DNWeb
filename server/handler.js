@@ -391,7 +391,7 @@ export default async function handler(req, res) {
       return res.status(200).json({owners:await raidGuildOwners(users)});
     }
     if (usePostgres() && type === "profile.playTimes")
-      return res.status(200).json(await pgTransaction(c => savePlayTimes(c, token, payload.days)));
+      return res.status(200).json(await pgTransaction(c => savePlayTimes(c, token, payload.days, payload.ownerId)));
     if (usePostgres() && type === "guildPanel.state")
       return res.status(200).json(await pgTransaction(c => guildPanel(c, token, payload.page)));
     if (usePostgres() && (type === "character.quickSave" ||

@@ -75,9 +75,9 @@ function CharacterPicker({
     professions.push({ id: "", name: "未設定職業" });
   }
   const [query, setQuery] = useState("");
-  const [selectedProfessions, setSelectedProfessions] = useState(() => professions.map(p => p.id));
+  const [selectedProfessions, setSelectedProfessions] = useState([]);
   const guests = available.filter(c => c.guest && c.name.toLowerCase().includes(query.trim().toLowerCase()) &&
-    (!selectedProfessions.length || selectedProfessions.includes(c.professionId)));
+    selectedProfessions.includes(data.professions.some(p => p.id === c.professionId) ? c.professionId : ""));
   const groups = searchRoster(
     available.filter((c) => {
       const id = data.professions.some((p) => p.id === c.professionId)
@@ -205,7 +205,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
     return () => { live = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [data.me.id]);
   const [scope, setScope] = useState("all"),
-    [selectedDay, setSelectedDay] = useState(""),
+    [selectedDay, setSelectedDay] = useState(() => taipeiDay()),
     [step, setStep] = useState(1),
     [picker, setPicker] = useState(null);
   const raidDialog = useSubmitDialog();
@@ -231,6 +231,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const today = Date.now();
   const days = raidCalendarDays(today);
   const raids = (data.raids || [])
+    .filter(r => !r.settledAt || today - r.settledAt < 3 * 86400000)
     .map((raid) => {
       const edits = pendingSeats.filter(item => item.id === raid.id);
       if (!edits.length) return raid;
@@ -333,7 +334,6 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 aria-label={`${day} ${own.length} 場我的出團`}
                 onClick={() => {
                   setSelectedDay(selectedDay === day ? "" : day);
-                  setScope("mine");
                 }}
               >
                 <span>
@@ -425,7 +425,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       {shown.length ? (
         <div className="raid-cards">
           {shown.map((r) => (
-            <article className="raid-card" key={r.id}>
+            <article className={mine(r, data.me.id) ? "raid-card raid-card-mine" : "raid-card"} key={r.id}>
               <header>
                 <span className="raid-date">
                   {r.joinNow &&

@@ -39,6 +39,7 @@ export default function Characters({
     try { localStorage.setItem(densityKey,value); } catch { /* Still apply for this visit. */ }
   }
   const [guideOpen, setGuideOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [memberView, setMemberView] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -76,7 +77,7 @@ export default function Characters({
     openEditor({
       name: "",
       gear: {},
-      ownerId: data.me.id,
+      ownerId: ownerId || data.me.id,
       professionId: "",
     });
   return (
@@ -84,17 +85,20 @@ export default function Characters({
       <Heading
         title="角色資訊"
         description={own ? "管理自己的角色裝備與副本進度" : `正在管理 ${name} 的角色，可直接調整公會安排與角色參數`}
-        onAdd={own ? add : undefined}
+        onAdd={own || member?.active ? add : undefined}
         addLabel="新增角色"
       />
-      {data.me.admin && <Field label="查看成員">
-        <select value={ownerId || ""} onChange={e=>{setSelected(e.target.value); setMemberView(null);}}>
+      {data.me.admin && <>
+        <Field label="搜尋成員" placeholder="輸入部分暱稱或帳號" value={query}
+          onChange={e => setQuery(e.target.value)} />
+        <Field label="查看成員">
+        <select value={ownerId || ""} onChange={e=>{openEditor(null); setSelected(e.target.value); setMemberView(null);}}>
           <option value="">我的角色</option>
-          {data.users.filter(u=>u.id!==data.me.id).map(u=><option key={u.id} value={u.id}>
+          {data.users.filter(u=>u.id!==data.me.id && (u.id===ownerId || [u.nickname,u.username].some(v=>v?.toLowerCase().includes(query.trim().toLowerCase())))).map(u=><option key={u.id} value={u.id}>
             {u.nickname ? `${u.nickname}（${u.username}）` : u.username}
           </option>)}
         </select>
-      </Field>}
+      </Field></>}
       <div className="personal-toolbar">
         <div className="compact-reset">
           <span>
@@ -103,7 +107,13 @@ export default function Characters({
           </span>
           <small>台灣時間</small>
         </div>
-        {own && <PlayTimesEditor isSaving={isSaving} memberId={data.me.id} days={data.me.playTimes} mutate={mutate} />}
+        {(own || visible?.characters) && <PlayTimesEditor key={ownerId || data.me.id} isSaving={isSaving}
+          memberId={ownerId || data.me.id} days={own ? data.me.playTimes : visible.playTimes}
+          mutate={async (type, payload, message) => {
+            const result = await mutate(type, ownerId ? {...payload,ownerId} : payload, message);
+            if (result && ownerId) setMemberView(view => view?.ownerId === ownerId ? {...view,playTimes:payload.days} : view);
+            return result;
+          }} />}
         {own && <Button onClick={() => setGuideOpen(true)}>
           <BookOpen size={16} />
           使用指南
@@ -282,7 +292,7 @@ export default function Characters({
                 }
               />
             </fieldset>
-            {own && editing.id && (
+            {editing.id && (
               <Button
                 type="button"
                 disabled={
@@ -290,16 +300,18 @@ export default function Characters({
                 }
                 onClick={async () => {
                   if (
-                    (await ask("確定刪除此角色？")) &&
+                    (await ask(`確定刪除${own ? "自己" : name}的角色「${editing.name}」？`)) &&
                     (await mutate(
                       "character.delete",
                       { id: editing.id },
                       "角色已刪除",
                     ))
-                  )
+                  ) {
+                    if (!own) setAttempt(n => n + 1);
                     setEditing((current) =>
                       current?.id === editing.id ? null : current,
                     );
+                  }
                 }}
               >
                 <Trash2 size={16} />
