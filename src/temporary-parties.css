@@ -19,3 +19,9 @@
 .temporary-parties article.raid-card > :is(h2,p,ul) { margin: 0; }
 .temporary-parties article.raid-card ul { padding-inline-start: 1.4em; line-height: 1.85; }
 .temporary-parties article.raid-card > button { justify-self: start; }
+.party-drafts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr));
+  align-items: start;
+  gap: 18px;
+}
