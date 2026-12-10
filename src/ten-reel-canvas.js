@@ -232,6 +232,7 @@ export function createReelPainter(c) {
     const {
       stage, phase, cards, pictures, portrait, cue, clock, revealCount, topIndex, revealed,
     } = frame;
+    const ms = clock * 1000; // revealAt / 阶段时长均为毫秒，这里统一换算
     const width = portrait ? 516 : 1280;
     const height = portrait ? 1540 : 720;
     c.save();
@@ -250,8 +251,8 @@ export function createReelPainter(c) {
     if (cue) {
       cards.forEach((card, i) => {
         const prev = previousTimes[i] ?? -Infinity;
-        previousTimes[i] = clock;
-        if (prev < card.revealAt && clock >= card.revealAt) cue(revealSounds[card.rank]);
+        previousTimes[i] = ms;
+        if (prev < card.revealAt && ms >= card.revealAt) cue(revealSounds[card.rank]);
       });
     }
 
@@ -262,12 +263,12 @@ export function createReelPainter(c) {
       const x = startX + (i % columns) * stepX;
       const y = 110 + Math.floor(i / columns) * stepY;
       const face = revealed || (stage === "revealing" || stage === "climax" || stage === "settle"
-        ? clock >= card.revealAt
+        ? ms >= card.revealAt
         : false);
       if (face) opened++;
 
       const picture = pictures.get(entry?.id);
-      const revealedAge = face ? (revealed ? 1 : Math.max(0, clock - card.revealAt)) : undefined;
+      const revealedAge = face ? (revealed ? 1 : Math.max(0, (ms - card.revealAt) / 1000)) : undefined;
       const isNew = !card.duplicate && card.fragments === card.need;
 
       if (stage === "covered") {
@@ -342,7 +343,7 @@ export function createReelPainter(c) {
         back(0, 0, entry, rank);
       }
       c.restore();
-      revealStars(clock - top.revealAt, rank, color);
+      revealStars(Math.max(0, (ms - top.revealAt) / 1000), rank, color);
       label(entry.name, 0, 116, 24, "#f2f1ea", "center");
       label(levels[rank], 0, 144, 15, color, "center");
       if (!top.duplicate && top.fragments === top.need) {

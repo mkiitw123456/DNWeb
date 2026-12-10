@@ -38,6 +38,7 @@ function enrich(result) {
     revealAt[pos] = t;
     t += REVEAL_INTERVAL[cards[pos].rank];
   });
+  cards.forEach((c, i) => { c.revealAt = revealAt[i]; });
   const climaxStart = t;
   const settleStart = climaxStart + TIMING.climax;
   const top = cards.reduce((m, c) => (c.rank > (m?.rank ?? -1) ? c : m), null);
