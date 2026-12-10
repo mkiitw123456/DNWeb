@@ -1,0 +1,21 @@
+.temporary-parties .raid-card {
+  padding: clamp(16px, 2.5vw, 28px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.temporary-parties .temporary-editor,
+.temporary-parties article.raid-card {
+  display: grid;
+  gap: 14px;
+}
+.temporary-parties .raid-slots {
+  grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr));
+  padding: 0;
+  margin: 0;
+}
+.temporary-parties .raid-slots li { padding: 9px; min-width: 0; }
+.temporary-parties .raid-slots button { white-space: normal; overflow-wrap: anywhere; }
+.temporary-parties .raid-cards { margin-top: 18px; }
+.temporary-parties article.raid-card > :is(h2,p,ul) { margin: 0; }
+.temporary-parties article.raid-card ul { padding-inline-start: 1.4em; line-height: 1.85; }
+.temporary-parties article.raid-card > button { justify-self: start; }

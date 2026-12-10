@@ -42,3 +42,16 @@ test("deletion targets the team's stored IDs even when role names match",async()
     async(path,method)=>calls.push([path,method]));
   assert.deepEqual(calls,[["/channels/channel-a","DELETE"],["/guilds/guild/roles/role-a","DELETE"]]);
 });
+
+test("scheduled guests can occupy seats without a Discord role grant",async()=>{
+  const guest={id:"g",name:"臨時坦",professionId:"paladin"};
+  const state={raidGuests:[guest],dungeons:[{id:"d",name:"海龍"}],characters:[{id:"c",ownerId:"u",raidOptIn:true,name:"會員"}],users:[{id:"u",active:true,discordId:"100000000000000001"}]};
+  const payload={id:"test",dungeonId:"d",characters:["g","c"]};
+  const team=partyDraft(state,payload,"guild");
+  assert.equal(team.members[0].guest,true);
+  assert.equal(team.members[0].professionId,"paladin");
+  assert.throws(()=>partyDraft(state,{...payload,characters:["g","g"]},"guild"));
+  const grants=[];
+  await setupParty({...team,roleId:"r",channelId:"ch"},async()=>{},async path=>grants.push(path));
+  assert.deepEqual(grants,["/guilds/guild/members/100000000000000001/roles/r"]);
+});

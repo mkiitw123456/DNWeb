@@ -22,8 +22,11 @@ export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
   if (!dungeon || !Array.isArray(characters) || characters.length < 2 || characters.length > 8)
     fail("請選副本、一位坦與一至七位隊員");
   if (roleName !== undefined && (typeof roleName !== "string" || !roleName.trim() || roleName.trim().length>100 || /^臨時團-[a-f0-9-]{36}$/i.test(roleName.trim()))) fail("請輸入 1 至 100 字的身分組名稱，避開系統保留名稱");
+  if (new Set(characters).size !== characters.length) fail("同一角色每團限選一次");
   const recipients = new Set();
   const members = characters.map(characterId => {
+    const guest=s.raidGuests?.find(g=>g.id===characterId);
+    if (guest) return {characterId,name:guest.name,professionId:guest.professionId || "",guest:true};
     const c = s.characters.find(c => c.id === characterId && c.raidOptIn === true);
     const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
     if (!owner) fail("角色未開啟公會安排或帳號已停用");
@@ -37,7 +40,7 @@ export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
 
 const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,roleName:t.roleName || "臨時團-"+t.id,
   professions:t.members.map(m=>m.professionId || ""),characterIds:t.members.map(m=>m.characterId),
-  members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
+  guests:t.members.map(m=>m.guest===true),members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
 async function discord(route,method="GET",body) {
   const r = await fetch("https://discord.com/api/v10"+route,{method,redirect:"error",
     signal:AbortSignal.timeout(6000),headers:{Authorization:"Bot "+process.env.DISCORD_BOT_TOKEN,"Content-Type":"application/json"},
@@ -79,6 +82,7 @@ export async function setupParty(team,save,request=discord) {
   }
   const failures=[];
   for (const m of team.members) {
+    if (m.guest) continue;
     try {await request(guild+"/members/"+m.discordId+"/roles/"+team.roleId,"PUT");}
     catch(e) {failures.push(m.name+"："+e.message);}
   }
@@ -102,13 +106,14 @@ async function loadDraft(payload,guild) {
     const {rows:[row]}=await c.query(`select
       (select jsonb_agg(jsonb_build_object('id',d->'id','name',d->'name')) from jsonb_array_elements(body->'dungeons') d where d->>'id'=$1) as dungeons,
       picked.characters,
+      (select jsonb_agg(g) from jsonb_array_elements(body->'raidGuests') g where g->>'id'=any($2::text[])) as guests,
       (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','discordId',u->'discordId'))
        from jsonb_array_elements(body->'users') u where u->>'id'=any(picked.owners)) as users
       from documents cross join lateral (select array_agg(ch->>'ownerId') as owners,
         jsonb_agg(jsonb_build_object('id',ch->'id','name',ch->'name','professionId',ch->'professionId','ownerId',ch->'ownerId','raidOptIn',ch->'raidOptIn')) as characters
         from jsonb_array_elements(body->'characters') ch where ch->>'id'=any($2::text[])) picked
       where path='dnweb/state'`,[payload.dungeonId,payload.characters]);
-    return partyDraft({dungeons:row?.dungeons || [],characters:row?.characters || [],users:row?.users || []},payload,guild);
+    return partyDraft({raidGuests:row?.guests || [],dungeons:row?.dungeons || [],characters:row?.characters || [],users:row?.users || []},payload,guild);
   });
 }
 
