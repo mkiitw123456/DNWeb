@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {partyDraft,setupParty} from "../server/temporary-parties.js";
+import {partyDraft,setupParty,removeParty} from "../server/temporary-parties.js";
 
 test("an undated party requires a tank, distinct linked members and opted-in characters",()=>{
   const s={dungeons:[{id:"d",name:"海龍"}],users:[1,2].map(i=>({id:"u"+i,discordId:"10000000000000000"+i,active:true})),
@@ -15,7 +15,7 @@ test("an undated party requires a tank, distinct linked members and opted-in cha
   assert.throws(()=>create(["c1","c2"]));
 });
 test("creates the channel private from the first request and reuses resources after a failed role grant",async()=>{
-  const team={id:"test",guildId:"guild",title:"海龍",members:[{name:"坦",discordId:"a"},{name:"隊員",discordId:"b"}]};
+  const team={id:"test",guildId:"guild",title:"海龍",roleName:"海龍一車",members:[{name:"坦",discordId:"a"},{name:"隊員",discordId:"b"}]};
   const calls=[];
   let missing=true;
   async function request(path,method="GET",body){
@@ -30,7 +30,15 @@ test("creates the channel private from the first request and reuses resources af
   missing=false;
   await setupParty(team,save,request);
   assert.equal(calls.filter(x=>x.method==="POST").length,2);
+  assert.deepEqual(calls.filter(x=>x.method==="PATCH").map(x=>[x.path,x.body.name]),[["/guilds/guild/roles/role","海龍一車"]]);
   const channel=calls.find(x=>x.body?.permission_overwrites);
   assert.ok(channel.body.permission_overwrites.some(p=>p.id==="guild" && p.deny==="1024"));
   assert.ok(channel.body.permission_overwrites.some(p=>p.id==="role" && (Number(p.allow)&3072)===3072));
+});
+
+test("deletion targets the team's stored IDs even when role names match",async()=>{
+  const calls=[];
+  await removeParty({guildId:"guild",channelId:"channel-a",roleId:"role-a",roleName:"同名小隊"},
+    async(path,method)=>calls.push([path,method]));
+  assert.deepEqual(calls,[["/channels/channel-a","DELETE"],["/guilds/guild/roles/role-a","DELETE"]]);
 });

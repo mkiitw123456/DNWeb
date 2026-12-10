@@ -3,8 +3,23 @@ import {apiRequest} from "./api.js";
 import {Button,Heading,Field} from "./ui.jsx";
 import {CharacterPicker} from "./Raids.jsx";
 
-export default function TemporaryParties({data}) {
-  const [teams,setTeams]=useState([]),[draft,setDraft]=useState(null),[picker,setPicker]=useState(null);
+export default function TemporaryParties({data,ask}) {
+  const storageKey="ddstar.temporaryPartyDraft."+data.me.id;
+  const [teams,setTeams]=useState([]),[picker,setPicker]=useState(null);
+  const [draft,updateDraft]=useState(()=>{
+    try {
+      const saved=JSON.parse(localStorage.getItem(storageKey));
+      if (saved?.id && Array.isArray(saved.slots) && saved.slots.length===8) return saved;
+    } catch {}
+    return null;
+  });
+  function setDraft(next) {
+    updateDraft(next);
+    try {
+      if(next) localStorage.setItem(storageKey,JSON.stringify(next));
+      else localStorage.removeItem(storageKey);
+    } catch {setError("瀏覽器無法保存草稿，關閉頁面前請先完成建立。");}
+  }
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[guildOwners,setOwners]=useState(new Set());
   useEffect(()=>{
     let live=true;
@@ -22,25 +37,32 @@ export default function TemporaryParties({data}) {
     finally {setBusy(false);}
   }
   const roster=data.roster || [];
+  function jobIcon(professionId) {
+    const job=data.professions?.find(p=>p.id===professionId);
+    return job?.icon ? <img className="raid-job-icon" width="24" height="24" style={{verticalAlign:"middle"}} src={job.icon} alt={job.name} title={job.name}/> : null;
+  }
   return <>
     <Heading title="臨時組隊" description="排好坦和隊員後，團員可到專屬 Discord 文字頻道約時間。" />
     {error && <p role="alert" className="error">{error}</p>}
     {draft ? <section className="raid-card">
+      <Field label="Discord 身分組名稱" maxLength={100} placeholder="例如：海龍拓荒一車" value={draft.roleName || ""} disabled={busy} onChange={e=>setDraft({...draft,roleName:e.target.value})}/>
       <Field label="副本"><select value={draft.dungeonId} disabled={busy} onChange={e=>setDraft({...draft,dungeonId:e.target.value})}>
         {data.dungeons.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
       </select></Field>
       <ol className="raid-slots">{draft.slots.map((id,i)=><li key={i}>
-        <Button disabled={busy} onClick={()=>setPicker(i)}>{i===0?"帶隊坦":"隊員 "+i} · {roster.find(c=>c.id===id)?.name || "選擇角色"}</Button>
+        <Button disabled={busy} onClick={()=>setPicker(i)}>{i===0?"帶隊坦":"隊員 "+i} · {jobIcon(roster.find(c=>c.id===id)?.professionId)} {roster.find(c=>c.id===id)?.name || "選擇角色"}</Button>
         {id && <Button disabled={busy} onClick={()=>setDraft({...draft,slots:draft.slots.map((v,j)=>j===i?null:v)})}>移除</Button>}
       </li>)}</ol>
-      <div className="form-actions"><Button disabled={busy} onClick={()=>setDraft(null)}>取消</Button>
-        <Button primary disabled={busy || !draft.dungeonId || !draft.slots[0] || !draft.slots.slice(1).some(Boolean)}
-          onClick={()=>submit("temporaryParty.create",{id:draft.id,dungeonId:draft.dungeonId,characters:draft.slots.filter(Boolean)})}>{busy?"建立中…":"建立小隊與頻道"}</Button></div>
-    </section> : <Button primary disabled={!data.dungeons.length} onClick={()=>{setError("");setDraft({id:crypto.randomUUID(),dungeonId:data.dungeons[0].id,slots:Array(8).fill(null)});}}>建立小隊</Button>}
-    <div className="raid-cards">{teams.map(t=><article className="raid-card" key={t.id}><h2>{t.title}</h2>
-      <p>帶隊坦 · {t.members[0]}</p><p>隊員 · {t.members.slice(1).join("、")}</p>
+      <div className="form-actions"><Button disabled={busy} onClick={async()=>{if(await ask("確定捨棄這份組隊草稿？")) setDraft(null);}}>捨棄草稿</Button>
+        <Button primary disabled={busy || !draft.roleName?.trim() || !draft.dungeonId || !draft.slots[0] || !draft.slots.slice(1).some(Boolean)}
+          onClick={()=>submit("temporaryParty.create",{id:draft.id,roleName:draft.roleName.trim(),dungeonId:draft.dungeonId,characters:draft.slots.filter(Boolean)})}>{busy?"建立中…":"建立小隊與頻道"}</Button></div>
+    </section> : <Button primary disabled={!data.dungeons.length} onClick={()=>{setError("");setDraft({id:crypto.randomUUID(),roleName:"",dungeonId:data.dungeons[0].id,slots:Array(8).fill(null)});}}>建立小隊</Button>}
+    <div className="raid-cards">{teams.map(t=><article className="raid-card" key={t.id}><h2>{t.title}</h2><p>身分組 · {t.roleName}</p>
+      <ul>{t.members.map((name,i)=><li key={i}>{i===0?"帶隊坦":"隊員"} · {jobIcon(t.professions?.[i] || roster.find(c=>c.id===t.characterIds?.[i])?.professionId)} {name}</li>)}</ul>
       {t.url && <a href={t.url} target="_blank" rel="noreferrer">開啟 Discord 頻道</a>}
-      {t.status!=="ready" && <><p role="status">{t.error || "正在建立小隊"}</p><Button disabled={busy} onClick={()=>submit("temporaryParty.retry",{id:t.id})}>重試建立</Button></>}
+      {t.status==="deleting" && <p role="status">{t.error || "正在刪除小隊"}</p>}
+      <Button disabled={busy} onClick={async()=>{if(await ask("刪除「"+(t.roleName || t.title)+"」？小隊專屬的 Discord 身分組、頻道與頻道內訊息都會一併刪除。",{yes:"刪除",no:"取消"})) await submit("temporaryParty.delete",{id:t.id});}}>{t.status==="deleting"?"重試刪除":"刪除小隊"}</Button>
+      {t.status!=="ready" && t.status!=="deleting" && <><p role="status">{t.error || "正在建立小隊"}</p><Button disabled={busy} onClick={()=>submit("temporaryParty.retry",{id:t.id})}>重試建立</Button></>}
     </article>)}</div>
     {draft && picker!==null && <CharacterPicker unscheduled data={data} guildOwners={guildOwners} available={roster}
       availability={()=>({remaining:1})} slots={draft.slots} index={picker} onClose={()=>setPicker(null)}

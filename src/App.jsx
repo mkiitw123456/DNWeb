@@ -646,7 +646,7 @@ export default function App() {
                     memberCharacterSaved={memberCharacterSaved}
                   />
                 ) : page === "temporaryParties" && data.me.admin ? (
-                  <TemporaryParties data={data} />
+                  <TemporaryParties key={data.me.id} data={data} ask={ask} />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />
                 ) : page === "admin" && data.me.admin ? (

@@ -17,10 +17,11 @@ async function parties(update) {
   return transact(s => update(s.temporaryParties ||= []));
 }
 
-export function partyDraft(s,{id,dungeonId,characters},guildId) {
+export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
   const dungeon = s.dungeons.find(d => d.id === dungeonId);
   if (!dungeon || !Array.isArray(characters) || characters.length < 2 || characters.length > 8)
     fail("請選副本、一位坦與一至七位隊員");
+  if (roleName !== undefined && (typeof roleName !== "string" || !roleName.trim() || roleName.trim().length>100 || /^臨時團-[a-f0-9-]{36}$/i.test(roleName.trim()))) fail("請輸入 1 至 100 字的身分組名稱，避開系統保留名稱");
   const recipients = new Set();
   const members = characters.map(characterId => {
     const c = s.characters.find(c => c.id === characterId && c.raidOptIn === true);
@@ -29,17 +30,22 @@ export function partyDraft(s,{id,dungeonId,characters},guildId) {
     if (!/^\d{17,20}$/.test(owner.discordId || "")) fail(c.name+" 尚未綁定 Discord");
     if (recipients.has(owner.discordId)) fail("同一成員每團限選一個角色");
     recipients.add(owner.discordId);
-    return {characterId,name:c.name,discordId:owner.discordId};
+    return {characterId,name:c.name,professionId:c.professionId || "",discordId:owner.discordId};
   });
-  return {id,dungeonId,title:dungeon.name,members,guildId,createdAt:Date.now(),status:"pending"};
+  return {id,dungeonId,title:dungeon.name,roleName:roleName?.trim() || "",members,guildId,createdAt:Date.now(),status:"pending"};
 }
 
-const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,
+const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,roleName:t.roleName || "臨時團-"+t.id,
+  professions:t.members.map(m=>m.professionId || ""),characterIds:t.members.map(m=>m.characterId),
   members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
 async function discord(route,method="GET",body) {
   const r = await fetch("https://discord.com/api/v10"+route,{method,redirect:"error",
     signal:AbortSignal.timeout(6000),headers:{Authorization:"Bot "+process.env.DISCORD_BOT_TOKEN,"Content-Type":"application/json"},
     ...(body && {body:JSON.stringify(body)})});
+  if (method==="DELETE" && r.status===404) {
+    const details=await r.json().catch(()=>({}));
+    if ([10003,10011].includes(details.code)) return null;
+  }
   if (!r.ok) throw Error(r.status===429 ? "Discord 忙碌中，請稍後重試" : "Discord 操作失敗（"+r.status+"），請檢查權限或成員是否仍在伺服器");
   return r.status===204 ? null : r.json();
 }
@@ -53,6 +59,10 @@ export async function setupParty(team,save,request=discord) {
     role ||= await request(guild+"/roles","POST",{name,permissions:"0",mentionable:false});
     await save({roleId:role.id});
     team.roleId=role.id;
+  }
+  if (team.roleName && !team.roleNamed) {
+    await request(guild+"/roles/"+team.roleId,"PATCH",{name:team.roleName});
+    await save({roleNamed:true});
   }
   if (!team.channelId) {
     const topic="DDStar 臨時組隊 "+team.id;
@@ -75,6 +85,15 @@ export async function setupParty(team,save,request=discord) {
   if (failures.length) throw Error(failures.join("；"));
 }
 
+export async function removeParty(team,request=discord) {
+  const guild="/guilds/"+team.guildId;
+  // A previous create may have reached Discord just before its ID was saved.
+  const channelId=team.channelId || (await request(guild+"/channels")).find(c=>c.type===0 && c.topic==="DDStar 臨時組隊 "+team.id)?.id;
+  const roleId=team.roleId || (await request(guild+"/roles")).find(r=>!r.managed && r.permissions==="0" && r.name==="臨時團-"+team.id)?.id;
+  if(channelId) await request("/channels/"+channelId,"DELETE");
+  if(roleId) await request(guild+"/roles/"+roleId,"DELETE");
+}
+
 async function loadDraft(payload,guild) {
   if (!usePostgres()) return readState(s=>partyDraft(s,payload,guild));
   if (!Array.isArray(payload.characters) || payload.characters.length>8 ||
@@ -86,7 +105,7 @@ async function loadDraft(payload,guild) {
       (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','discordId',u->'discordId'))
        from jsonb_array_elements(body->'users') u where u->>'id'=any(picked.owners)) as users
       from documents cross join lateral (select array_agg(ch->>'ownerId') as owners,
-        jsonb_agg(jsonb_build_object('id',ch->'id','name',ch->'name','ownerId',ch->'ownerId','raidOptIn',ch->'raidOptIn')) as characters
+        jsonb_agg(jsonb_build_object('id',ch->'id','name',ch->'name','professionId',ch->'professionId','ownerId',ch->'ownerId','raidOptIn',ch->'raidOptIn')) as characters
         from jsonb_array_elements(body->'characters') ch where ch->>'id'=any($2::text[])) picked
       where path='dnweb/state'`,[payload.dungeonId,payload.characters]);
     return partyDraft({dungeons:row?.dungeons || [],characters:row?.characters || [],users:row?.users || []},payload,guild);
@@ -96,20 +115,23 @@ async function loadDraft(payload,guild) {
 export async function temporaryPartyAction(type,p,viewer) {
   if (!viewer.admin) fail("僅管理員可編排小隊",403);
   if (type==="temporaryParty.state") return {teams:(await parties()).map(view).reverse()};
-  if (!["temporaryParty.create","temporaryParty.retry"].includes(type) || !/^[a-f0-9-]{36}$/i.test(p.id || "")) fail("小隊資料不符");
+  if (!["temporaryParty.create","temporaryParty.retry","temporaryParty.delete"].includes(type) || !/^[a-f0-9-]{36}$/i.test(p.id || "")) fail("小隊資料不符");
   const guild=process.env.DISCORD_GUILD_ID;
   if (!guild || !process.env.DISCORD_BOT_TOKEN) fail("缺少 Discord Bot 設定");
+  const deleting=type==="temporaryParty.delete";
   const draft=type==="temporaryParty.create" ? await loadDraft(p,guild) : null;
   const attempt=randomUUID();
   const team=await parties(teams=>{
     let t=teams.find(t=>t.id===p.id);
     if (!t) {
+      if (deleting) return null;
       if (!draft) fail("找不到小隊",404);
       t=draft; teams.push(t);
     }
-    if (t.status==="ready") return {...t};
+    if (!deleting && t.status==="deleting") fail("請重試刪除小隊",409);
+    if (!deleting && t.status==="ready") return {...t};
     if (t.lease>Date.now()) fail("小隊建立中，請稍後查看",409);
-    Object.assign(t,{attempt,lease:Date.now()+120000,status:"pending",error:""});
+    Object.assign(t,{attempt,lease:Date.now()+120000,status:deleting?"deleting":"pending",error:""});
     return {...t};
   });
   const save=patch=>parties(teams=>{
@@ -117,7 +139,15 @@ export async function temporaryPartyAction(type,p,viewer) {
     if (t.attempt!==attempt) fail("小隊正在由其他操作更新",409);
     Object.assign(t,patch);
   });
-  if (team.status!=="ready") {
+  if (deleting && team) {
+    try {
+      await removeParty(team);
+      await parties(teams=>{
+        const i=teams.findIndex(t=>t.id===team.id && t.attempt===attempt);
+        if(i>=0) teams.splice(i,1);
+      });
+    } catch(e){await save({status:"deleting",lease:0,error:e.message});}
+  } else if (team && team.status!=="ready") {
     try {await setupParty(team,save); await save({status:"ready",lease:0});}
     catch(e){await save({status:"failed",error:e.message,lease:0});}
   }
