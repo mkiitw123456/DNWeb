@@ -56,7 +56,8 @@ function MemberCard({ member, professions, subtitle, guildOwners, nickname }) {
     </span>
   );
 }
-function CharacterPicker({
+export function CharacterPicker({
+  unscheduled = false,
   guildOwners,
   data,
   available,
@@ -130,7 +131,7 @@ function CharacterPicker({
         }}
       />
       <p className="hint">
-        {onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "顯示本週此副本已用 0 場、已開啟公會安排的角色。已排班的角色也會列出。"}
+        {unscheduled ? "同一帳號每團限選一位角色。第一席為帶隊坦。" : onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "顯示本週此副本已用 0 場、已開啟公會安排的角色。已排班的角色也會列出。"}
       </p>
       <div className="roster-search-results">
         {guests.map(c => (
@@ -140,7 +141,7 @@ function CharacterPicker({
           </button>
         ))}
         {groups.flatMap((u) => {
-          const schedule = playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
+          const schedule = !unscheduled && playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
           const Row = onPick ? "button" : "div";
           return u.characters.map((c) => {
@@ -159,7 +160,7 @@ function CharacterPicker({
                 member={c}
                 professions={data.professions}
                 subtitle={
-                  reservedBy ||
+                  unscheduled ? (chosenOwners.has(u.id) ? "已在團內" : "") : reservedBy ||
                   "剩 " +
                     remaining +
                     " 場" +

@@ -26,6 +26,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
 import { guildPanel, linkedGuildUsers, savePlayTimes, saveRaidSeat } from "./postgres-raids.js";
+import { temporaryPartyAction } from "./temporary-parties.js";
 import { readState, transact } from "./store.js";
 import { findEditorCreate, rememberEditorCreate } from "./editor-creates.js";
 import {
@@ -347,6 +348,7 @@ export default async function handler(req, res) {
       if (!limitedMemberActions.has(type)) fail("此功能限 DDS VIP 使用",403);
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
+    if (type.startsWith("temporaryParty.")) return res.status(200).json(await temporaryPartyAction(type,payload,viewer));
     if (type === "engagement.state") {
       if (!viewer.admin) fail("僅管理員可查看活躍度",403);
       return res.status(200).json(await engagementReport(viewer));

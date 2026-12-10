@@ -35,6 +35,7 @@ const Casino = lazy(() => import("./Casino.jsx"));
 const Racecourse = lazy(() => import("./Racecourse.jsx"));
 const Characters = lazy(() => import("./Characters.jsx"));
 const Admin = lazy(() => import("./Admin.jsx"));
+const TemporaryParties = lazy(() => import("./TemporaryParties.jsx"));
 const Raids = lazy(() => import("./Raids.jsx"));
 import Lobby from "./Lobby.jsx";
 
@@ -502,6 +503,7 @@ export default function App() {
     ["characters", "角色資訊", UsersRound],
     ["competitions", "比賽", Trophy],
     ["raids", "出團排班", CalendarDays],
+    ...(data.me.admin ? [["temporaryParties", "臨時組隊", UsersRound]] : []),
   ];
   return (
     <FormErrorContext.Provider value={error}>
@@ -643,6 +645,8 @@ export default function App() {
                     change={characterSaves.change}
                     memberCharacterSaved={memberCharacterSaved}
                   />
+                ) : page === "temporaryParties" && data.me.admin ? (
+                  <TemporaryParties data={data} />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />
                 ) : page === "admin" && data.me.admin ? (
