@@ -33,12 +33,13 @@ export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
     if (!/^\d{17,20}$/.test(owner.discordId || "")) fail(c.name+" 尚未綁定 Discord");
     if (recipients.has(owner.discordId)) fail("同一成員每團限選一個角色");
     recipients.add(owner.discordId);
-    return {characterId,name:c.name,professionId:c.professionId || "",discordId:owner.discordId};
+    return {characterId,ownerId:owner.id,name:c.name,professionId:c.professionId || "",discordId:owner.discordId};
   });
   return {id,dungeonId,title:dungeon.name,roleName:roleName?.trim() || "",members,guildId,createdAt:Date.now(),status:"pending"};
 }
 
 const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,roleName:t.roleName || "臨時團-"+t.id,
+  ownerIds:t.members.map(m=>m.ownerId || null),discordIds:t.members.map(m=>m.discordId || null),
   professions:t.members.map(m=>m.professionId || ""),characterIds:t.members.map(m=>m.characterId),
   guests:t.members.map(m=>m.guest===true),members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
 async function discord(route,method="GET",body) {
@@ -131,6 +132,12 @@ export async function temporaryPartyAction(type,p,viewer) {
     if (!t) {
       if (deleting) return null;
       if (!draft) fail("找不到小隊",404);
+      for (const existing of teams) {
+        const conflict=draft.members.find(m=>existing.members.some(other=>
+          other.characterId===m.characterId || (m.ownerId && other.ownerId===m.ownerId) ||
+          (m.discordId && other.discordId===m.discordId)));
+        if (conflict) fail(conflict.name+" 已排在「"+(existing.roleName || existing.title)+"」",409);
+      }
       t=draft; teams.push(t);
     }
     if (!deleting && t.status==="deleting") fail("請重試刪除小隊",409);

@@ -45,11 +45,43 @@ export default function TemporaryParties({data,ask}) {
       const changed=r.teams.find(t=>t.id===p.id);
       setTeams(list=>changed ? [changed,...list.filter(t=>t.id!==p.id)] : list.filter(t=>t.id!==p.id));
       if(type==="temporaryParty.create" && changed) removeDraft(p.id);
-    } catch(e){setError(e.message);}
+    } catch(e){
+      setError(e.message);
+      if (e.status===409) {
+        try {setTeams((await apiRequest("temporaryParty.state")).teams);} catch {}
+      }
+    }
     finally {pending.current.delete(p.id);setBusyIds(new Set(pending.current));}
   }
   const pickedDraft=drafts.find(d=>d.id===picker?.draftId);
   const roster=[...(data.roster || []),...(data.raidGuests || []).map(g=>({...g,guest:true,ownerId:g.id}))];
+  const characters=new Map(roster.map(c=>[c.id,c]));
+  const discordByOwner=new Map((data.users || []).map(u=>[u.id,u.discordId]));
+  const reservations=new Map();
+  function reserve(id,owner,discord,teamId,label) {
+    const keys=["character:"+id];
+    if (owner) keys.push("owner:"+owner);
+    if (discord) keys.push("discord:"+discord);
+    for (const key of keys) {
+      if (!reservations.has(key)) reservations.set(key,new Map());
+      reservations.get(key).set(teamId,label);
+    }
+  }
+  for (const t of teams) t.characterIds?.forEach((id,i)=>
+    reserve(id,t.ownerIds?.[i] || characters.get(id)?.ownerId,t.discordIds?.[i],t.id,t.roleName || t.title));
+  drafts.forEach((d,n)=>d.slots.filter(Boolean).forEach(id=>{
+    const owner=characters.get(id)?.ownerId;
+    reserve(id,owner,discordByOwner.get(owner),d.id,(d.roleName || "").trim() || "小隊草稿 "+(n+1));
+  }));
+  function conflictReason(id,draftId) {
+    const owner=characters.get(id)?.ownerId;
+    for (const key of ["character:"+id,"owner:"+owner,"discord:"+discordByOwner.get(owner)]) {
+      for (const [team,label] of reservations.get(key) || []) {
+        if (team!==draftId) return "已排在「"+label+"」";
+      }
+    }
+    return "";
+  }
   function openEditor() {
     const id=crypto.randomUUID();
     setError("");
@@ -65,6 +97,7 @@ export default function TemporaryParties({data,ask}) {
     {error && <p role="alert" className="error">{error}</p>}
     <div className="party-drafts">{drafts.map((draft,n)=>{
       const busy=busyIds.has(draft.id);
+      const conflicts=draft.slots.map(id=>id && conflictReason(id,draft.id));
       return <section key={draft.id} id={"party-draft-"+draft.id} className="raid-card temporary-editor">
       <h2>{draft.roleName || "小隊草稿 "+(n+1)}</h2>
       <Field label="Discord 身分組名稱" maxLength={100} placeholder="例如：海龍拓荒一車" value={draft.roleName || ""} disabled={busy} onChange={e=>setDraft({...draft,roleName:e.target.value})}/>
@@ -73,10 +106,11 @@ export default function TemporaryParties({data,ask}) {
       </select></Field>
       <ol className="raid-slots">{draft.slots.map((id,i)=><li key={i}>
         <Button disabled={busy} onClick={()=>setPicker({draftId:draft.id,index:i})}>{i===0?"帶隊坦":"隊員 "+i} · {jobIcon(roster.find(c=>c.id===id)?.professionId)} {roster.find(c=>c.id===id)?.name || "選擇角色"}</Button>
+        {conflicts[i] && <small role="status">{conflicts[i]}</small>}
         {id && <Button disabled={busy} onClick={()=>setDraft({...draft,slots:draft.slots.map((v,j)=>j===i?null:v)})}>移除</Button>}
       </li>)}</ol>
       <div className="form-actions"><Button disabled={busy} onClick={async()=>{if(await ask("確定捨棄這份組隊草稿？")) removeDraft(draft.id);}}>捨棄草稿</Button>
-        <Button primary disabled={busy || !draft.roleName?.trim() || !draft.dungeonId || !draft.slots[0] || !draft.slots.slice(1).some(Boolean)}
+        <Button primary disabled={busy || conflicts.some(Boolean) || !draft.roleName?.trim() || !draft.dungeonId || !draft.slots[0] || !draft.slots.slice(1).some(Boolean)}
           onClick={()=>submit("temporaryParty.create",{id:draft.id,roleName:draft.roleName.trim(),dungeonId:draft.dungeonId,characters:draft.slots.filter(Boolean)})}>{busy?"建立中…":"建立小隊與頻道"}</Button></div>
     </section>;})}</div>
     <div className="raid-cards">{teams.map(t=><article className="raid-card" key={t.id}><h2>{t.title}</h2><p>身分組 · {t.roleName}</p>
@@ -87,7 +121,7 @@ export default function TemporaryParties({data,ask}) {
       {t.status!=="ready" && t.status!=="deleting" && <><p role="status">{t.error || "正在建立小隊"}</p><Button disabled={busyIds.has(t.id)} onClick={()=>submit("temporaryParty.retry",{id:t.id})}>重試建立</Button></>}
     </article>)}</div>
     {pickedDraft && picker && <CharacterPicker unscheduled data={{...data,roster}} guildOwners={guildOwners} available={roster}
-      availability={()=>({remaining:1})} slots={pickedDraft.slots} index={picker.index} onClose={()=>setPicker(null)}
+      availability={c=>{const reservedBy=conflictReason(c.id,pickedDraft.id);return {remaining:reservedBy?0:1,reservedBy};}} slots={pickedDraft.slots} index={picker.index} onClose={()=>setPicker(null)}
       onPick={id=>{setDraft({...pickedDraft,slots:pickedDraft.slots.map((v,i)=>i===picker.index?id:v)});setPicker(null);}}/>}
   </div>;
 }

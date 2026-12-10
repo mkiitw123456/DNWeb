@@ -135,9 +135,10 @@ export function CharacterPicker({
       </p>
       <div className="roster-search-results">
         {guests.map(c => (
-          <button key={c.id} className="member-choice" disabled={chosenOwners.has(c.id)} onClick={() => onPick(c.id)}>
+          <button key={c.id} className="member-choice" disabled={chosenOwners.has(c.id) || (unscheduled && !availability(c).remaining)} onClick={() => onPick(c.id)}>
             <MemberCard member={c} professions={professions} guildOwners={guildOwners} />
             {chosenOwners.has(c.id) && <small>已在團內</small>}
+            {unscheduled && availability(c).reservedBy && <small>{availability(c).reservedBy}</small>}
           </button>
         ))}
         {groups.flatMap((u) => {
@@ -160,7 +161,7 @@ export function CharacterPicker({
                 member={c}
                 professions={data.professions}
                 subtitle={
-                  unscheduled ? (chosenOwners.has(u.id) ? "已在團內" : "") : reservedBy ||
+                  unscheduled ? reservedBy || (chosenOwners.has(u.id) ? "已在團內" : "") : reservedBy ||
                   "剩 " +
                     remaining +
                     " 場" +

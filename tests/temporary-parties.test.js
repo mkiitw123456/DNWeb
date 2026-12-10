@@ -55,3 +55,32 @@ test("scheduled guests can occupy seats without a Discord role grant",async()=>{
   await setupParty({...team,roleId:"r",channelId:"ch"},async()=>{},async path=>grants.push(path));
   assert.deepEqual(grants,["/guilds/guild/members/100000000000000001/roles/r"]);
 });
+
+test("concurrent creates for different characters on the same account reserve just one team",async t=>{
+  const {mkdtemp,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {transact}=await import("../server/store.js");
+  const {temporaryPartyAction}=await import("../server/temporary-parties.js");
+  const dir=await mkdtemp(join(tmpdir(),"party-overlap-"));
+  const env={INITIAL_ADMIN_PASSWORD:"test-admin",LOCAL_DATA_DIR:dir,DDSTAR_DATABASE_URL:"",FIREBASE_SERVICE_ACCOUNT_JSON:"",DISCORD_GUILD_ID:"guild",DISCORD_BOT_TOKEN:"test",VERCEL:""};
+  for(const [key,value] of Object.entries(env)) {
+    const previous=process.env[key];process.env[key]=value;
+    t.after(()=>{if(previous===undefined) delete process.env[key];else process.env[key]=previous;});
+  }
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:503}));
+  await transact(s=>{
+    s.users=[{id:"owner",active:true,discordId:"100000000000000001"}];
+    s.characters=["a","b"].map(id=>({id,name:id,raidOptIn:true,ownerId:"owner"}));
+    s.dungeons=[{id:"d",name:"副本"}];
+    s.raidGuests=["x","y"].map(id=>({id,name:id}));
+  });
+  const requests=[["a","x"],["b","y"]].map((characters,i)=>temporaryPartyAction("temporaryParty.create",
+    {id:crypto.randomUUID(),dungeonId:"d",roleName:"小隊"+i,characters},{admin:true}));
+  const results=await Promise.allSettled(requests);
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  const failure=results.find(r=>r.status==="rejected");
+  assert.equal(failure.reason.status,409);
+  assert.match(failure.reason.message,/已排在「小隊[01]」/);
+});
