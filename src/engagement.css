@@ -6,3 +6,6 @@
 .engagement-scroll th button { background:transparent; color:inherit; border:0; cursor:pointer; padding:.3rem 0; font:inherit; }
 .engagement-scroll th[aria-sort="ascending"],.engagement-scroll th[aria-sort="descending"] { color:var(--accent); }
 .engagement-scroll small {display:block;opacity:.7;}
+.engagement-weight { display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px; margin:16px 0; }
+.engagement-weight label { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.engagement-weight input[type=range] { width:min(240px,60vw); accent-color:var(--accent); padding:0; }

@@ -3,7 +3,7 @@ import { competitionRequest } from "./competition-store.js";
 import { casinoAction, settleCasino } from "./casino.js";
 import { gameAction } from "./guild-games.js";
 import { duelAction, advanceDuels } from "./duels.js";
-import { engagementReport } from "./engagement.js";
+import { engagementReport, saveEngagementWeight } from "./engagement.js";
 import { voiceView } from "./voice-tracking.js";
 import { firebaseUsage } from "./firebase-usage.js";
 import {
@@ -349,6 +349,7 @@ export default async function handler(req, res) {
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
     if (type.startsWith("temporaryParty.")) return res.status(200).json(await temporaryPartyAction(type,payload,viewer));
+    if (type === "engagement.weight") return res.status(200).json(await saveEngagementWeight(viewer,payload.voiceWeight));
     if (type === "engagement.state") {
       if (!viewer.admin) fail("僅管理員可查看活躍度",403);
       return res.status(200).json(await engagementReport(viewer));

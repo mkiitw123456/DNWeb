@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { defaultVoiceWeight, engagementScore } from "../shared/engagement-score.js";
 import { Button } from "./ui.jsx";
 import "./engagement.css";
 
@@ -22,26 +23,48 @@ function cell(row,key,baselineAt) {
 
 export default function Engagement({request,onUnauthorized}) {
   const [data,setData] = useState(null), [error,setError] = useState(""), [busy,setBusy] = useState(true);
+  const [weight,setWeight] = useState(defaultVoiceWeight);
+  const [saved,setSaved] = useState(false);
+  async function saveWeight() {
+    setBusy(true);
+    setError("");
+    try {
+      const result=await request("engagement.weight",{voiceWeight:weight});
+      setData(prev=>({...prev,voiceWeight:result.voiceWeight}));
+      setSaved(true);
+    } catch(e) {
+      setError(e.message);
+      if(e.status===401) onUnauthorized();
+    } finally {setBusy(false);}
+  }
   const [revision,setRevision] = useState(0), [sort,setSort] = useState({key:"score",direction:-1});
   useEffect(() => {
     let live = true;
     setBusy(true);
     setError("");
-    request("engagement.state").then(result => { if (live) setData(result); })
+    request("engagement.state").then(result => { if (live) {setData(result);setWeight(result.voiceWeight ?? defaultVoiceWeight);setSaved(false);} })
       .catch(e => { if (live) { setError(e.message); if(e.status===401) onUnauthorized(); } })
       .finally(() => { if(live) setBusy(false); });
     return () => { live=false; };
   },[request,onUnauthorized,revision]);
-  const rows = useMemo(() => [...(data?.rows || [])].sort((a,b) => {
+  const rows = useMemo(() => (data?.rows || []).map(row=>({...row,score:engagementScore(row,weight)})).sort((a,b) => {
     const x=a[sort.key], y=b[sort.key];
     if ((x==null)!==(y==null)) return x==null ? 1 : -1;
     const diff = sort.key==="name" ? collator.compare(x,y) : (x??0)-(y??0);
     return diff*sort.direction || collator.compare(a.username,b.username);
-  }),[data,sort]);
+  }),[data,sort,weight]);
   return <section className="admin-panel engagement-panel">
     <div className="section-title"><h2>成員活躍度</h2>
       <Button disabled={busy} onClick={() => setRevision(n=>n+1)}>重新整理</Button></div>
-    <p>日均活躍度 ＝（語音小時數 ＋ 五項網頁活動次數）÷ 帳齡天數。註冊當天算一天，十連抽算十次。</p>
+    {data && <div className="engagement-weight">
+      <label>語音 {weight}% ／ 網頁 {100-weight}%
+        <input type="range" aria-label="語音占比" min="0" max="100" value={weight} disabled={busy}
+          onChange={e=>{setWeight(Number(e.target.value));setSaved(false);}} />
+      </label>
+      <Button primary disabled={busy || weight===data.voiceWeight} onClick={saveWeight}>儲存比例</Button>
+      <small role="status">{weight!==data.voiceWeight ? "預覽中，儲存後套用至所有管理員" : saved ? "比例已儲存" : ""}</small>
+    </div>}
+    <p>日均活躍度滿分 100 分。依帳齡計算，日均語音 4 小時拿滿語音分。簽到、餵魚、抽卡、抽籤、冒險各占網頁分數的五分之一，日均抽卡 10 張、其餘各 1 次即達該項上限。</p>
     <p className="muted">「≥」代表舊帳號可確認的最低次數，已清除的紀錄無法回補，日均也可能偏低。缺少建立日期的帳號仍可依各項次數排序。語音尚未綁定或同步時顯示「—」，日均只計網頁活動。</p>
     {data && <p className="muted">Discord 語音最近同步：{data.lastSeen ? new Date(data.lastSeen).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false}) : "等待 Bot 同步"}</p>}
     {error && <p role="alert">{error}</p>}

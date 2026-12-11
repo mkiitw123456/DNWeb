@@ -1,21 +1,31 @@
-import { pgTransaction, usePostgres } from "./postgres.js";
+import { defaultVoiceWeight, engagementScore } from '../shared/engagement-score.js';
+import { pgTransaction, usePostgres, getDoc, putDoc } from "./postgres.js";
 import { activityTransaction } from "./activity-store.js";
-import { readState } from "./store.js";
+import { readState, transact } from "./store.js";
 import { fail } from "./domain.js";
 
 const metrics = ["checkIns", "feedCount", "drawCount", "fortunes", "adventures"];
 const marker = "engagement_baseline_v1";
 
-export function engagementRow(user, member, voice, now) {
+const settingsPath = "dnweb/engagement-settings";
+export async function saveEngagementWeight(viewer, voiceWeight) {
+  if (!viewer.admin) fail("僅管理員可調整活躍度",403);
+  if (!Number.isInteger(voiceWeight) || voiceWeight < 0 || voiceWeight > 100) fail("語音比例須為 0 至 100 的整數");
+  if (usePostgres()) await pgTransaction(c=>putDoc(c,settingsPath,{voiceWeight}));
+  else await transact(s=>{s.engagementVoiceWeight=voiceWeight;});
+  return {voiceWeight};
+}
+
+export function engagementRow(user, member, voice, now, voiceWeight = defaultVoiceWeight) {
   const createdAt = user.createdAt || user.requestedAt || null;
   const taipeiDay = time => Math.floor((time + 8 * 3600000) / 86400000);
   const days = createdAt ? Math.max(1, taipeiDay(now) - taipeiDay(createdAt) + 1) : null;
   const voiceMs = user.discordId && voice?.lastSeen ? Math.max(0,(voice.totals?.[user.discordId] || 0) - (voice.baseline?.[user.discordId] || 0)) : null;
   const counts = Object.fromEntries(metrics.map(key =>
     [key, Number(member?.[key] || 0) + Number(member?.legacyUsage?.[key] || 0)]));
-  const units = Object.values(counts).reduce((a,b) => a+b, (voiceMs || 0)/3600000);
-  return {id:user.id, username:user.username, name:user.nickname || user.username,
-    createdAt, days, voiceMs, ...counts, score:days ? units/days : null};
+  const row = {id:user.id, username:user.username, name:user.nickname || user.username,
+    createdAt, days, voiceMs, ...counts};
+  return {...row, score:engagementScore(row,voiceWeight)};
 }
 
 // Capture surviving legacy evidence once, before the existing retention jobs remove it.
@@ -46,14 +56,15 @@ export async function postgresReport(c, now) {
       left join documents b on b.path='guild_activity/engagement_baseline_v1'
       left join documents v on v.path='guild_activity/voice_tracking' where g.path='dnweb/state'`);
     const baseline = await c.query("select body from documents where path=$1",["guild_activity/"+marker]);
-    return {baselineAt:baseline.rows[0].body.at,lastSeen:rows[0]?.lastSeen || null,rows:rows.map(row =>
-      engagementRow(row,row,{lastSeen:row.lastSeen,totals:{[row.discordId]:row.ms},baseline:{[row.discordId]:row.offset_ms}},now))};
+    const voiceWeight=(await getDoc(c,settingsPath))?.voiceWeight ?? defaultVoiceWeight;
+    return {voiceWeight,baselineAt:baseline.rows[0].body.at,lastSeen:rows[0]?.lastSeen || null,rows:rows.map(row =>
+      engagementRow(row,row,{lastSeen:row.lastSeen,totals:{[row.discordId]:row.ms},baseline:{[row.discordId]:row.offset_ms}},now,voiceWeight))};
 }
 
 export async function engagementReport(viewer, now = Date.now()) {
   if (!viewer.admin) fail("僅管理員可查看活躍度",403);
   if (usePostgres()) return pgTransaction(c => postgresReport(c,now));
-  const users = await readState(s => s.users);
+  const {users,voiceWeight} = await readState(s => ({users:s.users,voiceWeight:s.engagementVoiceWeight ?? defaultVoiceWeight}));
   return activityTransaction(async db => {
     const voice = await db.get("voice_tracking");
     const baselines = new Map();
@@ -82,8 +93,8 @@ export async function engagementReport(viewer, now = Date.now()) {
         member.legacyUsage = baselines.get(user.id);
         db.set(key,member);
       }
-      return engagementRow(user,member,voice && {...voice,baseline:previousBaseline?.voiceBaseline},now);
+      return engagementRow(user,member,voice && {...voice,baseline:previousBaseline?.voiceBaseline},now,voiceWeight);
     }));
-    return {baselineAt:previousBaseline?.at || now,lastSeen:voice?.lastSeen || null,rows};
+    return {voiceWeight,baselineAt:previousBaseline?.at || now,lastSeen:voice?.lastSeen || null,rows};
   },{authenticatedUser:viewer});
 }
