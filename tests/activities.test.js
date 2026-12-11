@@ -554,3 +554,30 @@ test("legacy weekly rankings exclude signed admin edits exactly once and preserv
     assert.deepEqual(current.leaderboard.map(row=>row.memberId),[member.id]);
   }
 });
+
+test("weekly snapshot cuts off at Taipei 09:00 even with a late first viewer; wallet and own standings stay live", async () => {
+  const {activityTransaction} = await import("../server/activity-store.js");
+  const cutoff = Date.parse("2027-01-04T09:00:00+08:00"); // Monday
+  const snapshot = time => activityAction(member,users,"activity.leaderboard.state",{},time);
+  const {week} = activityPeriods(cutoff);
+  const post = {memberId:member.id,week,kind:"participation",createdAt:cutoff,delta:3};
+  await activityTransaction(db => {
+    db.set("week_"+week,{activityPointsOnly:true,members:{
+      [member.id]:{memberId:member.id,points:8,count:2},
+      [other.id]:{memberId:other.id,points:1,count:1},
+    }});
+    db.set("records/ledger/boundary-play",post);
+    db.set("records/ledger/boundary-other",{...post,memberId:other.id,delta:1});
+  });
+  assert.notEqual((await snapshot(cutoff-1)).week,week);
+  const first = await snapshot(cutoff+3600000);
+  assert.deepEqual(first.leaderboard.map(r=>[r.memberId,r.points,r.count]),[[member.id,5,1]]);
+  const live = await activityAction(member,users,"activity.state",{separateRank:true},cutoff+7200000);
+  assert.equal(live.weekly,8);
+  assert.equal(live.weeklyCount,2);
+  assert.equal("leaderboard" in live,false);
+  const summary = await activityAction(member,users,"activity.summary",{separateRank:true},cutoff+7200000);
+  assert.equal("leaderboard" in summary,false);
+  assert.deepEqual(await snapshot(cutoff+86399999),first);
+  assert.deepEqual((await snapshot(cutoff+86400000)).leaderboard.map(r=>r.points),[8,1]);
+});

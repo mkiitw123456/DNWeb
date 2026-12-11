@@ -1,7 +1,18 @@
-import { usePostgres, pgTransaction, guildDoc, getDoc, putDoc } from "./postgres.js";
+import { usePostgres, pgTransaction, getDoc, putDoc, getVersionedDoc } from "./postgres.js";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { assertSourceWritable, firestore, transact } from "./store.js";
 let queue = Promise.resolve();
+function aggregateAfter(records,week,cutoff) {
+  const totals = new Map();
+  for (const r of records) {
+    if (r.week !== week || r.createdAt < cutoff || !["participation","bonus"].includes(r.kind)) continue;
+    const row = totals.get(r.memberId) || {id:r.memberId,points:0,count:0};
+    row.points += r.delta;
+    if (r.kind === "participation") row.count++;
+    totals.set(r.memberId,row);
+  }
+  return [...totals.values()];
+}
 function documentPath(key) {
   // Mirror Firestore path validation in the local adapter too.
   if (
@@ -24,17 +35,30 @@ function checkActivitySession(guild, user) {
 // Independent documents keep growing activity history out of dnweb/state.
 export async function activityTransaction(
   fn,
-  { authenticatedUser, queueAudit, queueChannel, hasNotice } = {},
+  { authenticatedUser, queueAudit, auditTargetId, queueChannel, hasNotice } = {},
 ) {
   if (usePostgres()) return pgTransaction(async c => {
-    const guild = authenticatedUser ? await guildDoc(c) : null;
-    if (authenticatedUser) checkActivitySession(guild, authenticatedUser);
+    if (authenticatedUser) {
+      const {rows} = await c.query(`select u->>'id' as id, u->'active' as active,
+        u->'version' as version, u->'admin' as admin from documents
+        cross join lateral jsonb_array_elements(body->'users') u where path='dnweb/state' and u->>'id'=$1`, [authenticatedUser.id]);
+      checkActivitySession({users:rows}, authenticatedUser);
+    }
     const writes = new Map();
     const result = await fn({
-      get: key => getDoc(c, documentPath(key)),
+      get: key => (key === "config" || key === "aquarium_current") ? getVersionedDoc(c, documentPath(key)) : getDoc(c, documentPath(key)),
       set: (key,value) => writes.set(documentPath(key), value),
       delete: key => writes.set(documentPath(key), null),
       entries: async () => (await c.query("select substring(path from 16) as key,body from documents where starts_with(path,'guild_activity/')")).rows.map(r=>[r.key,r.body]),
+      ownWeek: async (week, id) => (await c.query(
+        "select body->'activityPointsOnly' as migrated,body->'members'->$2::text as entry from documents where path=$1",
+        ["guild_activity/week_"+week,id])).rows[0],
+      sinceCutoff: async (week,cutoff) => (await c.query(
+        `select body->>'memberId' as id,sum((body->>'delta')::int)::int as points,
+          count(*) filter(where body->>'kind'='participation')::int as count from documents
+          where parent='guild_activity/records/ledger' and (body->>'createdAt')::numeric >= $1
+          and body->>'week'=$2 and body->>'kind' in ('participation','bonus') group by body->>'memberId'`,
+        [cutoff,week])).rows,
       weekAdjustments: async week => (await c.query(
         "select body->>'memberId' as \"memberId\", body->'delta' as delta from documents where parent='guild_activity/records/ledger' and body->>'week'=$1 and body->>'kind'='adjustment' and body->>'affectsRanking' is distinct from 'false'", [week]
       )).rows,
@@ -45,7 +69,14 @@ export async function activityTransaction(
       else await putDoc(c,path,value);
     }
     if (!queueAudit) return result;
-    if (!writes.size || (hasNotice && !hasNotice()) || (queueChannel && !guild.discordWebhooks?.[queueChannel])) return {result,jobs:[]};
+    if (!writes.size || (hasNotice && !hasNotice())) return {result,jobs:[]};
+    const {rows:[guild]} = await c.query(`select body->'discordWebhooks' as "discordWebhooks",
+      coalesce(body->'deliveries','[]') as deliveries,
+      array(select jsonb_build_object('id',v->'id','name',v->'name') from jsonb_array_elements(body->'characters') v where v->>'id'=$1) as characters,
+      array(select jsonb_build_object('id',v->'id','username',v->'username') from jsonb_array_elements(body->'users') v where v->>'id'=$1) as users,
+      array(select jsonb_build_object('id',v->'id','dungeonName',v->'dungeonName') from jsonb_array_elements(body->'raids') v where v->>'id'=$1) as raids
+      from documents where path='dnweb/state' and ($2::text is null or coalesce(body->'discordWebhooks'->>$2,'') <> '') for update`, [auditTargetId ?? null,queueChannel ?? null]);
+    if (!guild) return {result,jobs:[]};
     const jobs = queueAudit(guild);
     await c.query("update documents set body=jsonb_set(body,'{deliveries}',$1::jsonb) where path='dnweb/state'",[JSON.stringify(guild.deliveries)]);
     return {result,jobs};
@@ -62,6 +93,9 @@ export async function activityTransaction(
         checkActivitySession(guild, authenticatedUser);
       }
       const result = await fn({
+        sinceCutoff: async (week,cutoff) => aggregateAfter((await tx.get(
+          db.collection("guild_activity/records/ledger").where("createdAt",">=",cutoff)
+        )).docs.map(doc=>doc.data()),week,cutoff),
         weekAdjustments: async week => (await tx.get(
           db.collection("guild_activity/records/ledger").where("week", "==", week)
         )).docs.map(doc => doc.data()).filter(row => row.kind === "adjustment" && row.affectsRanking !== false),
@@ -111,6 +145,8 @@ export async function activityTransaction(
     let dirty = false;
     const result = await fn({
       entries: () => Object.entries(structuredClone(state)),
+      sinceCutoff: async (week,cutoff) => aggregateAfter(Object.entries(state)
+        .filter(([key])=>key.startsWith("records/ledger/")).map(([,r])=>r),week,cutoff),
       weekAdjustments: async week => Object.entries(state)
         .filter(([key, row]) => key.startsWith("records/ledger/") && row.week === week && row.kind === "adjustment" && row.affectsRanking !== false)
         .map(([, row]) => row),

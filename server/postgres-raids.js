@@ -84,6 +84,8 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
   return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid,user.admin).slots[p.index],...meta}}};
 }
 
+// Per-instance, bounded snapshots. PostgreSQL selects the actor on every poll.
+const panels = new Map();
 // The shell already has the rest of the website. Project only the active panel on subsequent reads.
 export async function guildPanel(client, token, page, readOnly = false, ownerId = token.id) {
   if (!["characters","raids"].includes(page)) fail("未知分頁");
@@ -102,9 +104,36 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
         'note',case when a.actor->'admin'='true'::jsonb then c->'note' end, 'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
        from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
-  const {rows:[row]} = await client.query(`select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
-    ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'`, page === "characters" ? [token.id,ownerId] : [token.id]);
-  const user = actor(row,token);
+  const key=JSON.stringify([token.id,token.version,page,readOnly,ownerId]);
+  const cached=panels.get(key);
+  const previous=cached && cached.until>Date.now() ? cached : null;
+  const params=page==="characters"?[token.id,ownerId]:[token.id];
+  const known="$"+(params.length+1)+"::jsonb";
+  const {rows:[snapshot]} = await client.query(`with projection as materialized (
+    select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
+    ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'
+    ), parts as (
+      select k as name,v as item from projection p,
+        jsonb_each(to_jsonb(p)-'actor'-'raids') as f(k,v)
+      union all
+      select 'raid:' || (raid->>'id'), raid from projection p,
+        jsonb_array_elements(coalesce(nullif(to_jsonb(p)->'raids','null'::jsonb),'[]'::jsonb)) r(raid)
+      union all
+      select 'order', coalesce(jsonb_agg(raid->>'id' order by ord),'[]'::jsonb) from projection p,
+        jsonb_array_elements(coalesce(nullif(to_jsonb(p)->'raids','null'::jsonb),'[]'::jsonb))
+        with ordinality r(raid,ord)
+    ), signatures as materialized (select name,item,md5(item::text) as hash from parts)
+    select actor, (select jsonb_object_agg(name,hash) from signatures) as hashes,
+      (select jsonb_object_agg(name,item) from signatures where hash is distinct from (${known} ->> name)) as changed
+    from projection`, [...params,JSON.stringify(previous?.hashes || {})]);
+  const user = actor(snapshot,token);
+  const row={}, hashes=snapshot.hashes || {};
+  for (const name of Object.keys(hashes)) {
+    row[name]=Object.hasOwn(snapshot.changed || {},name) ? snapshot.changed[name] : previous.row[name];
+  }
+  if (panels.size>=48) panels.delete(panels.keys().next().value);
+  panels.set(key,{hashes,row,until:Date.now()+300000});
+  const raids=row.order.map(id=>row["raid:"+id]);
   if (page === "characters") {
     if (ownerId !== user.id && !user.admin) fail("僅管理員可查看其他成員",403);
     if (!row.owner) fail("找不到這位成員",404);
@@ -116,7 +145,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
   else {
     const users = row.users || [];
     const active = new Set(users.filter(u=>u.active).map(u=>u.id));
-    Object.assign(panel,{raidGuests:row.guests || [], raids:(row.raids || []).map(r=>raidView({characters,users},r,user.admin)),
+    Object.assign(panel,{raidGuests:row.guests || [], raids:raids.map(r=>raidView({characters,users},r,user.admin)),
       roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }

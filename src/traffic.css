@@ -1,0 +1,18 @@
+.usage-panel{min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+.usage-options,.usage-stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+.usage-options [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.usage-options small{margin-left:auto}
+.usage-stats>div{flex:1 1 155px;padding:16px;border:1px solid var(--border);border-radius:12px}
+.usage-stats strong{display:block;font-size:1.3rem;margin-top:8px}
+.usage-panel small,.usage-note{opacity:.75}
+.usage-note{font-size:.84rem;line-height:1.7}
+.usage-list,.usage-days{overflow:auto;margin:16px 0}
+.usage-list table{width:100%;border-collapse:collapse;white-space:nowrap}
+.usage-list :is(th,td){padding:12px;text-align:right;border-bottom:1px solid var(--border)}
+.usage-list :is(th,td):first-child{text-align:left}
+.usage-list progress{width:80px;height:8px;accent-color:var(--accent)}
+.usage-days{max-height:200px}
+.usage-days>div{display:grid;align-items:center;grid-template-columns:55px 1fr 110px;gap:12px;font-size:.85rem;padding:4px}
+.usage-days i{display:block;height:7px;border-radius:8px;background:var(--accent)}
+.usage-days span:last-child{text-align:right}
+.usage-panel summary{cursor:pointer}

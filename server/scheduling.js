@@ -18,7 +18,7 @@ export function raidView(s, r, admin = false) {
   const { previewReport, ...raid } = r;
   return {
     ...raid,
-    ...(admin && previewReport?.revision === r.revision ? {previewReport:{revision:previewReport.revision, members:previewReport.members}} : {}),
+    ...(admin && previewReport && previewReport.revision === r.revision ? {previewReport:{revision:previewReport.revision, members:previewReport.members}} : {}),
     slots: r.slots.map((slot) => {
       if (!slot || slot.guest) return slot;
       const c = s.characters.find((c) => c.id === slot.characterId);

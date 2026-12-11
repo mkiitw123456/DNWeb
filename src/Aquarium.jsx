@@ -253,13 +253,20 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
   </>;
 }
 
-export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId }) {
+export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, onTankVisible }) {
   const [scene, chooseScene] = useLobbyScenery(memberId);
   if (!aquarium) return null;
-  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene }} />;
+  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene,onTankVisible }} />;
 }
 
-function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene }) {
+function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene,onTankVisible }) {
+  const sceneNode=useRef(null);
+  useEffect(()=>{
+    if (scene !== "aquarium" || !onTankVisible) return;
+    const observer=new IntersectionObserver(([entry])=>onTankVisible(entry.isIntersecting));
+    observer.observe(sceneNode.current);
+    return ()=>{observer.disconnect();onTankVisible(false);};
+  },[scene,onTankVisible]);
   const [meal,setMeal] = useState(null);
   const [mealNotice,setMealNotice] = useState("");
   const [feeding,setFeeding] = useState(false);
@@ -292,7 +299,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const { day, fishCount, capacity, checkedInToday, totalCheckIns } = aquarium;
   const endMeal = useRef(null);
   endMeal.current = () => {
-    if (meal?.day === day && !meal.pending) {
+    if (meal?.day === day && !meal.pending && !meal.remote) {
       const evolved = meal.species.filter((id,i)=>id !== meal.before[i]).map(id=>fishById.get(id)?.name);
       setMealNotice(evolved.length ? `發現了${evolved.join("、")}，已收入你的圖鑑。` : "魚群吃飽了。");
     }
@@ -300,6 +307,16 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   };
   const finishMeal = useCallback(()=>endMeal.current(),[]);
   useEffect(()=>{setMeal(null);setMealNotice("");},[day]);
+  const lastTank=useRef(aquarium);
+  useEffect(()=>{
+    const previous=lastTank.current;
+    lastTank.current=aquarium;
+    if(scene!=="aquarium" || document.hidden || previous.day!==aquarium.day || meal || feedLock.current ||
+        aquarium.feeds <= (previous.feeds ?? 0)) return;
+    // When several events arrive together, only animate known transformations.
+    const before=previous.totalCheckIns===aquarium.totalCheckIns ? previous.species : aquarium.species;
+    setMeal({...aquarium,before,remote:true});
+  },[aquarium,meal,scene]);
   const full = fishCount >= capacity;
   const tank = scene === "aquarium", sky = scene === "sky";
   const motionName = tank ? "魚群" : "星空";
@@ -380,7 +397,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? 25} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
         </div>}
       </div>
-      <div className="aquarium-stage">
+      <div ref={sceneNode} className="aquarium-stage">
         {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />

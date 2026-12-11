@@ -1,4 +1,4 @@
-import { usePostgres } from "./postgres.js";
+import { usePostgres, pgTransaction, guildActor, guildDirectory } from "./postgres.js";
 import { createHash } from "node:crypto";
 import { firestore, readState } from "./store.js";
 import { activityTransaction } from "./activity-store.js";
@@ -38,7 +38,25 @@ function readRoom(db, id) {
 async function roomUpdate(token, { id, revision }) {
   validateRoomId(id);
   let users, room;
-  if (!usePostgres() && process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  if (usePostgres()) {
+    return pgTransaction(async c => {
+      sessionUser([await guildActor(c, token.id)].filter(Boolean), token);
+      // A rename can change the rendered room without changing the room row.
+      // Compare both versions in Postgres before transferring the event history.
+      const {rows:[snapshot]} = await c.query(`
+        with room as (select body, xmin::text as version from documents where path=$1),
+        members as (select coalesce(jsonb_agg(jsonb_build_object('id',u->'id','nickname',u->'nickname',
+          'username',u->'username') order by u->>'id'),'[]') as names
+          from documents cross join room cross join lateral jsonb_array_elements(documents.body->'users') u
+          where path='dnweb/state' and (u->>'id'=room.body->>'ownerId' or exists
+            (select 1 from jsonb_array_elements(room.body->'entries') e where e->>'id'=u->>'id'))),
+        snapshot as (select room.body, members.names, md5(room.version || members.names::text) as revision from room,members)
+        select revision, case when revision is distinct from $2 then body end as room,
+          case when revision is distinct from $2 then names end as users from snapshot`, ["guild_activity/competition_"+id,revision ?? null]);
+      if (!snapshot) return {room:null};
+      return snapshot.room ? {room:competitionRoomView({users:snapshot.users},snapshot.room),revision:snapshot.revision} : {unchanged:true};
+    });
+  } else if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     const db = await firestore();
     const [guild, match] = await Promise.all([db.doc("dnweb/state").get(), readRoom(db, id)]);
     users = guild.get("users") ?? [];
@@ -55,9 +73,12 @@ async function roomUpdate(token, { id, revision }) {
   return current === revision ? { unchanged: true } : { room: view, revision: current };
 }
 
-export async function competitionRequest(token, type, p) {
+export async function competitionRequest(token, type, p, viewer) {
   if (type === "competition.room") return { view: await roomUpdate(token, p), jobs: [] };
-  const { user, users } = await readState((s) => {
+  const { user, users } = usePostgres() ? {
+    user: viewer ?? await pgTransaction(async c => sessionUser([await guildActor(c, token.id)].filter(Boolean), token)),
+    users: ["competition.state","competition.history"].includes(type) ? [] : await pgTransaction(c => guildDirectory(c)),
+  } : await readState((s) => {
     const actor = sessionUser(s.users, token);
     return {
       user: actor,

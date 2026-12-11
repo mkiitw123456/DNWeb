@@ -16,6 +16,7 @@ import {
   raidGuildOwners,
   verifyDiscordMember,
 } from "./discord-members.js";
+import { category, withMeter, enqueue, readTraffic } from "./traffic.js";
 import { waitUntil } from "@vercel/functions";
 import { activityAction, activityView } from "./activities.js";
 import { emojiNamePattern, fetchGuildEmojis } from "./emojis.js";
@@ -23,7 +24,7 @@ import { audit } from "./scheduling.js";
 import { collectionDelivery } from "./collection-notices.js";
 import { claimDeliveries, sendClaimedDeliveries, sendDiscordDM } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { pgTransaction, usePostgres } from "./postgres.js";
+import { pgTransaction, usePostgres, guildActor, guildDirectory, flushTraffic } from "./postgres.js";
 import { saveCharacterFields } from "./postgres-character.js";
 import { guildPanel, linkedGuildUsers, savePlayTimes, saveRaidSeat } from "./postgres-raids.js";
 import { temporaryPartyAction } from "./temporary-parties.js";
@@ -200,11 +201,7 @@ function limitedMemberShell(state) {
 }
 
 async function accessUser(token) {
-  const user = usePostgres() ? await pgTransaction(async c => (await c.query(`select
-      jsonb_build_object('id',u->'id','active',u->'active','admin',u->'admin','discordId',u->'discordId',
-        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname','discordSetupDone',u->'discordSetupDone') as actor
-      from documents cross join lateral jsonb_array_elements(body->'users') u
-      where path='dnweb/state' and u->>'id'=$1 limit 1`,[token.id])).rows[0]?.actor)
+  const user = usePostgres() ? await pgTransaction(c => guildActor(c, token.id))
     : await readState(s=>s.users.find(u=>u.id===token.id));
   if (!user?.active || user.version !== token.version || reviewStatus(user) !== "approved")
     fail("登入已過期，請重新登入",401);
@@ -219,6 +216,15 @@ function pendingCasinoJobs(s) {
   );
 }
 export default async function handler(req, res) {
+  if (!usePostgres()) return dispatch(req,res);
+  const meter={bytes:0,transactions:0,feature:"其他操作"};
+  try {
+    return await withMeter(meter,()=>dispatch(req,res,meter));
+  } finally {
+    if (meter.transactions) background(enqueue(meter,flushTraffic));
+  }
+}
+async function dispatch(req,res,meter) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   try {
@@ -232,6 +238,7 @@ export default async function handler(req, res) {
       typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     const type = req.method === "GET" ? "state" : body.type;
     const payload = body.payload || {};
+    if (meter) meter.feature=category(type,payload,req.url?.includes("bootstrap=1"));
     if (process.env.VERCEL && ["state", "activity.state", "activity.summary", "competition.room", "competition.state"].includes(type))
       console.info("db_usage request", type, req.url?.includes("bootstrap=1") ? "bootstrap" : "");
     if (type === "license.activate") return res.status(200).json(await transact(s => activateLicense(s, payload)));
@@ -299,7 +306,7 @@ export default async function handler(req, res) {
       });
       if (!result) fail("帳號或密碼錯誤", 401);
       background(sendClaimedDeliveries(result.jobs));
-      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
+      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members, Date.now(), payload.separateRank === true || req.url?.includes("separateRank=1"));
       else result.state = limitedMemberShell(result.state);
       cookie(res, result.user);
       return res.status(200).json(result.state);
@@ -349,6 +356,11 @@ export default async function handler(req, res) {
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
     if (type.startsWith("temporaryParty.")) return res.status(200).json(await temporaryPartyAction(type,payload,viewer));
+    if (type === "traffic.state") {
+      if (!viewer.admin) fail("僅管理員可查看流量分析",403);
+      if (!usePostgres()) fail("目前未使用 Supabase",503);
+      return res.status(200).json(await pgTransaction(c=>readTraffic(c)));
+    }
     if (type === "engagement.weight") return res.status(200).json(await saveEngagementWeight(viewer,payload.voiceWeight));
     if (type === "engagement.state") {
       if (!viewer.admin) fail("僅管理員可查看活躍度",403);
@@ -410,7 +422,7 @@ export default async function handler(req, res) {
       }
     }
     if (type.startsWith("competition.")) {
-      const { view, jobs } = await competitionRequest(token, type, payload);
+      const { view, jobs } = await competitionRequest(token, type, payload, viewer);
       if (jobs.length) background(sendClaimedDeliveries(jobs));
       return res.status(200).json(view);
     }
@@ -463,7 +475,14 @@ export default async function handler(req, res) {
       type === "raid.guildMembers.state" ||
       type === "maintenance.retryDeletions"
     ) {
-      const auth = await readState((s) => {
+      const needsDirectory = (["activity.summary","activity.state"].includes(type) && !payload.separateRank) || ["activity.leaderboard.state","activity.quizScores","activity.report","voice.state"].includes(type);
+      const needsTarget = type === "activity.adjust" || type === "activity.balance.state";
+      const auth = usePostgres() ? {
+        user: viewer,
+        users: needsDirectory || needsTarget
+          ? await pgTransaction(c => guildDirectory(c, needsTarget ? [payload.memberId] : null))
+          : [viewer],
+      } : await readState((s) => {
         const user = s.users.find(
           (x) => x.id === token.id && x.active && x.version === token.version,
         );
@@ -649,7 +668,7 @@ export default async function handler(req, res) {
       });
     }
     if (type === "state" && req.url?.includes("bootstrap=1"))
-      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members);
+      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members, Date.now(), payload.separateRank === true || req.url?.includes("separateRank=1"));
       else result.state = limitedMemberShell(result.state);
     if (restricted && result.state?.me &&
         !(type === "profile.discordRequest" && await hasVip(result.user)))

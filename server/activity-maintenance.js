@@ -96,7 +96,9 @@ let running;
 export async function drainUserDeletions() {
   if (running) return running;
   running = (async () => {
-    const jobs = await readState((s) => s.pendingUserDeletions || []);
+    const jobs = usePostgres() ? await pgTransaction(async c => (await c.query(
+      "select body->'pendingUserDeletions' as jobs from documents where path='dnweb/state'"
+    )).rows[0]?.jobs || []) : await readState((s) => s.pendingUserDeletions || []);
     for (const job of jobs) {
       await purgeActivityMember(job.id);
       if (job.discordId)
@@ -134,7 +136,9 @@ export function cleanupDeploymentTest() {
   return deploymentCleanup;
 }
 async function runDeploymentCleanup() {
-  const complete = await readState(
+  const complete = usePostgres() ? await pgTransaction(async c => (await c.query(
+    "select body->'deploymentTestCleanupV1'='true'::jsonb and coalesce(jsonb_array_length(body->'pendingUserDeletions'),0)=0 as done from documents where path='dnweb/state'"
+  )).rows[0]?.done) : await readState(
     (s) => s.deploymentTestCleanupV1 && !s.pendingUserDeletions?.length,
   );
   if (complete) return;

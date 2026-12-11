@@ -29,7 +29,7 @@ export async function trackWrite(type, work) {
 }
 export async function performRequest(type, payload) {
   const response = await fetch(
-    type ? "/api/app" : "/api/app?bootstrap=1",
+    type ? "/api/app" : "/api/app?bootstrap=1&separateRank=1",
     type
       ? {
           method: "POST",
@@ -39,7 +39,7 @@ export async function performRequest(type, payload) {
               ? 20000
               : 35000,
           ),
-          body: JSON.stringify({ type, payload }),
+          body: JSON.stringify({ type, payload: ["activity.summary","activity.state","login"].includes(type) ? {...payload,separateRank:true} : payload }),
         }
       : { credentials: "same-origin", signal: AbortSignal.timeout(15000) },
   );

@@ -210,3 +210,18 @@ test("the fifteenth feed banks a guaranteed evolution until an owned fish is eli
   assert.deepEqual(await feed("feed16"),evo);
   assert.equal((await activityTransaction(db=>db.get("member_"+a.id))).feedProgress,0);
 });
+
+test("watchers receive another member's fish and only a change flag when caught up", async () => {
+  const now=Date.parse("2099-03-12T12:00:00+08:00"), day="2099-03-12";
+  const watch=(known,time)=>activityAction(users[1],users,"activity.summary",{separateRank:true,known},time);
+  const known={day,totalCheckIns:0,feeds:0};
+  assert.equal((await watch(known,now)).unchanged,true);
+  const own=await checkIn(users[0],day,now+1000);
+  const next=await watch(known,now+6000);
+  assert.deepEqual(next.species,own.species);
+  assert.deepEqual(next.owners,[users[0].username]);
+  assert.ok(!("leaderboard" in next));
+  const same=await watch({...known,totalCheckIns:1},now+7000);
+  assert.equal(same.unchanged,true);
+  assert.ok(!("species" in same) && !("owners" in same));
+});

@@ -462,35 +462,68 @@ function rankedLeaderboard(rows, users) {
   });
 }
 
+async function dailyLeaderboard(users, now) {
+  const {day} = dailyActivityPeriods(now);
+  const cutoff = Date.parse(day+"T09:00:00+08:00");
+  const {week} = activityPeriods(cutoff);
+  const key = "ranking_"+day;
+  return activityTransaction(async db => {
+    let snapshot = await db.get(key);
+    if (!snapshot) {
+      const [board,later] = await Promise.all([weeklyBoard(db,week),db.sinceCutoff(week,cutoff)]);
+      // The first visitor can arrive hours after 09:00. Reverse only scores
+      // already included in the live board, never reconstruct a wiped week.
+      const members = structuredClone(board.members);
+      for (const {id,points,count} of later) {
+        const row = members[id];
+        if (!row) continue;
+        row.points -= points;
+        row.count -= count;
+        if (row.count <= 0 && !row.points) delete members[id];
+      }
+      snapshot = {members,expiresAt:cutoff+2*86400000};
+      db.set(key,snapshot);
+    }
+    return {day,week,leaderboard:rankedLeaderboard(rankedRows(snapshot,users),users)};
+  });
+}
+async function ownWeekly(db,week,id) {
+  if (db.ownWeek) {
+    const row = await db.ownWeek(week,id);
+    if (!row || row.migrated) return row?.entry;
+  }
+  return (await weeklyBoard(db,week)).members[id];
+}
+
 let cachedSummary;
-async function lobbySummary(users, now) {
+async function lobbySummary(users, now, separateRank, known) {
   const period = activityPeriods(now);
   const { day } = dailyActivityPeriods(now);
   const key = period.week + "/" + day;
   if (!cachedSummary || cachedSummary.key !== key || now >= cachedSummary.until) {
-    const pending = activityTransaction(async db => Promise.all([
-      weeklyBoard(db, period.week), readAquarium(db,day),
-    ]));
-    const entry = { key, until: now + 60000, pending };
+    const pending = activityTransaction(db => readAquarium(db,day));
+    const entry = { key, until: now + 3000, pending };
     cachedSummary = entry;
-    console.info("db_usage lobby_summary cache_fill docs=2");
+    console.info("db_usage lobby_summary cache_fill docs=1");
     pending.catch(() => { if (cachedSummary === entry) cachedSummary = null; });
   }
-  const [board, aquarium] = await cachedSummary.pending;
+  const aquarium = await cachedSummary.pending;
+  if (separateRank && known?.day === day && known.totalCheckIns === (aquarium?.totalCheckIns ?? 0)
+      && known.feeds === (aquarium?.feeds ?? 0)) return {period,day,unchanged:true};
   return { period, day, totalCheckIns: aquarium?.totalCheckIns || 0,
     feeds: aquarium?.feeds ?? 0, species: aquarium?.species ?? [], owners: aquarium?.owners ?? [],
-    leaderboard: rankedLeaderboard(rankedRows(board, users), users) };
+    ...(separateRank ? {} : {leaderboard:(await dailyLeaderboard(users,now)).leaderboard}) };
 }
-export async function activityView(user, users, now = Date.now()) {
+export async function activityView(user, users, now = Date.now(), separateRank = false) {
   const period = activityPeriods(now);
   const daily = dailyActivityPeriods(now);
   return activityTransaction(
     async (db) => {
-      const [storedConfig, storedMember, today, board, aquarium] = await Promise.all([
+      const [storedConfig, storedMember, today, weekly, aquarium] = await Promise.all([
         db.get("config"),
         db.get(`member_${user.id}`),
         db.get(`day_${keyOf(user.id, daily.day)}`),
-        weeklyBoard(db, period.week),
+        separateRank ? ownWeekly(db,period.week,user.id) : weeklyBoard(db,period.week),
         readAquarium(db,daily.day),
       ]);
       const config = normalizeActivityConfig(
@@ -501,8 +534,7 @@ export async function activityView(user, users, now = Date.now()) {
         storedMember || defaultMember(user.id),
         now,
       );
-      const rows = rankedRows(board, users);
-      const own = rows.find((x) => x.memberId === user.id);
+      const own = separateRank ? weekly : weekly.members[user.id];
       return {
         period,
         timezone: "Asia/Taipei",
@@ -525,7 +557,7 @@ export async function activityView(user, users, now = Date.now()) {
             ),
           ),
         discordUrl: config.discordUrl,
-        leaderboard: rankedLeaderboard(rows, users),
+        ...(separateRank ? {} : {leaderboard:rankedLeaderboard(rankedRows(weekly,users),users)}),
         adminConfig: user.admin ? { ...config, scripts: scriptCatalog(config.events) } : null,
       };
     },
@@ -741,8 +773,9 @@ export async function activityAction(
       { authenticatedUser: user },
     );
   }
-  if (type === "activity.summary") return lobbySummary(users, now);
-  if (type === "activity.state") return activityView(user, users, now);
+  if (type === "activity.leaderboard.state") return dailyLeaderboard(users,now);
+  if (type === "activity.summary") return lobbySummary(users, now,p?.separateRank,p?.known);
+  if (type === "activity.state") return activityView(user, users, now,p?.separateRank);
   if (type === "aquarium.feed") {
     const {day} = dailyActivityPeriods(now);
     if (p.day !== day) fail("魚缸已換日，請重新開啟大廳",409);
@@ -1084,6 +1117,6 @@ export async function activityAction(
       });
       return record;
     },
-    { authenticatedUser: user, queueAudit },
+    { authenticatedUser: user, queueAudit, auditTargetId:p.id },
   );
 }

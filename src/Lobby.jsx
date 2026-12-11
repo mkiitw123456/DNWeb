@@ -1,5 +1,6 @@
 import { encounterMotion } from "./encounterMotion.js";
 import { useStarRewards, STAR_ASSET } from "./StarRewards.jsx";
+import WeeklyRanking from "./WeeklyRanking.jsx";
 import Aquarium from "./Aquarium.jsx";
 import { fishById, fishTiers } from "../shared/fish-catalog.js";
 import useSubmitDialog from "./useSubmitDialog.js";
@@ -11,7 +12,6 @@ import {
   Sparkles,
   BookOpen,
   Map as MapIcon,
-  Trophy,
   ArrowRight,
   Check,
   RefreshCw,
@@ -57,6 +57,7 @@ export default function Lobby({
     [inEncounter, setInEncounter] = useState(false),
     [result, setResult] = useState(null),
     [starBusy, setStarBusy] = useState(false);
+  const [tankVisible,setTankVisible] = useState(false);
   const profile = useSubmitDialog();
   const { hold, collect, release } = useStarRewards();
   const rewardEmblem = useRef(null);
@@ -117,9 +118,10 @@ export default function Lobby({
   }, [data.activity, refresh, handleError]);
   useEffect(() => {
     let live = true, pending = false;
-    let last = Date.now();
-    const focus = async () => {
-      if (pending || lock.current || document.hidden || !data.activity || Date.now() - last < 60000) return;
+    let last = 0;
+    const focus = async (event) => {
+      const interval = tankVisible ? 15000 : 120000;
+      if (pending || lock.current || document.hidden || !data.activity || Date.now() - last < (event ? 1000 : interval - 100)) return;
       pending = true;
       last = Date.now();
       const version = viewRequest.current;
@@ -128,33 +130,37 @@ export default function Lobby({
           await refresh();
           return;
         }
-        const summary = await request("activity.summary");
+        const {day,totalCheckIns,feeds} = data.activity.aquarium;
+        const summary = await request("activity.summary",{known:{day,totalCheckIns,feeds:feeds ?? 0}});
         if (!live || version !== viewRequest.current || lock.current) return;
         const previous = data.activity;
         if (summary.day !== previous.aquarium.day || summary.period.day !== previous.period.day) {
           await refresh();
           return;
         }
-        if ((summary.feeds ?? 0) < (previous.aquarium.feeds ?? 0)) return;
-        const total = Math.max(previous.aquarium.totalCheckIns, summary.totalCheckIns);
-        onActivityChange({ ...previous, leaderboard: summary.leaderboard,
-          aquarium: { ...previous.aquarium, feeds:summary.feeds ?? 0, totalCheckIns: total, fishCount: Math.min(previous.aquarium.capacity, total),
-            owners: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.owners ?? previous.aquarium.owners : previous.aquarium.owners,
-            species: summary.totalCheckIns >= previous.aquarium.totalCheckIns ? summary.species ?? previous.aquarium.species : previous.aquarium.species } });
+        if (summary.unchanged) return;
+        onActivityChange(current => {
+          const tank = current?.aquarium;
+          if (!tank || tank.day !== summary.day || summary.totalCheckIns < tank.totalCheckIns ||
+              summary.feeds < (tank.feeds ?? 0)) return current;
+          return {...current,aquarium:{...tank,totalCheckIns:summary.totalCheckIns,
+            fishCount:Math.min(tank.capacity,summary.totalCheckIns),feeds:summary.feeds,
+            owners:summary.owners,species:summary.species}};
+        });
       } catch (e) {
         if (live) handleError(e);
       } finally { pending = false; }
     };
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
-    const timer = setInterval(focus, 120000);
+    const timer = setInterval(focus, tankVisible ? 15000 : 120000);
     return () => {
       live = false;
       clearInterval(timer);
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
     };
-  }, [data.activity, refresh, request, onActivityChange, handleError]);
+  }, [data.activity, refresh, request, onActivityChange, handleError, tankVisible]);
   useEffect(() => {
     const day = view?.aquarium?.day;
     if (!day) return;
@@ -438,7 +444,7 @@ export default function Lobby({
       )}
       <div className="view-transition" key={tab}>
         {tab === "lobby" && (
-          <Aquarium memberId={data.me.id} aquarium={checkingDay === view.aquarium.day && !view.aquarium.checkedInToday
+          <Aquarium onTankVisible={setTankVisible} memberId={data.me.id} aquarium={checkingDay === view.aquarium.day && !view.aquarium.checkedInToday
             ? { ...view.aquarium, checking: true, checkedInToday: true }
             : view.aquarium}
             constellation={view.constellation} stars={view.member.total}
@@ -545,43 +551,7 @@ export default function Lobby({
                 )}
               </div>
             </section>
-            <aside className="weekly-board" data-tour="leaderboard">
-              <div className="lobby-section-title">
-                <h2>
-                  <Trophy size={18} />
-                  本週星星
-                </h2>
-              </div>
-              <p className="board-subtitle">
-                {view.period.week} 起 · 週一 00:00 換週
-              </p>
-              {view.leaderboard.length ? (
-                <ol>
-                  {view.leaderboard.map((row) => (
-                    <li
-                      key={row.memberId}
-                      className={row.memberId === data.me.id ? "is-me" : ""}
-                    >
-                      <span className="rank">{row.rank}</span>
-                      <div>
-                        <strong>
-                          {(row.memberId === data.me.id && data.me.nickname) || row.name}
-                          {row.memberId === data.me.id ? "（你）" : ""}
-                        </strong>
-                        <small>{row.count} 次參與</small>
-                      </div>
-                      <b>
-                        {row.points}
-                        <small> 顆星星</small>
-                      </b>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="muted">本週尚無參與紀錄。</p>
-              )}
-              <p className="board-note">星星僅供活動參考。</p>
-            </aside>
+            <WeeklyRanking request={request} me={data.me} day={view.aquarium.day}/>
           </div>
         ) : (
           <section className="summary-panel">
