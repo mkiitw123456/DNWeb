@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {partyDraft,setupParty,removeParty} from "../server/temporary-parties.js";
 
-test("an undated party requires a tank, distinct linked members and opted-in characters",()=>{
+test("an undated party permits unlinked members but requires distinct owners and opted-in characters",()=>{
   const s={dungeons:[{id:"d",name:"海龍"}],users:[1,2].map(i=>({id:"u"+i,discordId:"10000000000000000"+i,active:true})),
     characters:[1,2].map(i=>({id:"c"+i,ownerId:"u"+i,raidOptIn:true,name:"角色"+i}))};
   const create=(characters)=>partyDraft(s,{id:"test",dungeonId:"d",characters},"guild");
@@ -12,11 +12,16 @@ test("an undated party requires a tank, distinct linked members and opted-in cha
   s.characters[1].raidOptIn=false;
   assert.throws(()=>create(["c1","c2"]));
   s.characters[1].raidOptIn=true; s.users[1].discordId="";
-  assert.throws(()=>create(["c1","c2"]));
+  assert.equal(create(["c1","c2"]).members[1].discordId,null);
+  s.users[0].discordId="";
+  assert.equal(create(["c1","c2"]).members.length,2);
+  s.characters[1].ownerId="u1";
+  assert.throws(()=>create(["c1","c2"]),/同一成員/);
 });
 test("creates the channel private from the first request and reuses resources after a failed role grant",async()=>{
   const team={id:"test",guildId:"guild",title:"海龍",roleName:"海龍一車",members:[{name:"坦",discordId:"a"},{name:"隊員",discordId:"b"}]};
   const calls=[];
+  team.members.push({name:"未綁定",discordId:null});
   let missing=true;
   async function request(path,method="GET",body){
     calls.push({path,method,body});
@@ -30,6 +35,7 @@ test("creates the channel private from the first request and reuses resources af
   missing=false;
   await setupParty(team,save,request);
   assert.equal(calls.filter(x=>x.method==="POST").length,2);
+  assert.ok(!calls.some(x=>x.path.includes("/members/null/")));
   assert.deepEqual(calls.filter(x=>x.method==="PATCH").map(x=>[x.path,x.body.name]),[["/guilds/guild/roles/role","海龍一車"]]);
   const channel=calls.find(x=>x.body?.permission_overwrites);
   assert.ok(channel.body.permission_overwrites.some(p=>p.id==="guild" && p.deny==="1024"));

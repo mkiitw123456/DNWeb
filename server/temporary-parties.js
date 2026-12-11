@@ -23,23 +23,25 @@ export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
     fail("請選副本、一位坦與一至七位隊員");
   if (roleName !== undefined && (typeof roleName !== "string" || !roleName.trim() || roleName.trim().length>100 || /^臨時團-[a-f0-9-]{36}$/i.test(roleName.trim()))) fail("請輸入 1 至 100 字的身分組名稱，避開系統保留名稱");
   if (new Set(characters).size !== characters.length) fail("同一角色每團限選一次");
-  const recipients = new Set();
+  const recipients = new Set(), owners = new Set();
   const members = characters.map(characterId => {
     const guest=s.raidGuests?.find(g=>g.id===characterId);
     if (guest) return {characterId,name:guest.name,professionId:guest.professionId || "",guest:true};
     const c = s.characters.find(c => c.id === characterId && c.raidOptIn === true);
     const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
     if (!owner) fail("角色未開啟公會安排或帳號已停用");
-    if (!/^\d{17,20}$/.test(owner.discordId || "")) fail(c.name+" 尚未綁定 Discord");
-    if (recipients.has(owner.discordId)) fail("同一成員每團限選一個角色");
-    recipients.add(owner.discordId);
-    return {characterId,ownerId:owner.id,name:c.name,professionId:c.professionId || "",discordId:owner.discordId};
+    const discordId = /^\d{17,20}$/.test(owner.discordId || "") ? owner.discordId : null;
+    if (owners.has(owner.id) || (discordId && recipients.has(discordId))) fail("同一成員每團限選一個角色");
+    owners.add(owner.id);
+    if (discordId) recipients.add(discordId);
+    return {characterId,ownerId:owner.id,name:c.name,professionId:c.professionId || "",discordId};
   });
   return {id,dungeonId,title:dungeon.name,roleName:roleName?.trim() || "",members,guildId,createdAt:Date.now(),status:"pending"};
 }
 
 const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,roleName:t.roleName || "臨時團-"+t.id,
   professions:t.members.map(m=>m.professionId || ""),characterIds:t.members.map(m=>m.characterId),
+  unlinked:t.members.map(m=>!m.guest && !m.discordId),
   guests:t.members.map(m=>m.guest===true),members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
 async function discord(route,method="GET",body) {
   const r = await fetch("https://discord.com/api/v10"+route,{method,redirect:"error",
@@ -82,7 +84,7 @@ export async function setupParty(team,save,request=discord) {
   }
   const failures=[];
   for (const m of team.members) {
-    if (m.guest) continue;
+    if (m.guest || !m.discordId) continue;
     try {await request(guild+"/members/"+m.discordId+"/roles/"+team.roleId,"PUT");}
     catch(e) {failures.push(m.name+"："+e.message);}
   }

@@ -85,6 +85,7 @@ export default function TemporaryParties({data,ask}) {
     <div className="party-drafts">{drafts.map((draft,n)=>{
       const busy=busyIds.has(draft.id);
       const conflicts=draft.slots.map(id=>id && conflictReason(id,draft.id));
+      const missing=[!draft.roleName?.trim() && "填寫身分組名稱", !draft.dungeonId && "選擇副本", !draft.slots[0] && "選擇帶隊坦", !draft.slots.slice(1).some(Boolean) && "至少選一位隊員", conflicts.some(Boolean) && "更換重複排入其他團的角色"].filter(Boolean);
       return <section key={draft.id} id={"party-draft-"+draft.id} className="raid-card temporary-editor">
       <h2>{draft.roleName || "小隊草稿 "+(n+1)}</h2>
       <Field label="Discord 身分組名稱" maxLength={100} placeholder="例如：海龍拓荒一車" value={draft.roleName || ""} disabled={busy} onChange={e=>setDraft({...draft,roleName:e.target.value})}/>
@@ -97,11 +98,12 @@ export default function TemporaryParties({data,ask}) {
         {id && <Button disabled={busy} onClick={()=>setDraft({...draft,slots:draft.slots.map((v,j)=>j===i?null:v)})}>移除</Button>}
       </li>)}</ol>
       <div className="form-actions"><Button disabled={busy} onClick={async()=>{if(await ask("確定捨棄這份組隊草稿？")) removeDraft(draft.id);}}>捨棄草稿</Button>
-        <Button primary disabled={busy || conflicts.some(Boolean) || !draft.roleName?.trim() || !draft.dungeonId || !draft.slots[0] || !draft.slots.slice(1).some(Boolean)}
+        <Button primary disabled={busy || missing.length>0}
           onClick={()=>submit("temporaryParty.create",{id:draft.id,roleName:draft.roleName.trim(),dungeonId:draft.dungeonId,characters:draft.slots.filter(Boolean)})}>{busy?"建立中…":"建立小隊與頻道"}</Button></div>
+      <small>{missing.length ? "建立前請先"+missing.join("、")+"。" : "未綁定 Discord 的隊員仍保留在名單，只略過身分組指派。"}</small>
     </section>;})}</div>
     <div className="raid-cards">{teams.map(t=><article className="raid-card" key={t.id}><h2>{t.title}</h2><p>身分組 · {t.roleName}</p>
-      <ul>{t.members.map((name,i)=><li key={i}>{i===0?"帶隊坦":"隊員"} · {jobIcon(t.professions?.[i] || roster.find(c=>c.id===t.characterIds?.[i])?.professionId)} {name}{t.guests?.[i] && <small> · 臨時人員（無 Discord 身分組）</small>}</li>)}</ul>
+      <ul>{t.members.map((name,i)=><li key={i}>{i===0?"帶隊坦":"隊員"} · {jobIcon(t.professions?.[i] || roster.find(c=>c.id===t.characterIds?.[i])?.professionId)} {name}{t.unlinked?.[i] && <small> · 未綁定 Discord（略過身分組）</small>}{t.guests?.[i] && <small> · 臨時人員（無 Discord 身分組）</small>}</li>)}</ul>
       {t.url && <a href={t.url} target="_blank" rel="noreferrer">開啟 Discord 頻道</a>}
       {t.status==="deleting" && <p role="status">{t.error || "正在刪除小隊"}</p>}
       <Button disabled={busyIds.has(t.id)} onClick={async()=>{if(await ask("刪除「"+(t.roleName || t.title)+"」？小隊專屬的 Discord 身分組、頻道與頻道內訊息都會一併刪除。",{yes:"刪除",no:"取消"})) await submit("temporaryParty.delete",{id:t.id});}}>{t.status==="deleting"?"重試刪除":"刪除小隊"}</Button>
