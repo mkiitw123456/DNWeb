@@ -68,6 +68,9 @@ function pendingRecord(type, payload) {
     .map(key => [key, key === "max" ? Number(payload[key]) : payload[key]]));
   return { collection, fields };
 }
+// Keep both features available for future use without exposing their tabs.
+const hiddenPages = new Set(["raids", "competitions"]);
+
 export default function App() {
   const [confirmed, setData] = useState(null),
     [loading, setLoading] = useState(true),
@@ -90,7 +93,9 @@ export default function App() {
     }
     return preview;
   }, [confirmed, pendingWrites]);
-  const page = data?.raidOnly && !["characters","settings"].includes(requestedPage) ? "raids" : requestedPage;
+  const page = data?.raidOnly
+    ? (requestedPage === "settings" ? "settings" : "characters")
+    : hiddenPages.has(requestedPage) ? "lobby" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
   useEffect(() => {
@@ -520,7 +525,7 @@ export default function App() {
             <strong>DDStar</strong>
           </div>
           <nav aria-label="主要導覽">
-            {nav.filter(([id])=>!data.raidOnly || ["raids","characters"].includes(id)).map(([id, label, Icon]) => (
+            {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || id === "characters")).map(([id, label, Icon]) => (
               <button
                 key={id}
                 className={page === id ? "active" : ""}
