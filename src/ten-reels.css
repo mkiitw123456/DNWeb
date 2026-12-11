@@ -44,3 +44,10 @@
   .sky-ten footer { flex-wrap:wrap; justify-content:flex-end; gap:6px; }
   .sky-ten footer [role="status"]:not(:empty) { flex-basis:100%; }
 }
+
+.sky-ten:has(.ten-waiting) canvas { visibility: hidden; }
+.ten-waiting {
+  position: absolute; inset: 0 0 4rem; display: grid; place-content: center;
+  color: #e2d5ad; font-size: clamp(2rem, 6vw, 4rem); pointer-events: none;
+  background: radial-gradient(ellipse at center, #203451, #080d1a 70%);
+}

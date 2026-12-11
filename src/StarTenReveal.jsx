@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createReelPainter, rankOf } from "./ten-reel-canvas.js";
 import { playSound } from "./sounds.js";
 import { constellationById } from "../shared/constellation-catalog.js";
@@ -49,18 +49,18 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
   const dialog = useRef(null);
   const canvas = useRef(null);
   const audio = useRef(null);
-  const state = useRef({ cards: null, skip: false, redraw: null });
+  const state = useRef({ skip: false, redraw: null });
   const [opened, setOpened] = useState(0);
   const [done, setDone] = useState(false);
-
-  useLayoutEffect(() => {
-    state.current.cards = result?.cards;
-    state.current.redraw?.();
-  }, [result]);
 
   useEffect(() => {
     const modal = dialog.current;
     modal.showModal();
+    return () => modal.close();
+  }, []);
+
+  useEffect(() => {
+    if (!result?.cards?.length) return;
     const surface = canvas.current;
     const paint = createReelPainter(surface.getContext("2d"));
     const pictures = new Map();
@@ -159,7 +159,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
         clock: seconds,
         revealCount,
         topIndex,
-        revealed: settled || state.current.skip,
+        revealed: settled || instant,
       });
 
       if (count !== lastCount) {
@@ -195,7 +195,6 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
       observer.disconnect();
       reduced.removeEventListener("change", schedule);
       for (const image of pictures.values()) image.onload = null;
-      modal.close();
     };
   }, [result]);
 
@@ -222,9 +221,10 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
       }}
     >
       <canvas ref={canvas} aria-hidden="true" />
+      {!result && <div className="ten-waiting" aria-hidden="true">✧</div>}
       <footer>
         <span role="status">
-          {done
+          {!result ? "正在抽取星卡…" : done
             ? `${result?.summary ?? ""}${newCount ? ` · 新點亮 ${newCount} 座` : ""}${dustDelta ? ` · 星塵 ${dustDelta > 0 ? "+" : ""}${dustDelta}` : ""}${bonusStars ? ` · 回饋 ${bonusStars} 星` : ""}`
             : ""}
         </span>
@@ -245,7 +245,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
       <div className="reel-accessible">
         <output>{opened} / 10</output>
         {done &&
-          result.cards.map((card, i) => (
+          result?.cards?.map((card, i) => (
             <span key={i}>
               {card.constellationName} · {card.tierName}{" "}
             </span>
