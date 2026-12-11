@@ -230,8 +230,13 @@
   aspect-ratio: 2 / 3;
   border-radius: 7px;
   object-fit: cover;
-  filter: saturate(.5) brightness(.72);
+  display: block;
   transition: filter .3s ease, transform .3s ease;
+}
+.star-fragments {
+  color: var(--star-ink);
+  background: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--star-ink) 15%, #101524), #080c19 85%);
+  overflow: hidden;
 }
 .constellation-entry.is-lit .constellation-art {
   filter: none;

@@ -72,6 +72,7 @@ export function constellationView(day, member, checkedInToday = false) {
       color: tierById.get(c.tier).color,
       starMap: c.starMap,
       lore: c.lore,
+      ...(c.awakenedArt && isLit(fragments,c) ? {awakenedArt:c.awakenedArt} : {}),
       fragments: fragments[c.id] || 0,
       lit: isLit(fragments, c),
     })),

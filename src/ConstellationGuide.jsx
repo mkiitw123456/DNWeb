@@ -1,10 +1,10 @@
-import { StarCardViewer } from "./StarCard.jsx";
+import { StarCardViewer, StarCardFront } from "./StarCard.jsx";
 import { useState } from "react";
 import { Modal } from "./ui.jsx";
 import { Sparkles, Stars } from "lucide-react";
 
-export default function ConstellationGuide({ constellation, stars, busy, onClose, onExchange }) {
-  const [selected, setSelected] = useState(null);
+export default function ConstellationGuide({ memberId, constellation, stars, busy, onClose, onExchange }) {
+  const [selectedId, setSelected] = useState(null);
   const [working, setWorking] = useState(null);
   const [message, setMessage] = useState("");
   const dust = constellation?.dust || 0;
@@ -17,6 +17,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
     setWorking(null);
   };
   if (!constellation) return null;
+  const selected = constellation.entries.find(entry => entry.id === selectedId);
   return (
     <>
     <Modal title="星座圖鑑" className="constellation-guide" onClose={onClose}>
@@ -27,7 +28,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
       </div>
       {message && <p className="constellation-message" role="status">{message}</p>}
       <p className="muted">
-        星卡集滿後再抽到，可獲得 {constellation.duplicateDust} 星塵。每次兌換可獲得指定星卡的 1 個碎片，首次集滿回饋 {constellation.completeBonus} 顆星星。
+        每次抽到或兌換都會隨機拼上一塊，集滿即可查看完整卡面並翻轉。集滿後再抽到，可獲得 {constellation.duplicateDust} 星塵。每次兌換可獲得指定星卡的 1 個碎片，首次集滿回饋 {constellation.completeBonus} 顆星星。
       </p>
       <div className="constellation-groups">
         {(constellation.tiers || []).map((tier) => (
@@ -37,8 +38,8 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
               {constellation.entries.filter((entry) => entry.tier === tier.id).map((entry) => (
                 <article key={entry.id} className={`constellation-entry${entry.lit ? " is-lit" : ""}`}
                   style={{ "--star-ink": entry.color }}>
-                  <button className="star-card-open" type="button" aria-label={`查看${entry.name}星卡`} onClick={() => setSelected(entry)}>
-                    <img className="constellation-art" src={`/constellations/${entry.id}.webp`} alt="" loading="lazy" />
+                  <button className="star-card-open" type="button" aria-label={`查看${entry.name}星卡`} onClick={() => setSelected(entry.id)}>
+                    <StarCardFront entry={entry} memberId={memberId} thumbnail />
                   </button>
                   <strong>{entry.name}</strong>
                   <small>{entry.lit ? "已點亮" : `${entry.fragments} / ${entry.need} 碎片`}</small>
@@ -64,7 +65,7 @@ export default function ConstellationGuide({ constellation, stars, busy, onClose
         ))}
       </div>
     </Modal>
-    {selected && <StarCardViewer entry={selected} onClose={() => setSelected(null)} />}
+    {selected && <StarCardViewer memberId={memberId} entry={selected} onClose={() => setSelected(null)} />}
     </>
   );
 }

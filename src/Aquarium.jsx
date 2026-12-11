@@ -1,3 +1,4 @@
+import { constellations } from "../shared/constellation-catalog.js";
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import Observatory from "./Observatory.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -256,10 +257,10 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
 export default function Aquarium({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, onTankVisible }) {
   const [scene, chooseScene] = useLobbyScenery(memberId);
   if (!aquarium) return null;
-  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene,onTankVisible }} />;
+  return <SceneryCard key={scene} {...{ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, scene, chooseScene,onTankVisible }} />;
 }
 
-function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, scene, chooseScene,onTankVisible }) {
+function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, scene, chooseScene,onTankVisible }) {
   const sceneNode=useRef(null);
   useEffect(()=>{
     if (scene !== "aquarium" || !onTankVisible) return;
@@ -328,7 +329,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
     stars >= constellation.cost;
   const population = tank
     ? `缸內 ${fishCount} 尾魚，上限 ${capacity} 尾`
-    : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? 25} 座`;
+    : `已點亮 ${constellation?.litCount ?? 0} 座星座，共 ${constellation?.total ?? constellations.length} 座`;
   const draw = async (payload = {}, repeat = false) => {
     if (drawLock.current || busy || (repeat ? !reveal?.result : drawing) || !onDraw || (payload.paid ? !canPay : !constellation?.freeAvailable)) return;
     const count = payload.count || 1;
@@ -394,7 +395,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </button>}
         {sky && <div className="daily-star" aria-live="polite">
           <Stars size={22} aria-hidden="true" />
-          <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? 25} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
+          <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? constellations.length} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
         </div>}
       </div>
       <div ref={sceneNode} className="aquarium-stage">
@@ -402,12 +403,13 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}
-          <span>/ {tank ? capacity : constellation?.total ?? 25}</span>
+          <span>/ {tank ? capacity : constellation?.total ?? constellations.length}</span>
         </span>
       </div>
       {guideOpen && <FishGuide aquarium={aquarium} onClose={()=>setGuideOpen(false)} />}
       {starGuideOpen && constellation && (
         <ConstellationGuide
+          memberId={memberId}
           constellation={constellation}
           stars={stars}
           busy={drawing}

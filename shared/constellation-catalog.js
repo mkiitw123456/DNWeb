@@ -1,4 +1,4 @@
-// 24 constellations are permanent collection entries: id is stored on the member.
+// Constellations are permanent collection entries: id is stored on the member.
 export const constellationTiers = [
   { id: "common", name: "普通", rate: 58, need: 2, color: "#8bbba5" },
   { id: "rare", name: "稀有", rate: 30, need: 3, color: "#71c4ed" },
@@ -38,6 +38,10 @@ export const constellations = [
   star("perseus", "英仙座", "legend", [[0.14,0.7],[0.32,0.44],[0.5,0.28],[0.68,0.44],[0.86,0.7],[0.5,0.6]], "大陵五會週期性變暗，像神祇眨眼。"),
   star("pavo", "孔雀座", "legend", [[0.12,0.56],[0.32,0.32],[0.5,0.5],[0.68,0.28],[0.88,0.56],[0.5,0.78]], "南天尾羽張開時，幾顆亮星像鑲在羽尖。"),
   star("she-yilang", "蛇一郎", "ancient", [[0.18,0.7],[0.43,0.78],[0.58,0.58],[0.35,0.4],[0.51,0.22],[0.78,0.13]], "藍白色的小守衛盤起尾巴，舉起比自己還高的古劍。劍鋒掠過夜空時，群星便映出一道青光。"),
+  {
+    ...star("giyu", "富岡義勇", "ancient", [[0.13,0.35],[0.32,0.19],[0.49,0.38],[0.69,0.21],[0.86,0.36],[0.76,0.64],[0.5,0.86],[0.23,0.63],[0.13,0.35]], "月光落在獅盾上，水面靜了下來。一隻紫蝶停在盾緣，久久沒有離去。"),
+    awakenedArt: "giyu-awakened",
+  },
 ];
 
 export const constellationById = new Map(constellations.map((c) => [c.id, c]));

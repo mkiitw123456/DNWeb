@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { facets, fragmentOrder, guideArt } from "./card-fragments.js";
+import { useId, useEffect, useRef, useState } from "react";
 import { Modal } from "./ui.jsx";
 
 export function StarCardBack({ entry }) {
@@ -11,7 +12,29 @@ export function StarCardBack({ entry }) {
   </span>;
 }
 
-export function StarCardViewer({ entry, onClose }) {
+export function StarCardFront({entry, memberId, thumbnail=false}) {
+  const id=useId().replace(/:/g,"");
+  const src=guideArt(entry);
+  if(entry.lit) return <img className="constellation-art" draggable="false" src={src} alt="" loading={thumbnail?"lazy":"eager"}/>;
+  const pieces=facets[entry.need] || [];
+  const open=new Set(fragmentOrder(memberId,entry.id,entry.need).slice(0,entry.fragments));
+  return <svg className="constellation-art star-fragments" viewBox="0 0 200 300" aria-hidden="true"
+    style={{"--star-ink":entry.color}}>
+    <defs>
+      <clipPath id={id}>
+        {pieces.map((p,i)=>open.has(i) && <polygon key={i} points={p.points}/>)}
+      </clipPath>
+    </defs>
+    {open.size>0 && <image href={src} width="200" height="300" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id})`}/>}
+    {pieces.map(({points,x,y},i)=>!open.has(i) && <g key={i}>
+      <polygon points={points} fill="currentColor" fillOpacity={.025+(i%3)*.035} stroke="currentColor" strokeOpacity=".44" strokeWidth="1.3"/>
+      <path transform={`translate(${x} ${y})`} fill="currentColor" opacity=".65" d="M0 -8 Q1 -1 6 0 Q1 1 0 8 Q-1 1 -6 0 Q-1 -1 0 -8Z"/>
+    </g>)}
+    <rect x="3" y="3" width="194" height="294" rx="9" fill="none" stroke="currentColor" strokeOpacity=".65" strokeWidth="1.4"/>
+  </svg>;
+}
+
+export function StarCardViewer({ entry, memberId, onClose }) {
   const [angle, setAngle] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const start = useRef(null);
@@ -57,7 +80,7 @@ export function StarCardViewer({ entry, onClose }) {
       >
         <span className={`star-viewer-card${dragging ? " dragging" : ""}`}
           style={{transform:`rotateX(${angle.x}deg) rotateY(${angle.y}deg)`}}>
-          <img draggable="false" src={`/constellations/${entry.id}.webp`} alt="" />
+          <StarCardFront entry={entry} memberId={memberId} />
           {entry.lit && <StarCardBack entry={entry} />}
         </span>
       </button>
