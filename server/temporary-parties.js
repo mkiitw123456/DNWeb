@@ -78,7 +78,9 @@ export async function setupParty(team,save,request=discord) {
       {id:team.roleId,type:0,allow:"68608",deny:"0"}];
     if (channel && !permissions.every(p=>channel.permission_overwrites?.some(x=>x.id===p.id && x.deny===p.deny && x.allow===p.allow)))
       throw Error("頻道權限與小隊設定不符，請管理員檢查");
-    channel ||= await request(guild+"/channels","POST",{type:0,name:team.title+"-"+team.members[0].name,topic,permission_overwrites:permissions});
+    const suffix=Array.from((team.roleName || name).replace(/\s+/g,"-")).slice(0,98).join("");
+    const prefix=Array.from(team.title.trim().replace(/\s+/g,"-")).slice(0,99-Array.from(suffix).length).join("");
+    channel ||= await request(guild+"/channels","POST",{type:0,name:prefix+"-"+suffix,topic,permission_overwrites:permissions});
     await save({channelId:channel.id});
     team.channelId=channel.id;
   }

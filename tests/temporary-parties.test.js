@@ -38,6 +38,7 @@ test("creates the channel private from the first request and reuses resources af
   assert.ok(!calls.some(x=>x.path.includes("/members/null/")));
   assert.deepEqual(calls.filter(x=>x.method==="PATCH").map(x=>[x.path,x.body.name]),[["/guilds/guild/roles/role","海龍一車"]]);
   const channel=calls.find(x=>x.body?.permission_overwrites);
+  assert.equal(channel.body.name,"海龍-海龍一車");
   assert.ok(channel.body.permission_overwrites.some(p=>p.id==="guild" && p.deny==="1024"));
   assert.ok(channel.body.permission_overwrites.some(p=>p.id==="role" && (Number(p.allow)&3072)===3072));
 });
