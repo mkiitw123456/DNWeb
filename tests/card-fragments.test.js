@@ -9,13 +9,25 @@ import {constellations} from "../shared/constellation-catalog.js";
 test("Giyu and the existing ancient card progress separately; only the completed guide reveals the alternate",async()=>{
   const cards=constellations.filter(c=>c.tier==="ancient");
   assert.deepEqual(cards.map(c=>c.id),["she-yilang","giyu"]);
-  for(const fragments of [0,1,9,10,11]){
+  for(const card of cards){
+    for(const count of [4,5,6,9,10]){
+      const view=constellationView("2026-12-11",{constellations:{[card.id]:count}});
+      const entry=view.entries.find(e=>e.id===card.id);
+      assert.equal(entry.need,5);
+      assert.equal(entry.lit,count>=5);
+      assert.equal(view.litCount,count>=5?1:0);
+    }
+  }
+  for(const fragments of [0,1,4,5,6,9,10,11]){
     const view=constellationView("2026-12-11",{constellations:{"she-yilang":10,giyu:fragments}});
     const giyu=view.entries.find(c=>c.id==="giyu");
-    assert.equal(giyu.need,10);
-    assert.equal(giyu.lit,fragments>=10);
-    assert.equal(view.litCount,fragments>=10?2:1);
-    assert.equal(guideArt(giyu),fragments>=10?"/constellations/giyu-awakened.webp":"/constellations/giyu.webp");
+    assert.equal(giyu.name,"水柱R叡");
+    assert.equal(giyu.need,5);
+    assert.equal(giyu.fragments,Math.min(fragments,5));
+    assert.equal(view.entries.find(c=>c.id==="she-yilang").lit,true);
+    assert.equal(giyu.lit,fragments>=5);
+    assert.equal(view.litCount,fragments>=5?2:1);
+    assert.equal(guideArt(giyu),fragments>=5?"/constellations/giyu-awakened.webp":"/constellations/giyu.webp");
     await access(new URL("../public"+guideArt(giyu),import.meta.url));
   }
   for(const ids of [["giyu"],Array(5).fill(["she-yilang","giyu"]).flat()]){

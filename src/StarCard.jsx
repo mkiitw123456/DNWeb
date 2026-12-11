@@ -1,4 +1,4 @@
-import { facets, fragmentOrder, guideArt } from "./card-fragments.js";
+import { facets, fragmentOrder, guideArt, shardCamera } from "./card-fragments.js";
 import { useId, useEffect, useRef, useState } from "react";
 import { Modal } from "./ui.jsx";
 
@@ -21,16 +21,45 @@ export function StarCardFront({entry, memberId, thumbnail=false}) {
   return <svg className="constellation-art star-fragments" viewBox="0 0 200 300" aria-hidden="true"
     style={{"--star-ink":entry.color}}>
     <defs>
-      <clipPath id={id}>
-        {pieces.map((p,i)=>open.has(i) && <polygon key={i} points={p.points}/>)}
-      </clipPath>
+      <linearGradient id={id+"glass"} x2=".65" y2="1">
+        <stop stopColor="currentColor" stopOpacity=".36"/>
+        <stop offset=".43" stopColor="#151c38" stopOpacity=".12"/>
+        <stop offset="1" stopColor="#030719" stopOpacity=".79"/>
+      </linearGradient>
+      <linearGradient id={id+"edge"} x2="1" y2=".55">
+        <stop stopColor="currentColor" stopOpacity=".55"/>
+        <stop offset=".46" stopColor="#fff"/>
+        <stop offset="1" stopColor="currentColor" stopOpacity=".68"/>
+      </linearGradient>
+      {open.size>0 && <image id={id+"art"} href={src} width="200" height="300" preserveAspectRatio="xMidYMid slice"/>}
+      {pieces.map((p,i)=>open.has(i) && <clipPath key={i} id={id+"piece"+i}><polygon points={p.points}/></clipPath>)}
+      <pattern id={id+"stars"} width="83" height="103" patternUnits="userSpaceOnUse">
+        <path d="M7 18h1 M31 50h1 M55 6h1 M76 31h1 M12 95h1 M63 77h1" stroke="#daf5ff" strokeWidth="1.2" opacity=".65"/>
+        <path d="M46 70l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" fill="currentColor" opacity=".65"/>
+      </pattern>
     </defs>
-    {open.size>0 && <image href={src} width="200" height="300" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id})`}/>}
-    {pieces.map(({points,x,y},i)=>!open.has(i) && <g key={i}>
-      <polygon points={points} fill="currentColor" fillOpacity={.025+(i%3)*.035} stroke="currentColor" strokeOpacity=".44" strokeWidth="1.3"/>
-      <path transform={`translate(${x} ${y})`} fill="currentColor" opacity=".65" d="M0 -8 Q1 -1 6 0 Q1 1 0 8 Q-1 1 -6 0 Q-1 -1 0 -8Z"/>
-    </g>)}
-    <rect x="3" y="3" width="194" height="294" rx="9" fill="none" stroke="currentColor" strokeOpacity=".65" strokeWidth="1.4"/>
+    <rect width="200" height="300" fill={`url(#${id}stars)`}/>
+    <g fill="none" stroke="currentColor" strokeWidth=".55" opacity=".4">
+      <circle cx="100" cy="150" r="94" strokeDasharray="1 4"/>
+      <ellipse cx="100" cy="150" rx="80" ry="157" transform="rotate(28 100 150)"/>
+      <ellipse cx="100" cy="150" rx="65" ry="128" transform="rotate(-38 100 150)"/>
+    </g>
+    {pieces.map(({points,x,y},i)=>{
+      const lit=open.has(i);
+      return <g key={i} transform={`translate(${x*.045} ${y*.045}) scale(.955)`}>
+        {lit ? <g clipPath={`url(#${id}piece${i})`}>
+          <use href={`#${id}art`} transform={shardCamera(entry,i)}/>
+        </g> : <>
+          <polygon points={points} fill={`url(#${id}glass)`}/>
+          <g transform={`translate(${x} ${y})`} fill="none" stroke="currentColor">
+            <path d="M0 -17 11 0 0 17 -11 0Z" opacity=".48" strokeWidth=".7"/>
+            <path d="M0 -10 Q1 -1 7 0 Q1 1 0 10 Q-1 1 -7 0 Q-1 -1 0 -10Z" fill="currentColor" stroke="none"/>
+          </g>
+        </>}
+        <polygon points={points} fill="none" stroke={`url(#${id}edge)`} strokeWidth={lit?1.6:.9} opacity={lit?1:.46}/>
+      </g>;
+    })}
+    {entry.need===5 && <path d="M87 160 Q88 171 97 172 Q88 173 87 184 Q86 173 77 172 Q86 171 87 160" fill="#ebffff"/>}
   </svg>;
 }
 

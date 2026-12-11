@@ -4,36 +4,32 @@ export function guideArt(entry) {
   return `/constellations/${awakened || entry.id}.webp`;
 }
 
-// Shared edges are the perpendicular bisectors between neighboring stars.
-// Coordinates use the same 200 × 300 artboard for thumbnails and enlarged cards.
-const sites = {
-  2: [[75,95],[125,205]],
-  3: [[79,48],[129,146],[70,250]],
-  5: [[48,61],[152,44],[99,150],[42,246],[156,238]],
-  10: [[41,38],[142,27],[93,91],[176,110],[20,126],
-       [70,181],[142,164],[172,237],[41,261],[108,271]],
+// Each pane has its own camera. Anchors are in the 200 x 300 card's coordinates.
+const layouts = {
+  2: [[89,88,"0,0 200,0 200,99 0,192"],[112,218,"0,192 200,99 200,300 0,300"]],
+  3: [[83,62,"0,0 200,0 200,49 0,136"],[123,141,"0,136 200,49 200,209 72,187"],[87,239,"0,136 72,187 200,209 200,300 0,300"]],
+  5: [
+    [76,53,"0,0 200,0 200,31 63,99 0,70"],
+    [38,139,"0,70 63,99 87,172 0,223"],
+    [142,106,"63,99 200,31 200,124 87,172"],
+    [144,199,"87,172 200,124 200,268 114,242"],
+    [75,255,"0,223 87,172 114,242 200,268 200,300 0,300"],
+  ],
 };
-
-function facet([x,y], stars) {
-  let points=[[0,0],[200,0],[200,300],[0,300]];
-  for(const [u,v] of stars) {
-    if(x===u && y===v) continue;
-    const distance=([a,b])=>(a-(u+x)/2)*(u-x)+(b-(v+y)/2)*(v-y);
-    const next=[];
-    points.forEach((p,i)=>{
-      const q=points[(i+1)%points.length];
-      const a=distance(p), b=distance(q);
-      if(a<=0) next.push(p);
-      if((a<=0)!==(b<=0)) next.push(p.map((n,k)=>n+(q[k]-n)*a/(a-b)));
-    });
-    points=next;
-  }
-  return points.map(p=>p.map(n=>+n.toFixed(3)).join(",")).join(" ");
-}
-
-export const facets=Object.fromEntries(Object.entries(sites).map(([count,stars])=>[
-  count,stars.map(([x,y])=>({x,y,points:facet([x,y],stars)}))
+export const facets=Object.fromEntries(Object.entries(layouts).map(([count,parts])=>[
+  count,parts.map(([x,y,points])=>({x,y,points}))
 ]));
+
+const portraits={
+  giyu:[[80,56,2.35],[36,161,2.1],[128,147,2.15],[133,115,2.55],[32,207,2.2]],
+  "she-yilang":[[90,111,1.9],[141,62,2.3],[125,144,2],[94,191,2.1],[76,232,1.9]],
+};
+export function shardCamera(entry,index) {
+  const {x,y}=facets[entry.need][index];
+  const [cx,cy,scale]=portraits[entry.id]?.[index] ?? [100+(x-100)*.68,142+(y-150)*.73,1.42];
+  const offset=(center,focus,size)=>Math.max(size*(1-scale),Math.min(0,center-scale*focus));
+  return `translate(${offset(x,cx,200)} ${offset(y,cy,300)}) scale(${scale})`;
+}
 
 // A fixed shuffle per member and card makes every additional copy reveal one
 // previously hidden piece, including copies earned before this feature existed.
