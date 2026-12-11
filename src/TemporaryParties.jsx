@@ -55,30 +55,17 @@ export default function TemporaryParties({data,ask}) {
   }
   const pickedDraft=drafts.find(d=>d.id===picker?.draftId);
   const roster=[...(data.roster || []),...(data.raidGuests || []).map(g=>({...g,guest:true,ownerId:g.id}))];
-  const characters=new Map(roster.map(c=>[c.id,c]));
-  const discordByOwner=new Map((data.users || []).map(u=>[u.id,u.discordId]));
   const reservations=new Map();
-  function reserve(id,owner,discord,teamId,label) {
-    const keys=["character:"+id];
-    if (owner) keys.push("owner:"+owner);
-    if (discord) keys.push("discord:"+discord);
-    for (const key of keys) {
-      if (!reservations.has(key)) reservations.set(key,new Map());
-      reservations.get(key).set(teamId,label);
-    }
+  function reserve(characterId,teamId,label) {
+    if (!reservations.has(characterId)) reservations.set(characterId,new Map());
+    reservations.get(characterId).set(teamId,label);
   }
-  for (const t of teams) t.characterIds?.forEach((id,i)=>
-    reserve(id,t.ownerIds?.[i] || characters.get(id)?.ownerId,t.discordIds?.[i],t.id,t.roleName || t.title));
-  drafts.forEach((d,n)=>d.slots.filter(Boolean).forEach(id=>{
-    const owner=characters.get(id)?.ownerId;
-    reserve(id,owner,discordByOwner.get(owner),d.id,(d.roleName || "").trim() || "小隊草稿 "+(n+1));
-  }));
+  for (const t of teams) t.characterIds?.forEach(id=>reserve(id,t.id,t.roleName || t.title));
+  drafts.forEach((d,n)=>d.slots.filter(Boolean).forEach(id=>
+    reserve(id,d.id,(d.roleName || "").trim() || "小隊草稿 "+(n+1))));
   function conflictReason(id,draftId) {
-    const owner=characters.get(id)?.ownerId;
-    for (const key of ["character:"+id,"owner:"+owner,"discord:"+discordByOwner.get(owner)]) {
-      for (const [team,label] of reservations.get(key) || []) {
-        if (team!==draftId) return "已排在「"+label+"」";
-      }
+    for (const [team,label] of reservations.get(id) || []) {
+      if (team!==draftId) return "已排在「"+label+"」";
     }
     return "";
   }

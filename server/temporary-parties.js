@@ -39,7 +39,6 @@ export function partyDraft(s,{id,dungeonId,characters,roleName},guildId) {
 }
 
 const view = t => ({id:t.id,title:t.title,status:t.status,error:t.error,roleName:t.roleName || "臨時團-"+t.id,
-  ownerIds:t.members.map(m=>m.ownerId || null),discordIds:t.members.map(m=>m.discordId || null),
   professions:t.members.map(m=>m.professionId || ""),characterIds:t.members.map(m=>m.characterId),
   guests:t.members.map(m=>m.guest===true),members:t.members.map(m=>m.name),url:t.channelId && "https://discord.com/channels/"+t.guildId+"/"+t.channelId});
 async function discord(route,method="GET",body) {
@@ -134,8 +133,7 @@ export async function temporaryPartyAction(type,p,viewer) {
       if (!draft) fail("找不到小隊",404);
       for (const existing of teams) {
         const conflict=draft.members.find(m=>existing.members.some(other=>
-          other.characterId===m.characterId || (m.ownerId && other.ownerId===m.ownerId) ||
-          (m.discordId && other.discordId===m.discordId)));
+          other.characterId===m.characterId));
         if (conflict) fail(conflict.name+" 已排在「"+(existing.roleName || existing.title)+"」",409);
       }
       t=draft; teams.push(t);

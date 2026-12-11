@@ -56,7 +56,7 @@ test("scheduled guests can occupy seats without a Discord role grant",async()=>{
   assert.deepEqual(grants,["/guilds/guild/members/100000000000000001/roles/r"]);
 });
 
-test("concurrent creates for different characters on the same account reserve just one team",async t=>{
+test("different characters on one account can join different teams, but concurrent reservations of one character conflict",async t=>{
   const {mkdtemp,rm}=await import("node:fs/promises");
   const {tmpdir}=await import("node:os");
   const {join}=await import("node:path");
@@ -74,13 +74,13 @@ test("concurrent creates for different characters on the same account reserve ju
     s.users=[{id:"owner",active:true,discordId:"100000000000000001"}];
     s.characters=["a","b"].map(id=>({id,name:id,raidOptIn:true,ownerId:"owner"}));
     s.dungeons=[{id:"d",name:"副本"}];
-    s.raidGuests=["x","y"].map(id=>({id,name:id}));
+    s.raidGuests=["x","y","z"].map(id=>({id,name:id}));
   });
-  const requests=[["a","x"],["b","y"]].map((characters,i)=>temporaryPartyAction("temporaryParty.create",
+  const requests=[["a","x"],["b","y"],["a","z"]].map((characters,i)=>temporaryPartyAction("temporaryParty.create",
     {id:crypto.randomUUID(),dungeonId:"d",roleName:"小隊"+i,characters},{admin:true}));
   const results=await Promise.allSettled(requests);
-  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,2);
   const failure=results.find(r=>r.status==="rejected");
   assert.equal(failure.reason.status,409);
-  assert.match(failure.reason.message,/已排在「小隊[01]」/);
+  assert.match(failure.reason.message,/a 已排在「小隊[02]」/);
 });
