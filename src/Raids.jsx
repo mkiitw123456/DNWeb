@@ -517,7 +517,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 >
                   {statusLabel[r.notification] || "尚未通知"}
                 </span>
-                {data.me.admin && r.previewReport?.revision === r.revision && (
+                {data.me.admin && Array.isArray(r.previewReport?.members) && r.previewReport.revision === r.revision && (
                   <div className="raid-preview-report" role="status">
                     <strong>預告私訊已送達 {r.previewReport.members.filter(m => !m.reason).length} / {r.previewReport.members.length} 人</strong>
                     {r.previewReport.members.filter(m => m.reason).map(m => (
