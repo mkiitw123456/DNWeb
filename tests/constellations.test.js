@@ -41,10 +41,13 @@ before(async () => {
 });
 after(() => rm(folder, { recursive: true, force: true }));
 
-test("view exposes all 26 constellations and free draw unlocks after check-in", async () => {
+test("view exposes the full card catalog and free draw unlocks after check-in", async () => {
   const user = users[1];
   const before = await viewOf(user);
-  assert.equal(before.constellation.total, 26);
+  assert.equal(before.constellation.total, constellations.length);
+  const traveler = before.constellation.entries.find(c=>c.id==="cat-traveler");
+  assert.equal(traveler.name,"貓貓頭");
+  assert.equal(traveler.tier,"ancient");
   assert.equal(before.constellation.entries.length, constellations.length);
   assert.equal(before.constellation.freeAvailable, false);
   await assert.rejects(draw(user, before.aquarium.day), { status: 409 });
@@ -102,6 +105,7 @@ test("full collection turns new fragments into dust, which buys one fragment at 
   await assert.rejects(exchange("orion", "light"), {status:409});
   await assert.rejects(exchange("she-yilang"), {status:409});
   await assert.rejects(exchange("giyu"), {status:409});
+  await assert.rejects(exchange("cat-traveler"), {status:409});
   for (const [id, price, balance] of [["aries",50,300],["orion",100,200],["draco",200,0]]) {
     const result = await exchange(id);
     assert.equal(result.dustDelta, -price);
