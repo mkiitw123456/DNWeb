@@ -35,8 +35,6 @@ const Casino = lazy(() => import("./Casino.jsx"));
 const Racecourse = lazy(() => import("./Racecourse.jsx"));
 const Characters = lazy(() => import("./Characters.jsx"));
 const Admin = lazy(() => import("./Admin.jsx"));
-const TemporaryParties = lazy(() => import("./TemporaryParties.jsx"));
-const TeamSchedule = lazy(() => import("./TeamSchedule.jsx"));
 const Raids = lazy(() => import("./Raids.jsx"));
 import Lobby from "./Lobby.jsx";
 
@@ -69,8 +67,7 @@ function pendingRecord(type, payload) {
     .map(key => [key, key === "max" ? Number(payload[key]) : payload[key]]));
   return { collection, fields };
 }
-// Keep both features available for future use without exposing their tabs.
-const hiddenPages = new Set(["raids", "competitions"]);
+const hiddenPages = new Set(["competitions"]);
 
 export default function App() {
   const [confirmed, setData] = useState(null),
@@ -95,7 +92,7 @@ export default function App() {
     return preview;
   }, [confirmed, pendingWrites]);
   const page = data?.raidOnly
-    ? (["settings","teamSchedule"].includes(requestedPage) ? requestedPage : "characters")
+    ? (["settings","raids"].includes(requestedPage) ? requestedPage : "characters")
     : hiddenPages.has(requestedPage) ? "lobby" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
@@ -508,8 +505,7 @@ export default function App() {
     ["lobby", "冒險大廳", Compass],
     ["characters", "角色資訊", UsersRound],
     ["competitions", "比賽", Trophy],
-    ["teamSchedule", "出團排班", CalendarDays],
-    ...(data.me.admin ? [["temporaryParties", "臨時組隊", UsersRound]] : []),
+    ["raids", "出團排班", CalendarDays],
   ];
   return (
     <FormErrorContext.Provider value={error}>
@@ -526,7 +522,7 @@ export default function App() {
             <strong>DDStar</strong>
           </div>
           <nav aria-label="主要導覽">
-            {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || ["characters","teamSchedule"].includes(id))).map(([id, label, Icon]) => (
+            {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || ["characters","raids"].includes(id))).map(([id, label, Icon]) => (
               <button
                 key={id}
                 className={page === id ? "active" : ""}
@@ -535,7 +531,7 @@ export default function App() {
                   setPage(id);
                   if (!data.raidOnly && data.storage === "Supabase" && ["raids","characters"].includes(id))
                     refreshShell.current?.(false,{page:id,memberId:data.me.id,admin:!!data.me.admin});
-                  else if (id === "raids" && data.me.admin) refreshShell.current?.();
+                  else if (id === "raids") refreshShell.current?.();
                 }}
               >
                 <Icon size={19} strokeWidth={1.7} />
@@ -651,10 +647,6 @@ export default function App() {
                     change={characterSaves.change}
                     memberCharacterSaved={memberCharacterSaved}
                   />
-                ) : page === "teamSchedule" ? (
-                  <TeamSchedule key={data.me.id} />
-                ) : page === "temporaryParties" && data.me.admin ? (
-                  <TemporaryParties key={data.me.id} data={data} ask={ask} />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />
                 ) : page === "admin" && data.me.admin ? (
