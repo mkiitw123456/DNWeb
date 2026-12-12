@@ -91,3 +91,16 @@ test("different characters on one account can join different teams, but concurre
   assert.equal(failure.reason.status,409);
   assert.match(failure.reason.message,/a 已排在「小隊[02]」/);
 });
+
+test("only team members and admins schedule; different characters of the same owner cannot overlap", async()=>{
+  const {scheduleTeam}=await import("../server/temporary-parties.js");
+  const teams=["a","b"].map(id=>({id,status:"ready",roleName:id,title:"硬核",members:[{ownerId:"user",name:id}]}));
+  const input={id:"a",previousStart:0,previousMinutes:60,start:3600000,minutes:60};
+  assert.throws(()=>scheduleTeam(teams,input,{id:"other"},0),/本隊/);
+  scheduleTeam(teams,input,{id:"user"},0);
+  assert.throws(()=>scheduleTeam(teams,{...input,id:"b"},{id:"user"},0),/撞期/);
+  scheduleTeam(teams,{...input,id:"b",start:7200000},{admin:true},0);
+  assert.throws(()=>scheduleTeam(teams,input,{id:"user"},0),/已被修改/);
+  scheduleTeam(teams,{...input,previousStart:3600000,start:0},{id:"user"},0);
+  assert.equal(teams[0].start,0);
+});

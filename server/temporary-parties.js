@@ -121,7 +121,36 @@ async function loadDraft(payload,guild) {
   });
 }
 
+export function scheduleTeam(teams,p,viewer,now=Date.now()) {
+  const team=teams.find(t=>t.id===p.id && t.status==="ready");
+  if (!team) fail("找不到已建立的小隊",404);
+  if (!viewer.admin && !team.members.some(m=>m.ownerId===viewer.id)) fail("只有本隊成員可以安排時間",403);
+  if ((team.start || 0)!==p.previousStart || (team.minutes || 60)!==p.previousMinutes) fail("隊伍時間已被修改，請確認最新時間",409);
+  if (!Number.isSafeInteger(p.start) || (p.start!==0 && (p.start<now || p.start>now+366*86400000)) ||
+      ![30,60,90,120,180].includes(p.minutes)) fail("請選未來的時間與有效時長");
+  const owners=new Set(team.members.map(m=>m.ownerId || m.characterId));
+  for (const other of teams) {
+    if (!p.start || other.id===team.id || other.status!=="ready" || !other.start ||
+        other.start>=p.start+p.minutes*60000 || other.start+(other.minutes || 60)*60000<=p.start) continue;
+    const shared=other.members.filter(m=>owners.has(m.ownerId || m.characterId));
+    if (shared.length) fail("撞期："+other.title+"-"+other.roleName+" 的 "+shared.map(m=>m.name).join("、")+" 已有出團",409);
+  }
+  team.start=p.start; team.minutes=p.minutes;
+}
+
 export async function temporaryPartyAction(type,p,viewer) {
+  if (type==="temporaryParty.schedule.state" || type==="temporaryParty.schedule") {
+    const result=await (type.endsWith(".state") ? parties() : parties(teams=>{
+      scheduleTeam(teams,p,viewer);
+      return teams;
+    }));
+    return {teams:result.filter(t=>t.status==="ready").map(t=>({
+      id:t.id,title:t.title,roleName:t.roleName, start:t.start || 0, minutes:t.minutes || 60,
+      mine:t.members.some(m=>m.ownerId===viewer.id),
+      editable:viewer.admin || t.members.some(m=>m.ownerId===viewer.id),
+      names:t.members.map(m=>({name:m.name,mine:m.ownerId===viewer.id}))
+    }))};
+  }
   if (!viewer.admin) fail("僅管理員可編排小隊",403);
   if (type==="temporaryParty.state") return {teams:(await parties()).map(view).reverse()};
   if (!["temporaryParty.create","temporaryParty.retry","temporaryParty.delete"].includes(type) || !/^[a-f0-9-]{36}$/i.test(p.id || "")) fail("小隊資料不符");

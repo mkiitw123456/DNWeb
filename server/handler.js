@@ -186,6 +186,7 @@ function discordLinkCode(userId, discordId, at) {
 }
 
 const limitedMemberActions = new Set([
+  "temporaryParty.schedule.state", "temporaryParty.schedule",
   "character.save", "character.delete", "character.quickSave", "character.gear",
   "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",
   "discord.members", "profile.discordRequest", "profile.nickname", "onboarding.discordSkip",
@@ -360,6 +361,22 @@ async function dispatch(req,res,meter) {
       if (!viewer.admin) fail("僅管理員可查看流量分析",403);
       if (!usePostgres()) fail("目前未使用 Supabase",503);
       return res.status(200).json(await pgTransaction(c=>readTraffic(c)));
+    }
+    if (type === "engagement.weeklyVoice.state") {
+      if (!viewer.admin) fail("僅管理員可查看語音名單",403);
+      const date=new Date(Date.now()+8*3600000);
+      date.setUTCDate(date.getUTCDate()-date.getUTCDay()-(payload.previous?7:0));
+      const week=date.toISOString().slice(0,10);
+      const report=await pgTransaction(async c=>{
+        const {rows:[r]}=await c.query(`select v.body->'weeklySyncedAt' as synced,
+          (select jsonb_agg(jsonb_build_object('name',coalesce(nullif(u->>'nickname',''),u->>'username',e.key),'ms',e.value::bigint) order by e.value::bigint desc)
+           from jsonb_each_text(coalesce(v.body->'weekly'->$1::text,'{}'::jsonb)) e
+           left join lateral (select u from jsonb_array_elements(g.body->'users') u where u->>'discordId'=e.key limit 1) matched on true
+           where e.value::bigint>72000000) as members
+          from documents v cross join documents g where v.path='guild_activity/voice_tracking' and g.path='dnweb/state'`,[week]);
+        return {week,members:r?.members || [],synced:r?.synced};
+      });
+      return res.status(200).json(report);
     }
     if (type === "engagement.weight") return res.status(200).json(await saveEngagementWeight(viewer,payload.voiceWeight));
     if (type === "engagement.state") {

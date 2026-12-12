@@ -170,6 +170,15 @@ export function applyActivityBatch(previous, batch, now = Date.now()) {
     }
   }
   for (const day of Object.keys(s.days)) if (day < cutoff) delete s.days[day];
+  if (batch.weekly) {
+    if (Object.keys(batch.weekly).length>12) fail("週數無效");
+    for (const [week,members] of Object.entries(batch.weekly)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || !members || Object.keys(members).length>2000 ||
+          Object.entries(members).some(([id,ms])=>!/^\d{17,20}$/.test(id) || !Number.isSafeInteger(ms) || ms<0 || ms>604800000)) fail("週時數無效");
+    }
+    s.weekly=batch.weekly;
+    s.weeklySyncedAt=now;
+  }
   s.batchCursors[batch.source] = batch.sequence;
   s.members = []; s.lastSeen = now;
   return s;

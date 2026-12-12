@@ -1,6 +1,6 @@
 # DDStar Discord 活躍度統計
 
-Bot 將文字訊息數量和語音毫秒數寫入本機 `.local/discord-activity.json`，每 48 小時透過網站簽章 API 批次同步到 Supabase。網站後台顯示最近一次同步的數字。計時日以台灣時間 09:00 為界；同一非 AFK 語音頻道內有至少兩位非 Bot 成員才計時。統計不發星星。
+Bot 將文字訊息數量和語音毫秒數寫入本機 `.local/discord-activity.json`，每 24 小時透過網站簽章 API 批次同步到 Supabase。網站後台顯示最近一次同步的數字。計時日以台灣時間 09:00 為界；同一非 AFK 語音頻道內有至少兩位非 Bot 成員才計時。統計不發星星。
 
 在根目錄的 `.env` 設定 `DISCORD_BOT_TOKEN`、`DISCORD_GUILD_ID` 和 `DDSTAR_SITE_URL`。網站需設定相同的 Token 和伺服器 ID。Bot 需要能看到對應頻道，只保存成員 ID、日期及數量。保留本機統計檔可在斷線或重啟後續傳，網站會忽略已收到的批次。
 

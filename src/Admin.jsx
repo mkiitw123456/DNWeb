@@ -13,7 +13,6 @@ import { Plus, SquarePen, Trash2 } from "lucide-react";
 import Professions from "./Professions.jsx";
 import DiscordSettings from "./DiscordSettings.jsx";
 import QuantityTypes from "./QuantityTypes.jsx";
-import VoiceStats from "./VoiceStats.jsx";
 import "./guild-games.css";
 import {
   Heading,
@@ -117,7 +116,6 @@ export default function Admin({
           ["discord", "Discord 通知"],
           ["engagement", "活躍度"],
           ["traffic", "流量分析"],
-          ["voice", "語音統計"],
           ["licenses", "軟體授權碼"],
         ].map(([id, name]) => (
           <button
@@ -133,9 +131,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "traffic" ? <Traffic request={request}/> : tab === "engagement" ? <Engagement request={request} onUnauthorized={onUnauthorized}/> : tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "voice" ? (
-        <VoiceStats request={request} onUnauthorized={onUnauthorized} />
-      ) : tab === "activities" || tab === "quiz" ? (
+      {tab === "traffic" ? <Traffic request={request}/> : tab === "engagement" ? <Engagement request={request} onUnauthorized={onUnauthorized}/> : tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (
           <ActivityAdmin
             key={tab}

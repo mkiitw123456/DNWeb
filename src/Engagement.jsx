@@ -24,6 +24,13 @@ function cell(row,key,baselineAt) {
 export default function Engagement({request,onUnauthorized}) {
   const [data,setData] = useState(null), [error,setError] = useState(""), [busy,setBusy] = useState(true);
   const [weight,setWeight] = useState(defaultVoiceWeight);
+  const [previous,setPrevious]=useState(false),[report,setReport]=useState(null),[loadingReport,setLoadingReport]=useState(false);
+  async function showWeekly(){
+    setLoadingReport(true);setError("");
+    try{setReport(await request("engagement.weeklyVoice.state",{previous}));}
+    catch(e){setError(e.message);}
+    finally{setLoadingReport(false);}
+  }
   const [saved,setSaved] = useState(false);
   async function saveWeight() {
     setBusy(true);
@@ -56,6 +63,12 @@ export default function Engagement({request,onUnauthorized}) {
   return <section className="admin-panel engagement-panel">
     <div className="section-title"><h2>成員活躍度</h2>
       <Button disabled={busy} onClick={() => setRevision(n=>n+1)}>重新整理</Button></div>
+    <div className="engagement-weight"><label>語音統計週期 <select value={previous?"last":"this"} disabled={loadingReport}
+      onChange={e=>{setPrevious(e.target.value==="last");setReport(null);}}><option value="this">本週</option><option value="last">上週</option></select></label>
+      <Button disabled={loadingReport} onClick={showWeekly}>{loadingReport?"查詢中…":"列出語音超過 20 小時的成員"}</Button></div>
+    {report && <section aria-live="polite"><strong>{report.week} 起的一週（台灣時間）</strong>
+      <p>{report.synced?"最後同步 "+new Date(report.synced).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"等待 Bot 首次每日同步"}</p>
+      {report.members.length?<ol>{report.members.map((m,i)=><li key={i}>{m.name} · {cell({voiceMs:m.ms},"voiceMs")}</li>)}</ol>:report.synced && <p>截至最近同步，無人超過 20 小時。</p>}</section>}
     {data && <div className="engagement-weight">
       <label>語音 {weight}% ／ 網頁 {100-weight}%
         <input type="range" aria-label="語音占比" min="0" max="100" value={weight} disabled={busy}

@@ -58,12 +58,13 @@ function checkpoint(now = Date.now()) {
   if (connected) buffer.voice(eligible,since,now);
   since = now;
 }
+const excludedChannels=new Set(["1555605863815975045","1561122009608359997"]);
 function observe() {
   checkpoint();
   const guild = client.guilds.cache.get(guildId);
   const channels = new Map();
   for (const v of guild?.voiceStates.cache.values() ?? []) {
-    if (!v.channelId || v.channelId === guild.afkChannelId || !v.member || v.member.user.bot) continue;
+    if (!v.channelId || excludedChannels.has(v.channelId) || v.channelId === guild.afkChannelId || !v.member || v.member.user.bot) continue;
     if (!channels.has(v.channelId)) channels.set(v.channelId, []);
     channels.get(v.channelId).push(v.id);
   }
