@@ -73,6 +73,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
   audit(state,user,"raid.seat",p,now);
   const jobs = claimDeliveries(state,state.deliveries.map(e=>e.id));
   const meta = {revision:raid.revision,updatedAt:raid.updatedAt,notification:raid.notification};
+  if (raid.declines) meta.declines = raid.declines;
   await client.query(`update documents set body=jsonb_set(
     jsonb_set(body,array['raids',$1::text], jsonb_set(body #> array['raids',$1::text],array['slots',$2::text],$3::jsonb) || $4::jsonb),
     '{deliveries}',(select jsonb_agg(e order by i) from (

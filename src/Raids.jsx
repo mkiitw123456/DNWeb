@@ -650,7 +650,6 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           data={data}
           available={data.roster.filter(
             (c) =>
-              !quick.raid.declines?.some(d => d.ownerId === c.ownerId) &&
               (quickAvailability(c).remaining > 0 || quickAvailability(c).reservedBy),
           )}
           startsAt={quick.raid.startsAt}
@@ -879,7 +878,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
         <CharacterPicker
           guildOwners={guildOwners}
           data={data}
-          available={available.filter(c => !draft.declines?.some(d => d.ownerId === c.ownerId))}
+          available={available}
           startsAt={startsAt}
           availability={availability}
           slots={draft.slots}

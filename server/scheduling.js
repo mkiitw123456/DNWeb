@@ -187,6 +187,7 @@ export function schedulingAction(s, u, type, p, now) {
     }
     if (slot && slot.characterId === old.slots[p.index]?.characterId && old.slots[p.index].rsvp)
       slot.rsvp = old.slots[p.index].rsvp;
+    if (slot && old.declines) old.declines = old.declines.filter(d => d.ownerId !== slot.ownerId);
     old.slots[p.index] = slot;
     old.revision++;
     old.updatedAt = now;
@@ -261,6 +262,7 @@ export function schedulingAction(s, u, type, p, now) {
       updatedAt: now,
       notification: "unsent",
     };
+    if (old?.declines) old.declines = old.declines.filter(d => !owners.has(d.ownerId));
     if (old) Object.assign(old, raid);
     else s.raids.push(raid);
     return true;

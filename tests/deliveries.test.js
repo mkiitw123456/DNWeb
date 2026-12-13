@@ -153,12 +153,17 @@ test("preview privately delivers per member, reports failures to admins and only
       assert.deepEqual(event.recipients.filter(m=>!m.alreadySent).map(m=>m.ownerId),[next.id]);
       assert.equal(raid.slots[0].rsvp.status,"yes");
     });
+    await deliverEvents([await transact(s=>s.raids[0].notificationEventId)]);
     assert.match((await reply("no")).message,/釋出/);
     assert.match((await reply("no")).message,/已釋出/);
     await transact(s=>{
       assert.equal(s.raids[0].slots[0],null);
       assert.ok(s.raids[0].slots[1]);
       assert.equal(s.raids[0].declines.length,1);
+      const raid=s.raids[0], returning=s.characters.find(c=>c.name==="Hero0");
+      action(s,s.users[0],"raid.seat",{id:raid.id,index:0,revision:raid.revision,characterId:returning.id});
+      assert.deepEqual(raid.declines,[]);
+      assert.equal(raid.slots[0].characterId,returning.id);
     });
   } finally {
     globalThis.fetch = originalFetch;
