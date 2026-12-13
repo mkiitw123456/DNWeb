@@ -448,6 +448,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 {r.slots.map((slot, i) => (
                   <li
                     key={i}
+                    data-attendance={slot && !slot.guest ? (slot.rsvp?.status === "yes" ? "yes" : "pending") : undefined}
                     title={data.me.admin ? memberHint(slot) : undefined}
                     className={slot?.ownerId === data.me.id ? "is-me" : ""}
                   >
@@ -457,9 +458,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                         nickname={data.me.admin && (nicknames.get(slot.ownerId) || slot.username)}
                         guildOwners={guildOwners}
                         professions={data.professions}
-                        subtitle={slot.unavailable ? "已停用" : data.me.admin && slot.rsvp
-                          ? slot.rsvp.status === "yes" ? "已確認出席" : slot.rsvp.sent ? "等待出席回覆" : "等待送達"
-                          : ""}
+                        subtitle={slot.unavailable ? "已停用" : slot.guest ? "" : slot.rsvp?.status === "yes" ? "已確認出席" : slot.rsvp?.sent ? "等待出席回覆" : slot.rsvp ? "等待送達" : "尚未確認"}
                       />
                     ) : (
                       <span className="muted">待補</span>

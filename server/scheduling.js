@@ -499,7 +499,11 @@ export function audit(s, u, type, p, now = Date.now()) {
 }
 
 function reviewNotice(s, applicant) {
+  return adminNotice(s, `帳號審核申請 · ${escape(applicant.username)}（Discord：${escape(applicant.discordName)}）\n請至管理後台的「人工審核」處理。`);
+}
+
+export function adminNotice(s, content) {
   const ids = [...new Set(s.users.filter(u => u.active && u.admin && /^\d{17,20}$/.test(u.discordId)).map(u=>u.discordId))];
-  return {content:`帳號審核申請 · ${escape(applicant.username)}（Discord：${escape(applicant.discordName)}）\n請至管理後台的「人工審核」處理。 ${ids.map(id=>"<@"+id+">").join(" ")}`,
+  return {content:`${content} ${ids.map(id=>"<@"+id+">").join(" ")}`,
     allowed_mentions:{parse:[],users:ids}};
 }

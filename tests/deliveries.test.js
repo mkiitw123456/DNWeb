@@ -90,10 +90,12 @@ test("preview privately delivers per member, reports failures to admins and only
   process.env.LOCAL_DATA_DIR = folder;
   process.env.DISCORD_BOT_TOKEN = "test";
   const ids = ["100000000000000001","100000000000000002",""];
+  const tips=[];
   let blocked = true;
   const sends = [];
   globalThis.fetch = async (url, options) => {
     const body = JSON.parse(options.body);
+    if (url==="https://example.test/tip") { tips.push(body); return {ok:true}; }
     if (url.endsWith("/users/@me/channels")) return {ok:true,json:async()=>({id:body.recipient_id})};
     assert.match(url,/discord.com\/api\/v10\/channels\/\d+\/messages$/);
     assert.deepEqual(body.components[0].components.map(b=>b.label),["可以出席","這場不能來"]);
@@ -154,8 +156,15 @@ test("preview privately delivers per member, reports failures to admins and only
       assert.equal(raid.slots[0].rsvp.status,"yes");
     });
     await deliverEvents([await transact(s=>s.raids[0].notificationEventId)]);
+    await transact(s=>{
+      s.discordWebhooks.important="https://example.test/tip";
+      s.users[0].discordId="100000000000000008";
+    });
     assert.match((await reply("no")).message,/釋出/);
     assert.match((await reply("no")).message,/已釋出/);
+    assert.equal(tips.length,1);
+    assert.match(tips[0].content,/Hero0.*無法出席.*<@100000000000000008>/);
+    assert.deepEqual(tips[0].allowed_mentions,{parse:[],users:["100000000000000008"]});
     await transact(s=>{
       assert.equal(s.raids[0].slots[0],null);
       assert.ok(s.raids[0].slots[1]);

@@ -2234,6 +2234,8 @@ button.primary:disabled {
   display: flex; flex-direction: column; align-items: stretch; gap: 6px;
   padding: 6px; border: 1px solid var(--border); border-radius: 10px;
 }
+.raid-card .raid-slots li[data-attendance="yes"] { border-color: #27ae71; }
+.raid-card .raid-slots li[data-attendance="pending"] { border-color: #e45b65; }
 .raid-member {
   position: relative; flex: 1; min-width: 0;
   display: grid; grid-template-columns: auto minmax(0,1fr) auto;
