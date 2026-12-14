@@ -5,7 +5,7 @@ import "./engagement.css";
 
 const columns = [
   ["name","成員"], ["createdAt","建立日期"], ["days","帳齡（天）"], ["score","日均活躍度"],
-  ["voiceMs","DC 語音時間"], ["checkIns","網頁簽到"], ["feedCount","餵魚"],
+  ["voiceMs","DC 累計語音時間"], ["checkIns","網頁簽到"], ["feedCount","餵魚"],
   ["drawCount","抽卡"], ["fortunes","每日抽籤"], ["adventures","隨機冒險"],
 ];
 const date = new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei"});
@@ -66,6 +66,7 @@ export default function Engagement({request,onUnauthorized}) {
     <div className="engagement-weight"><label>語音統計週期 <select value={previous?"last":"this"} disabled={loadingReport}
       onChange={e=>{setPrevious(e.target.value==="last");setReport(null);}}><option value="this">本週</option><option value="last">上週</option></select></label>
       <Button disabled={loadingReport} onClick={showWeekly}>{loadingReport?"查詢中…":"列出語音超過 20 小時的成員"}</Button></div>
+    <p className="muted">抽獎依所選週的語音時數判定，每週日 00:00（台灣時間）起算。下表顯示跨週累計時數。</p>
     {report && <section aria-live="polite"><strong>{report.week} 起的一週（台灣時間）</strong>
       <p>{report.synced?"最後同步 "+new Date(report.synced).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"等待 Bot 首次每日同步"}</p>
       {report.members.length?<ol>{report.members.map((m,i)=><li key={i}>{m.name} · {cell({voiceMs:m.ms},"voiceMs")}</li>)}</ol>:report.synced && <p>截至最近同步，無人超過 20 小時。</p>}</section>}

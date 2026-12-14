@@ -582,9 +582,7 @@ export default function Raffle({ me, ask }) {
                   {me.admin && (
                     <Button
                       aria-label="新增獎項"
-                      disabled={
-                        busy || !!spin || event.prizes.length >= players.length
-                      }
+                      disabled={busy || !!spin}
                       onClick={() => setPanel("add")}
                     >
                       <Plus size={18} />
@@ -631,6 +629,11 @@ export default function Raffle({ me, ask }) {
                   符合資格的成員 <small>{players.length} 人</small>
                 </h2>
                 <div>
+                  {!players.length && (
+                    <p role="status" className="muted">
+                      目前沒有符合資格的成員。Bot 每日同步後，名單會自動更新。
+                    </p>
+                  )}
                   {players.map((m, i) => {
                     const input = event.entries.find((e) => e.id === m.id);
                     return (
@@ -680,8 +683,9 @@ export default function Raffle({ me, ask }) {
           {panel === "open" ? (
             <>
               <p>
-                依最新同步資料鎖定語音超過 20 小時的已綁定會員，週日 00:00
-                起算。
+                每週日 00:00（台灣時間）起算。可以先開活動、設定獎項。
+                本週時數會繼續累積，Bot 每日同步後自動加入超過 20 小時的已綁定會員。
+                選上週只計入上週時數。
               </p>
               <div className="form-actions">
                 <Button
@@ -722,10 +726,10 @@ export default function Raffle({ me, ask }) {
                   </p>
                 ))}
                 <p>
-                  名單同步於{" "}
-                  {new Date(event.synced).toLocaleString("zh-TW", {
+                  語音資料更新於{" "}
+                  {event.synced ? new Date(event.synced).toLocaleString("zh-TW", {
                     timeZone: "Asia/Taipei",
-                  })}
+                  }) : "等待首次同步"}
                 </p>
                 {event.entries.map((e) => (
                   <p key={e.id}>

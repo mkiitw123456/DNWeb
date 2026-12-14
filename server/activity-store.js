@@ -46,6 +46,16 @@ export async function activityTransaction(
     }
     const writes = new Map();
     const result = await fn({
+      raffleWeek: async week => (await c.query(`
+        select v.body->'weeklySyncedAt' as synced,
+          (select jsonb_agg(jsonb_build_object('id',u->>'id','nickname',u->>'nickname',
+            'username',u->>'username','discordId',e.key,'ms',e.value::bigint,
+            'review',u->>'review','active',u->'active','admin',u->'admin'))
+           from jsonb_each_text(v.body->'weekly'->$1::text) e
+           join jsonb_array_elements(g.body->'users') u on u->>'discordId'=e.key
+           where e.value::bigint>72000000) as members
+        from documents v cross join documents g
+        where v.path='guild_activity/voice_tracking' and g.path='dnweb/state'`,[week])).rows[0],
       get: key => (key === "config" || key === "aquarium_current") ? getVersionedDoc(c, documentPath(key)) : getDoc(c, documentPath(key)),
       set: (key,value) => writes.set(documentPath(key), value),
       delete: key => writes.set(documentPath(key), null),
