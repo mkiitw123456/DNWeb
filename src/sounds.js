@@ -149,3 +149,68 @@ export function playSound(kind = "click", signal) {
     };
   });
 }
+
+// Short filtered noise envelopes for the wheel mechanism. No sample downloads.
+const wheelBuffers = new Map();
+export function wheelSound(kind, delay = 0, speed = 0) {
+  if (!settings.enabled || !settings.volume || context?.state !== "running" || document.hidden) return;
+  if (kind === "stop") {
+    // One bell strike with a faint, faster-decaying metallic overtone.
+    const at = context.currentTime;
+    for (const [frequency, level, decay] of [[1240, .36, .95], [3290, .065, .32]]) {
+      const bell = context.createOscillator();
+      const envelope = context.createGain();
+      bell.frequency.value = frequency;
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(settings.volume * level, at + .004);
+      envelope.gain.exponentialRampToValueAtTime(.00001, at + decay);
+      bell.connect(envelope).connect(context.destination);
+      bell.start(at);
+      bell.stop(at + decay);
+    }
+    return;
+  }
+  const tick = kind === "tick";
+  const duration = tick ? .04 : .58;
+  if (!wheelBuffers.has(kind)) {
+    const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / context.sampleRate;
+      const noise = Math.random() * 2 - 1;
+      // A hard contact followed by a short wooden body resonance.
+      data[i] = tick
+        ? .38 * noise * Math.exp(-1400*t)
+          + .56 * Math.sin(2*Math.PI*840*t) * Math.exp(-205*t)
+          + .35 * Math.sin(2*Math.PI*1820*t) * Math.exp(-440*t)
+        : noise;
+    }
+    wheelBuffers.set(kind, buffer);
+  }
+  const source = context.createBufferSource();
+  source.buffer = wheelBuffers.get(kind);
+  const gain = context.createGain();
+  const at = context.currentTime + Math.max(0, delay);
+  if (tick) {
+    gain.gain.value = settings.volume * .9 / Math.sqrt(Math.max(1, speed / 9));
+    source.connect(gain);
+  } else {
+    const filter = context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = 1.3;
+    filter.frequency.setValueAtTime(260, at);
+    filter.frequency.exponentialRampToValueAtTime(3200, at + duration);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(settings.volume * .5, at + .35);
+    gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
+    source.connect(filter).connect(gain);
+  }
+  gain.connect(context.destination);
+  source.start(at);
+  return source;
+}
+
+export function wheelLatency() {
+  if (!context) return 0;
+  return Math.min(.2, (context.baseLatency || 0) + (context.outputLatency || 0));
+}

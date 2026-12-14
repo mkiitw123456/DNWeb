@@ -1,3 +1,4 @@
+import { raffleAction } from "./raffle.js";
 import { activateLicense, manageLicenses } from "./licenses.js";
 import { competitionRequest } from "./competition-store.js";
 import { casinoAction, settleCasino } from "./casino.js";
@@ -356,6 +357,7 @@ async function dispatch(req,res,meter) {
       if (!limitedMemberActions.has(type)) fail("此功能限 DDS VIP 使用",403);
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
+    if (type.startsWith("raffle.")) return res.status(200).json(await raffleAction(type,payload,viewer));
     if (type.startsWith("temporaryParty.")) return res.status(200).json(await temporaryPartyAction(type,payload,viewer));
     if (type === "traffic.state") {
       if (!viewer.admin) fail("僅管理員可查看流量分析",403);

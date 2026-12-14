@@ -21,6 +21,7 @@ import {
   Suspense,
 } from "react";
 import {
+  Gift,
   CalendarDays,
   Compass,
   Trophy,
@@ -47,7 +48,8 @@ function preloadablePage(load) {
 const Characters = preloadablePage(() => import("./Characters.jsx"));
 const Admin = preloadablePage(() => import("./Admin.jsx"));
 const Raids = preloadablePage(() => import("./Raids.jsx"));
-const pageModules = {characters: Characters.preload, raids: Raids.preload};
+const Raffle = preloadablePage(() => import("./Raffle.jsx"));
+const pageModules = {raffle:Raffle.preload, characters: Characters.preload, raids: Raids.preload};
 import Lobby from "./Lobby.jsx";
 
 function duplicateWrite(pending, type, payload) {
@@ -518,6 +520,7 @@ export default function App() {
     ["characters", "角色資訊", UsersRound],
     ["competitions", "比賽", Trophy],
     ["raids", "出團排班", CalendarDays],
+    ["raffle", "抽獎專區", Gift],
   ];
   return (
     <FormErrorContext.Provider value={error}>
@@ -660,6 +663,8 @@ export default function App() {
                     change={characterSaves.change}
                     memberCharacterSaved={memberCharacterSaved}
                   />
+                ) : page === "raffle" ? (
+                  <Raffle me={data.me} ask={ask} />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />
                 ) : page === "admin" && data.me.admin ? (
