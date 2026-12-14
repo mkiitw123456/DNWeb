@@ -3,8 +3,8 @@ import {
   constellationsByTier,
   tierFromRate,
 } from "../shared/constellation-catalog.js";
-const colors = ["#8bc7ff", "#f3cd83", "#ff878e", "#7ff5dd"],
-  levels = ["藍卡", "金卡", "紅卡", "上古"],
+import {inks as colors, starImpact} from "./star-impact.js";
+const levels = ["藍卡", "金卡", "紅卡", "上古"],
   tiers = ["common", "rare", "legend", "ancient"];
 const clip = (x) => Math.min(1, Math.max(0, x));
 export function createReelPainter(c) {
@@ -157,6 +157,12 @@ export function createReelPainter(c) {
     bg.addColorStop(1, "#080d1a");
     c.fillStyle = bg;
     c.fillRect(0, 0, width, height);
+    const sky = c.createLinearGradient(0,0,width,height);
+    sky.addColorStop(0, "#715ac328");
+    sky.addColorStop(.5,"#16274500");
+    sky.addColorStop(1,"#23959238");
+    c.fillStyle=sky;
+    c.fillRect(0,0,width,height);
     for (let k = 1; k < 170; k++) {
       const x = (k * 793) % width,
         y = (k * k * 53) % height;
@@ -179,11 +185,12 @@ export function createReelPainter(c) {
         base = tiers.indexOf(result?.baseTier ?? entry?.tier);
       const up = base !== final,
         shake = time - 3.95;
-      const flipStart = up ? 4.74 : 4.0;
+      const anticipation = Math.max(0, final) * 0.17;
+      const flipStart = (up ? 4.74 : 4.0) + anticipation;
       const flipDuration = up ? 2.1 : 0.82;
       const flip = entry ? clip((time - flipStart) / flipDuration) : 0;
       const turns = up ? 5 : 1;
-      const rotation = flip * turns * Math.PI;
+      const rotation = (up ? flip*flip*(3-2*flip) : flip) * turns * Math.PI;
       const revealAt = flipStart + flipDuration * (up ? 1 : 1 - .5 / turns);
       const sinceReveal = time - revealAt;
       const face = Boolean(entry) && sinceReveal >= 0;
@@ -205,6 +212,20 @@ export function createReelPainter(c) {
       c.roundRect(x + 2, y + 2, 226, 212, 8);
       c.clip();
       c.translate(x + 115, y + 108);
+      if (face && final===3) {
+        c.save();
+        c.rotate(dialTime*.12);
+        c.fillStyle=color+"38";
+        for(let n=0;n<28;n++){
+          c.rotate(Math.PI/14);
+          c.beginPath();
+          c.moveTo(0,0);
+          c.lineTo(160,-2);
+          c.lineTo(160,n%2 ? 3 : 11);
+          c.fill();
+        }
+        c.restore();
+      }
       const awakened = face || (up && shake >= 0);
       c.save();
       if (up && face) {
@@ -263,6 +284,15 @@ export function createReelPainter(c) {
                 122,
                 172,
               );
+              if (final>0 && sinceReveal<1.35) {
+                const x=sinceReveal*210-140;
+                const glint=c.createLinearGradient(x-33,0,x+33,23);
+                glint.addColorStop(0,"#ffffff00");
+                glint.addColorStop(.5,"#ffffff70");
+                glint.addColorStop(1,"#ffffff00");
+                c.fillStyle=glint;
+                c.fillRect(-61,-86,122,172);
+              }
             } else {
               back(0, 0, entry, final);
             }
@@ -298,6 +328,12 @@ export function createReelPainter(c) {
         }
       }
       c.restore();
+      if (entry && sinceReveal < 1.7 && sinceReveal > (up ? -0.85 : 0)) {
+        c.save();
+        c.translate(x+115,y+108);
+        starImpact(c,sinceReveal,final,color);
+        c.restore();
+      }
       label(
         face ? entry.name : "✧",
         x + 14,

@@ -52,7 +52,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
         }
       }
       const instant = reduced.matches || skip;
-      const end = 10.8 + (stop?.extension || 0);
+      const end = 11.5 + (stop?.extension || 0);
       const t = instant || settled ? (cards ? end : 0) : seconds;
       const portrait = surface.clientWidth < surface.clientHeight;
       const width = portrait ? 516 : 1280,

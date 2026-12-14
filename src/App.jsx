@@ -1,3 +1,4 @@
+import {changeView} from "./changeView.js";
 import { applySeatPatch, applyCharacterPatch } from "./guildPatches.js";
 import { useStarRewards } from "./StarRewards.jsx";
 import { notify, useFeedback } from "./FeedbackHost.jsx";
@@ -33,9 +34,20 @@ import { Button, Field, FormErrorContext, Modal } from "./ui.jsx";
 const Competitions = lazy(() => import("./Competitions.jsx"));
 const Casino = lazy(() => import("./Casino.jsx"));
 const Racecourse = lazy(() => import("./Racecourse.jsx"));
-const Characters = lazy(() => import("./Characters.jsx"));
-const Admin = lazy(() => import("./Admin.jsx"));
-const Raids = lazy(() => import("./Raids.jsx"));
+function preloadablePage(load) {
+  let ready;
+  const Fallback = lazy(load);
+  function Page(props) {
+    const Component = ready || Fallback;
+    return <Component {...props} />;
+  }
+  Page.preload = async () => { ready = (await load()).default; };
+  return Page;
+}
+const Characters = preloadablePage(() => import("./Characters.jsx"));
+const Admin = preloadablePage(() => import("./Admin.jsx"));
+const Raids = preloadablePage(() => import("./Raids.jsx"));
+const pageModules = {characters: Characters.preload, raids: Raids.preload};
 import Lobby from "./Lobby.jsx";
 
 function duplicateWrite(pending, type, payload) {
@@ -528,7 +540,8 @@ export default function App() {
                 className={page === id ? "active" : ""}
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => {
-                  setPage(id);
+                  if (page === id) return;
+                  changeView(() => setPage(id), pageModules[id]);
                   if (!data.raidOnly && data.storage === "Supabase" && ["raids","characters"].includes(id))
                     refreshShell.current?.(false,{page:id,memberId:data.me.id,admin:!!data.me.admin});
                   else if (id === "raids") refreshShell.current?.();
@@ -544,7 +557,7 @@ export default function App() {
               <button
                 className={page === "settings" ? "active" : ""}
                 aria-current={page === "settings" ? "page" : undefined}
-                onClick={() => setPage("settings")}
+                onClick={() => changeView(() => setPage("settings"))}
               >
                 <Settings size={19} />
                 設定
@@ -555,7 +568,7 @@ export default function App() {
                 className={page === "admin" ? "active" : ""}
                 aria-current={page === "admin" ? "page" : undefined}
                 aria-label="管理後台"
-                onClick={() => setPage("admin")}
+                onClick={() => changeView(() => setPage("admin"), Admin.preload)}
               >
                 <ShieldCheck size={19} strokeWidth={1.7} />
                 管理後台

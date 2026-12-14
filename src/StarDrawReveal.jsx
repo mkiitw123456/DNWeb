@@ -1,9 +1,11 @@
+import { starImpact, inks } from "./star-impact.js";
 import { SkyDial, DrawConstellation } from "./DrawSky.jsx";
 import { StarCardBack } from "./StarCard.jsx";
 import { playSound } from "./sounds.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { constellations, constellationById, constellationsByTier, tierFromRate } from "../shared/constellation-catalog.js";
 
+const rankFor = tier => ["common","rare","legend","ancient"].indexOf(tier);
 const rampMs = 1000;
 const slotMs = 125;
 const rampSlots = rampMs / (2 * slotMs);
@@ -13,6 +15,7 @@ const brakeMs = 2 * brakeSlots * slotMs;
 export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, repeatCost }) {
   const dialog = useRef(null);
   const title = useRef(null);
+  const light = useRef(null);
   const track = useRef(null);
   const winnerFace = useRef(null);
   const confirmed = useRef(null);
@@ -32,6 +35,9 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
     title.current.focus({preventScroll: true});
     const slots = Array.from(track.current.children);
     const count = slots.length;
+    const lightCanvas = light.current;
+    const ctx = lightCanvas.getContext("2d");
+    let disclosed = false;
     const start = performance.now();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let brakeAt, brakeSlot, winner, resultAt, frame;
@@ -76,12 +82,25 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
         slot.style.zIndex = String(10 - Math.round(distance * 4));
       });
       if (winnerFace.current) winnerFace.current.hidden = changesTier ? progress < 1 : angle < 630;
-      if (progress === 1 && winnerFace.current) {
+      const age = (sinceStop - (changesTier ? 2600 : 1500)) / 1000;
+      if (fastFinish && ctx) ctx.clearRect(0,0,lightCanvas.width,lightCanvas.height);
+      if (!fastFinish && age >= -0.85 && ctx) {
+        const rank = rankFor(confirmed.current.tier);
+        const source = rankFor(confirmed.current.baseTier || confirmed.current.tier);
+        ctx.clearRect(0,0,lightCanvas.width,lightCanvas.height);
+        ctx.save();
+        ctx.translate(400,200);
+        ctx.scale(1.85,1.85);
+        starImpact(ctx,age,rank,inks[age < 0 ? source : rank]);
+        ctx.restore();
+      }
+      if (!disclosed && progress === 1 && winnerFace.current) {
+        disclosed = true;
         const tier = confirmed.current.tier;
         playSound(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "steady");
         setFinished(true);
       }
-      else frame = requestAnimationFrame(paint);
+      if (!disclosed || (!fastFinish && age < 1.75)) frame = requestAnimationFrame(paint);
     }
     paint(start);
     return () => { cancelAnimationFrame(frame); modal.close(); };
@@ -98,6 +117,7 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
       onCancel={event => { event.preventDefault(); if (finished) onDone(); }}>
       <header className="atlas-header"><span aria-hidden="true">✧</span><strong ref={title} tabIndex={-1}>觀星</strong><span aria-hidden="true">✧</span></header>
       <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>
+      <canvas ref={light} className="solo-impact" width="800" height="400" aria-hidden="true" />
       <SkyDial key={finished && result?.baseTier ? result.tier : "base"} />
       {finished && <DrawConstellation entry={winnerEntry} />}
       <div className="star-draw-track" ref={track} aria-hidden="true">

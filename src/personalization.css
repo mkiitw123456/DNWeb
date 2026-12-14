@@ -221,12 +221,29 @@ dialog {
   margin-top: 4px;
 }
 .view-transition {
-  animation: page-in 180ms ease-out both;
+  animation: page-in 320ms cubic-bezier(.2,.75,.25,1) both;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .main > .view-transition { view-transition-name: guild-page; }
+  .sidebar nav button.active { view-transition-name: guild-selected; }
+  ::view-transition-group(guild-selected) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.2,.85,.3,1); }
+  ::view-transition-old(guild-page) { animation: guild-leave 175ms ease-in both; }
+  ::view-transition-new(guild-page) { animation: guild-enter 360ms cubic-bezier(.2,.78,.22,1) both; }
+  ::view-transition-group(guild-page) { animation: none; }
+  .view-transition :is(.activity-card, .raid-card:not(.raid-card-mine), .compact-character) {
+    animation: page-in 380ms cubic-bezier(.18,.8,.24,1) backwards;
+  }
+  .view-transition :is(.activity-card, .raid-card:not(.raid-card-mine), .compact-character):nth-child(2) { animation-delay: 55ms; }
+  .view-transition :is(.activity-card, .raid-card:not(.raid-card-mine), .compact-character):nth-child(n+3) { animation-delay: 105ms; }
+  .app dialog.app-modal[open] { animation: guild-modal 310ms cubic-bezier(.2,.95,.35,1.2); }
+}
+@keyframes guild-modal { from { opacity:0; transform: translateY(12px) scale(.96); } }
+@keyframes guild-leave { to { opacity:0; transform:translateX(-22px) scale(.99); } }
+@keyframes guild-enter { from { opacity:0; transform:translateX(32px); } }
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(15px);
   }
   to {
     opacity: 1;

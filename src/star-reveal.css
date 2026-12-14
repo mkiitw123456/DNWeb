@@ -102,3 +102,18 @@ dialog.celestial-draw {
 @keyframes solo-tier-quake { 15%,48%{translate:-4px 1px;rotate:-2deg} 32%,66%{translate:4px -1px;rotate:2deg} 76%{filter:brightness(1.9)} }
 @keyframes solo-tier-ring { from{opacity:0;scale:.88} 22%{opacity:1;box-shadow:0 0 18px #fff8} to{opacity:0;scale:1.4} }
 @media(prefers-reduced-motion:reduce){.solo-tier-change,.solo-tier-change::after{animation:none}.solo-tier-change::after{display:none}}
+.solo-impact {position:absolute; inset:0; width:100%;height:100%;z-index:20;pointer-events:none;mix-blend-mode:screen}
+@media (prefers-reduced-motion:no-preference){
+  .celestial-draw.reveal-ancient .solo-sky::after {
+    content:"";position:absolute;inset:-60%;pointer-events:none;z-index:-1;
+    background:repeating-conic-gradient(from 12deg,transparent 0deg 9deg,#69ffeb38 10deg,transparent 13deg 23deg);
+    animation:ancient-corona 2.4s ease-out both;
+  }
+  @keyframes ancient-corona {from{opacity:0;transform:scale(.4) rotate(-16deg)} 15%{opacity:1} to{opacity:.2;transform:rotate(32deg)}}
+}
+
+dialog.celestial-draw[open] {
+  top: max(3dvh, calc(50dvh - var(--card-width) * .935 - 155px));
+  bottom:auto;
+  margin-block:0;
+}

@@ -1,3 +1,4 @@
+import {changeView} from "./changeView.js";
 import { encounterMotion } from "./encounterMotion.js";
 import { useStarRewards, STAR_ASSET } from "./StarRewards.jsx";
 import WeeklyRanking from "./WeeklyRanking.jsx";
@@ -429,7 +430,8 @@ export default function Lobby({
             className={tab === id ? "active" : ""}
             aria-pressed={tab === id}
             onClick={() => {
-              setTab(id);
+              if (tab === id) return;
+              changeView(() => setTab(id));
               setError("");
             }}
           >
