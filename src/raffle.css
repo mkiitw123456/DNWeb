@@ -434,7 +434,7 @@
     display: none;
   }
 }
-.rf-layout .rf-prizes > button {
+.rf-layout .rf-prize > button:first-child {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -449,18 +449,46 @@
   font-size: 15px;
   opacity: 1;
 }
-.rf-layout .rf-prizes > button:enabled:hover {
+.rf-layout .rf-prize > button:first-child:enabled:hover {
   background: #a698ff21;
   color: #fff;
 }
-.rf-layout .rf-prizes > button:enabled small {
+.rf-layout .rf-prize > button:first-child:enabled small {
   color: #cbbdff;
 }
-.rf-layout .rf-prizes > button.current {
+.rf-layout .rf-prize > button:first-child.current {
   background: #dba85618;
   color: #ffd892;
 }
-.rf-layout .rf-prizes > div {
+.rf-layout .rf-prizes > .rf-prize {
+  padding: 0;
+  gap: 4px;
+}
+.rf-prize > button:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rf-prize .rf-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: #f9a8aa;
+  background: transparent;
+  cursor: pointer;
+}
+.rf-prize .rf-remove:hover { background: #fb718526; }
+.rf-prize .rf-remove svg { color: inherit; }
+.rf-members [data-member] { flex-wrap: wrap; }
+.rf-members .rf-number { color: #ffe3a4; font-variant-numeric: tabular-nums; }
+.rf-number b { font-size: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .rf-number { animation: rf-arrived .55s ease-out; }
+}
+@keyframes rf-arrived {
+  from { opacity: .4; transform: translateY(5px); background: #facc1533; }
+}
+.rf-layout .rf-prizes > div:not(.rf-prize) {
   opacity: 0.7;
 }
 .rf-time > div {

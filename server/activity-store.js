@@ -1,3 +1,4 @@
+import {weekSql} from "./voice-week.js";
 import { usePostgres, pgTransaction, getDoc, putDoc, getVersionedDoc } from "./postgres.js";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { assertSourceWritable, firestore, transact } from "./store.js";
@@ -46,14 +47,19 @@ export async function activityTransaction(
     }
     const writes = new Map();
     const result = await fn({
+      raffleSnapshot: async (revision,now) => (await c.query(`
+        select case when body->>'revision'=$1 and body->>'active'='true'
+          and (body->>'checkedAt')::bigint > $2 and body->>'spin' is null
+          then null else body end as snapshot
+        from documents where path='guild_activity/raffle'`,[revision,now-60000])).rows[0],
       raffleWeek: async week => (await c.query(`
-        select v.body->'weeklySyncedAt' as synced,
+        ${weekSql} select v.body->'lastSeen' as synced,
           (select jsonb_agg(jsonb_build_object('id',u->>'id','nickname',u->>'nickname',
-            'username',u->>'username','discordId',e.key,'ms',e.value::bigint,
+            'username',u->>'username','discordId',e.key,'ms',e.ms,
             'review',u->>'review','active',u->'active','admin',u->'admin'))
-           from jsonb_each_text(v.body->'weekly'->$1::text) e
+           from voice_week e
            join jsonb_array_elements(g.body->'users') u on u->>'discordId'=e.key
-           where e.value::bigint>72000000) as members
+           where e.ms>72000000) as members
         from documents v cross join documents g
         where v.path='guild_activity/voice_tracking' and g.path='dnweb/state'`,[week])).rows[0],
       get: key => (key === "config" || key === "aquarium_current") ? getVersionedDoc(c, documentPath(key)) : getDoc(c, documentPath(key)),

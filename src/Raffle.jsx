@@ -1,6 +1,6 @@
 import { wheelSound, wheelLatency } from "./sounds.js";
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
-import { Plus, Trophy, Users, Sparkles, Gift, ScrollText } from "lucide-react";
+import { Trash2, Plus, Trophy, Users, Sparkles, Gift, ScrollText } from "lucide-react";
 import { Modal, Button } from "./ui.jsx";
 import { performRequest } from "./api.js";
 import {
@@ -161,9 +161,10 @@ export default function Raffle({ me, ask }) {
     wheel = useRef(null),
     bar = useRef(null),
     request = useRef(0);
-  const pending = useRef(false);
+  const pending = useRef(false), polling = useRef(false);
   async function load(action = "state", params = {}) {
-    if (pending.current) return;
+    if (pending.current || (action === "state" && polling.current)) return;
+    if (action === "state") polling.current = true;
     if (action !== "state") pending.current = true;
     const seq = ++request.current;
     const before = Date.now();
@@ -171,9 +172,10 @@ export default function Raffle({ me, ask }) {
     try {
       const data = await performRequest("raffle." + action, {
         id: current.current?.id,
+        revision: action === "state" && !current.current?.spin ? current.current?.revision : undefined,
         ...params,
       });
-      if (seq !== request.current) return;
+      if (seq !== request.current || data.unchanged) return;
       const offset = data.now - (before + Date.now()) / 2;
       delete data.now;
       if (JSON.stringify(current.current) !== JSON.stringify(data)) {
@@ -187,8 +189,9 @@ export default function Raffle({ me, ask }) {
         setValue("");
       }
     } catch (e) {
-      setError(e.message);
+      if (seq === request.current) setError(e.message);
     } finally {
+      if (action === "state") polling.current = false;
       if (action !== "state") {
         pending.current = false;
         setBusy(false);
@@ -208,10 +211,10 @@ export default function Raffle({ me, ask }) {
         )
           load();
       },
-      event?.active ? 2000 : 15000,
+      event?.active ? (event.prizes.length && !event.spin ? 800 : 2000) : 15000,
     );
     return () => clearInterval(timer);
-  }, [event?.active, busy]);
+  }, [event?.active, event?.prizes?.length, !!event?.spin, busy]);
   const spin = event?.spin;
   const stage = useRef(null);
   const previous = useRef(null);
@@ -234,7 +237,7 @@ export default function Raffle({ me, ask }) {
       return;
     const entries =
       last.id === event.id
-        ? event.entries.slice(last.entries.length)
+        ? event.entries.filter(e => !last.entries.some(old => old.id === e.id))
         : event.prizes.length
           ? event.entries
           : [];
@@ -597,9 +600,9 @@ export default function Raffle({ me, ask }) {
                     </div>
                   ))}
                   {event.prizes.map((p, i) => (
+                    <div className="rf-prize" key={"p" + i}>
                     <button
                       type="button"
-                      key={"p" + i}
                       className={!i ? "current" : ""}
                       aria-pressed={i === 0}
                       disabled={!me.admin || busy || !i || !!(spin && !winner)}
@@ -617,6 +620,14 @@ export default function Raffle({ me, ask }) {
                             : "本輪"}
                       </small>
                     </button>
+                    {me.admin && (!spin || (winner && i > 0)) && (
+                      <button className="rf-remove" type="button" title="移除獎項"
+                        aria-label={"移除獎項 " + p} disabled={busy}
+                        onClick={() => load("remove", { index:i, prize:p })}>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                    </div>
                   ))}
                   {!event.prizes.length && !event.history.length && (
                     <p>尚未新增獎項</p>
@@ -652,8 +663,8 @@ export default function Raffle({ me, ask }) {
                         {m.name}
                         {m.id === me.id ? "（我）" : ""}
                         {input && (
-                          <small>
-                            {phases[input.phase]} +
+                          <small className="rf-number" role="status">
+                            <b>{input.value}</b> · {phases[input.phase]} +
                             {(input.value / 100).toFixed(2)}s
                           </small>
                         )}
@@ -683,7 +694,7 @@ export default function Raffle({ me, ask }) {
           {panel === "open" ? (
             <>
               <p>
-                每週日 00:00（台灣時間）起算。可以先開活動、設定獎項。
+                每週六 09:00（台灣時間）起算。可以先開活動、設定獎項。
                 本週時數會繼續累積，Bot 每日同步後自動加入超過 20 小時的已綁定會員。
                 選上週只計入上週時數。
               </p>

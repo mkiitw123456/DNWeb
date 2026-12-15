@@ -21,19 +21,29 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   async function sync(times) {
     const path=join(folder,"activities.json");
     const state=JSON.parse(await readFile(path,"utf8"));
-    state.voice_tracking={weeklySyncedAt:now,weekly:{"2026-12-13":times,"2026-12-06":{c:80000000}}};
+    state.voice_tracking={lastSeen:now,days:{"2026-12-13":times,"2026-12-06":{c:80000000}}};
     await writeFile(path,JSON.stringify(state));
   }
   await run("open");
+  assert.equal(event.week,"2026-12-12");
   assert.equal(event.players.length,0);
+  await run("add",{name:"remove me"});
   await run("add",{name:"first"});
+  await assert.rejects(run("remove",{index:0,prize:"remove me"},users[1]),/限管理員/);
+  await assert.rejects(run("remove",{index:0,prize:"first"}),/已更新/);
+  await run("remove",{index:0,prize:"remove me"});
+  assert.deepEqual(event.prizes,["first"]);
   await run("add",{name:"second"});
   await assert.rejects(run("spin",{prize:"first"}),/尚無符合資格/);
   await sync({a:72000001,b:72000000});
   now+=61000;
   await run("state");
   assert.deepEqual(event.players.map(p=>p.id),["a"]);
+  const revision=event.revision;
   await run("enter",{value:5},users[0]);
+  await run("state",{},users[1]);
+  assert.notEqual(event.revision,revision);
+  assert.equal(event.entries[0].value,5);
   await sync({a:74000000,b:73000000});
   await run("spin",{prize:"first"});
   assert.equal(event.entries.length,1);
@@ -42,6 +52,7 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   now+=65000;
   await run("state");
   assert.equal(event.players.length,2);
+  await assert.rejects(run("remove",{index:0,prize:"first"}),/已開獎/);
   const winner=event.winner.id;
   await run("next");
   now+=61000;

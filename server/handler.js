@@ -1,3 +1,4 @@
+import {voiceWeek,weekSql} from "./voice-week.js";
 import { raffleAction } from "./raffle.js";
 import { activateLicense, manageLicenses } from "./licenses.js";
 import { competitionRequest } from "./competition-store.js";
@@ -366,15 +367,13 @@ async function dispatch(req,res,meter) {
     }
     if (type === "engagement.weeklyVoice.state") {
       if (!viewer.admin) fail("僅管理員可查看語音名單",403);
-      const date=new Date(Date.now()+8*3600000);
-      date.setUTCDate(date.getUTCDate()-date.getUTCDay()-(payload.previous?7:0));
-      const week=date.toISOString().slice(0,10);
+      const {week}=voiceWeek(Date.now());
       const report=await pgTransaction(async c=>{
-        const {rows:[r]}=await c.query(`select v.body->'weeklySyncedAt' as synced,
-          (select jsonb_agg(jsonb_build_object('name',coalesce(nullif(u->>'nickname',''),u->>'username',e.key),'ms',e.value::bigint) order by e.value::bigint desc)
-           from jsonb_each_text(coalesce(v.body->'weekly'->$1::text,'{}'::jsonb)) e
+        const {rows:[r]}=await c.query(`${weekSql} select v.body->'lastSeen' as synced,
+          (select jsonb_agg(jsonb_build_object('name',coalesce(nullif(u->>'nickname',''),u->>'username',e.key),'ms',e.ms) order by e.ms desc)
+           from voice_week e
            left join lateral (select u from jsonb_array_elements(g.body->'users') u where u->>'discordId'=e.key limit 1) matched on true
-           where e.value::bigint>72000000) as members
+           where e.ms>72000000) as members
           from documents v cross join documents g where v.path='guild_activity/voice_tracking' and g.path='dnweb/state'`,[week]);
         return {week,members:r?.members || [],synced:r?.synced};
       });

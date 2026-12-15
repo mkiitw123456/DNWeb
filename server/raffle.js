@@ -1,3 +1,4 @@
+import {voiceWeek,voiceTotals} from "./voice-week.js";
 import { randomBytes, randomUUID, randomInt, createHash } from "node:crypto";
 import { activityTransaction } from "./activity-store.js";
 import { fail, reviewStatus } from "./domain.js";
@@ -16,13 +17,15 @@ function resetRound(event) {
 async function roster(db, week) {
   if (db.raffleWeek) return db.raffleWeek(week);
   const voice = await db.get("voice_tracking");
-  const times = voice?.weekly?.[week] || {};
+  const times = voiceTotals(voice, week);
   const members = await readState(s => s.users.map(u => ({ ...u, ms: times[u.discordId] })));
-  return { synced: voice?.weeklySyncedAt, members };
+  return { synced: voice?.lastSeen, members };
 }
 
 // Preserve seat order, colors and submitted numbers between syncs.
 async function refresh(db, event, now) {
+  // Map pre-migration Sunday keys to the Saturday of the same weekend.
+  event.week = voiceWeek(Date.parse(event.week + "T09:00:00+08:00")).week;
   const data = await roster(db, event.week);
   const won = new Set(event.history.map(h => h.id));
   // Older completed rounds stored only display names, so retain their original roster.
@@ -65,15 +68,16 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
 
   return activityTransaction(
     async (db) => {
-      let event = await db.get("raffle");
+      let event;
+      if (type === "raffle.state" && typeof p.revision === "string" && db.raffleSnapshot) {
+        const row = await db.raffleSnapshot(p.revision, now);
+        if (row?.snapshot === null) return { unchanged: true, now };
+        event = row?.snapshot;
+      } else event = await db.get("raffle");
       if (opening) {
         if (event?.active) fail("已有活動進行中", 409);
 
-        const date = new Date(now + 28800000);
-        date.setUTCDate(
-          date.getUTCDate() - date.getUTCDay() - (p.previous ? 7 : 0),
-        );
-        const week = date.toISOString().slice(0, 10);
+        const {week} = voiceWeek(now, p.previous);
         event = {
           active: true,
           week,
@@ -89,7 +93,12 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
           fail("活動已更新，請重新確認", 409);
         if (event.spin && now < event.spin.end) fail("正在開獎", 409);
         if (type === "raffle.close") event.active = false;
-        else if (type === "raffle.add") {
+        else if (type === "raffle.remove") {
+          if (!Number.isInteger(p.index) || p.index < 0 || p.index >= event.prizes.length ||
+              p.prize !== event.prizes[p.index] || (event.spin && p.index === 0))
+            fail("獎項已更新或已開獎，請重新確認", 409);
+          event.prizes.splice(p.index, 1);
+        } else if (type === "raffle.add") {
           const name = typeof p.name === "string" ? p.name.trim() : "";
           if (!name || name.length > 48) fail("請輸入 1 至 48 字的獎項名稱");
           event.prizes.push(name);
@@ -151,9 +160,11 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
         } else fail("未知操作");
       }
       // Only one transaction refreshes the shared roster per minute, even with many viewers.
-      if (type !== "raffle.state") db.set("raffle", event);
-      else if (event?.active && !event.spin && now - (event.checkedAt ?? 0) >= 60000) {
-        await refresh(db, event, now);
+      const refreshDue = type === "raffle.state" && event?.active && !event.spin &&
+        now - (event.checkedAt ?? 0) >= 60000;
+      if (refreshDue) await refresh(db, event, now);
+      if (type !== "raffle.state" || refreshDue) {
+        event.revision = randomUUID();
         db.set("raffle", event);
       }
       if (!event?.active) return { active: false, now };
