@@ -1,3 +1,4 @@
+import { dailyCheckInStars } from "../shared/check-in.js";
 import { constellations } from "../shared/constellation-catalog.js";
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import Observatory from "./Observatory.jsx";
@@ -365,7 +366,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         <div className="aquarium-actions">
           <Button primary={!checkedInToday} disabled={drawing || checkedInToday} onClick={() => onCheckIn(scene)}>
             {checkedInToday ? <Check size={15} /> : <Icon size={15} />}
-            {aquarium.checking ? "簽到同步中…" : checkedInToday ? "今日已簽到" : "今日簽到"}
+            {aquarium.checking ? "簽到同步中…" : checkedInToday ? "今日已簽到" : `今日簽到 · +${dailyCheckInStars} 星`}
           </Button>
           <Button type="button" onClick={toggle}>
             {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}

@@ -213,16 +213,20 @@ export default function Lobby({
     checkInFlight.current = day;
     setCheckingDay(day);
     try {
-      const aquarium = await request("aquarium.checkIn", { day });
+      const { reward, balance, at, ...aquarium } = await request("aquarium.checkIn", { day });
       ++viewRequest.current;
       onActivityChange(current => current?.aquarium.day === day
-        ? { ...current, aquarium, constellation: current.constellation
+        ? { ...current, aquarium,
+            member: Number.isFinite(balance) && !(current.member.lastRecordAt > at)
+              ? { ...current.member, total: balance, lastRecordAt: at } : current.member,
+            constellation: current.constellation
             ? { ...current.constellation, freeAvailable: !current.constellation.freeUsed }
             : current.constellation } : current);
       const found = fishById.get(aquarium.todayFish);
-      notify(scene === "sky"
+      const message = scene === "sky"
         ? `今日簽到 · 山頂已點亮 ${aquarium.fishCount} 顆星`
-        : found ? `今日簽到 · 抽到${fishTiers[found.tier].name}「${found.name}」` : "今日簽到完成");
+        : found ? `今日簽到 · 抽到${fishTiers[found.tier].name}「${found.name}」` : "今日簽到完成";
+      notify(reward ? `${message} · +${reward} 星` : message);
     } catch (e) {
       if (e.status === 401) onUnauthorized();
       if (mounted.current && (e.status === 409 || !e.status || e.status >= 500))

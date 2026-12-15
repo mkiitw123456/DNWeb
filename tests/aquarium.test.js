@@ -53,6 +53,12 @@ test("same-day requests share one fish across tabs, preserving daily game counts
     Array.from({ length: 6 }, () => checkIn(a, day, now)),
   );
   assert.ok(results.every((r) => r.totalCheckIns === 1 && r.checkedInToday));
+  assert.equal(results.filter(r => r.reward === 60).length, 1);
+  assert.ok(results.every(r => r.balance === initial.member.total + 60));
+  const credited = await view(a, now);
+  assert.equal(credited.member.total, initial.member.total + 60);
+  assert.equal(credited.weekly, initial.weekly);
+  assert.equal(credited.weeklyCount, initial.weeklyCount);
   const drawn = results[0].todayFish;
   assert.ok(fishById.has(drawn));
   for (const r of results) {
@@ -66,6 +72,8 @@ test("same-day requests share one fish across tabs, preserving daily game counts
   await Promise.all([playFortune(a), playFortune(b)]);
   const retry = await checkIn(a, day, now);
   assert.equal(retry.totalCheckIns, 1);
+  assert.equal(retry.reward, 0);
+  assert.equal(retry.balance, (await view(a,now)).member.total);
   assert.deepEqual(retry.collection, results[0].collection);
   assert.equal((await checkIn(b, day, now)).totalCheckIns, 2);
   for (const user of [a, b]) {
@@ -92,7 +100,10 @@ test("09:00 Taiwan resets daily eligibility and starts an empty tank on the firs
   assert.deepEqual(january.collection, december.collection);
   assert.equal(january.todayFish, null);
   await assert.rejects(checkIn(user, december.day, reset), { status: 409 });
-  assert.equal((await checkIn(user, january.day, reset)).totalCheckIns, 1);
+  const renewed = await checkIn(user, january.day, reset);
+  assert.equal(renewed.totalCheckIns, 1);
+  assert.equal(renewed.reward, 60);
+  assert.equal(renewed.balance, december.balance + 60);
   const tomorrow = (await view(user, reset + 86400000)).aquarium;
   assert.equal(tomorrow.totalCheckIns, 0);
   assert.equal(tomorrow.checkedInToday, false);
@@ -113,7 +124,12 @@ test("a full aquarium continues recording participation, including simultaneous 
   assert.equal(full.species.length,capacity);
   assert.equal(new Set(full.owners).size,capacity);
   assert.ok(full.species.every(s=>fishById.has(s)));
-  assert.deepEqual(await checkIn(users[0], day, now), full);
+  const { reward, balance, at, ...retry } = await checkIn(users[0], day, now);
+  const saved = (await view(users[0], now)).member;
+  assert.deepEqual(retry, full);
+  assert.equal(reward, 0);
+  assert.equal(balance, saved.total);
+  assert.equal(at, saved.lastRecordAt);
 });
 
 test("cached lobby summaries exclude private fields and roll over at Taipei 09:00", async () => {

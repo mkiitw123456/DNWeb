@@ -1,3 +1,4 @@
+import { dailyCheckInStars } from "../shared/check-in.js";
 import { collectionTransaction } from "./activity-store.js";
 import { fail } from "./domain.js";
 import { randomInt } from "node:crypto";
@@ -43,7 +44,7 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember, queue) {
       ]);
       const member = savedMember || defaultMember;
       if (today?.aquariumCheckedIn)
-        return aquariumView(day, tank, today, member);
+        return { ...aquariumView(day, tank, today, member), reward: 0, balance: member.total ?? 0, at: member.lastRecordAt ?? 0 };
       const id = drawFishSpecies(randomInt);
       const total = tank?.totalCheckIns ?? 0;
       const species = Array.from(
@@ -69,6 +70,7 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember, queue) {
         ...today,
         memberId: user.id,
         aquariumCheckedIn: true,
+        checkInStars: dailyCheckInStars,
         engagementCounted: true,
         fishSpecies: id,
         expiresAt,
@@ -77,6 +79,8 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember, queue) {
       db.set(dayKey, nextDay);
       const nextMember = {
         ...member,
+        total: (member.total ?? 0) + dailyCheckInStars,
+        lastRecordAt: Math.max(now, (member.lastRecordAt ?? 0) + 1),
         checkIns: (member.checkIns || 0) + 1,
         fishCollection: {
           ...member.fishCollection,
@@ -86,7 +90,8 @@ export function checkInAquarium(user, day, dayKey, now, defaultMember, queue) {
       db.set(memberKey, nextMember);
       notify({kind:"catch",ids:[id], complete:!member.fishCollection?.[id] &&
         fishCatalog.every(f => nextMember.fishCollection[f.id] > 0)});
-      return aquariumView(day, nextTank, nextDay, nextMember);
+      return { ...aquariumView(day, nextTank, nextDay, nextMember),
+        reward: dailyCheckInStars, balance: nextMember.total, at: nextMember.lastRecordAt };
     },
 
   );
