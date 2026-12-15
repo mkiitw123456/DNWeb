@@ -89,7 +89,7 @@ dialog.celestial-draw {
   .celestial-draw .ten-flip { transition:none; }
   .celestial-draw .ten-slot { animation:none; }
   .celestial-draw .ten-slot::before,.celestial-draw .ten-slot::after { display:none; }
-  .celestial-draw .atlas-engraving,.celestial-draw .ten-foil,.celestial-draw .draw-sky-sign * { animation:none; }
+  .celestial-draw:not([data-draw-motion="full"]) :is(.atlas-engraving,.ten-foil,.draw-sky-sign *) { animation:none; }
   .celestial-draw .ten-foil { display:none; }
 }
 
@@ -101,16 +101,14 @@ dialog.celestial-draw {
 .solo-tier-change::after { content:""; position:absolute; inset:-8%; border:2px solid #fff5d8; border-radius:14%; pointer-events:none; animation:solo-tier-ring .8s ease-out both; }
 @keyframes solo-tier-quake { 15%,48%{translate:-4px 1px;rotate:-2deg} 32%,66%{translate:4px -1px;rotate:2deg} 76%{filter:brightness(1.9)} }
 @keyframes solo-tier-ring { from{opacity:0;scale:.88} 22%{opacity:1;box-shadow:0 0 18px #fff8} to{opacity:0;scale:1.4} }
-@media(prefers-reduced-motion:reduce){.solo-tier-change,.solo-tier-change::after{animation:none}.solo-tier-change::after{display:none}}
+@media(prefers-reduced-motion:reduce){.star-draw:not([data-draw-motion="full"]) .solo-tier-change::after{display:none}}
 .solo-impact {position:absolute; inset:0; width:100%;height:100%;z-index:20;pointer-events:none;mix-blend-mode:screen}
-@media (prefers-reduced-motion:no-preference){
-  .celestial-draw.reveal-ancient .solo-sky::after {
+.celestial-draw.reveal-ancient .solo-sky::after {
     content:"";position:absolute;inset:-60%;pointer-events:none;z-index:-1;
     background:repeating-conic-gradient(from 12deg,transparent 0deg 9deg,#69ffeb38 10deg,transparent 13deg 23deg);
     animation:ancient-corona 2.4s ease-out both;
   }
   @keyframes ancient-corona {from{opacity:0;transform:scale(.4) rotate(-16deg)} 15%{opacity:1} to{opacity:.2;transform:rotate(32deg)}}
-}
 
 dialog.celestial-draw[open] {
   top: max(3dvh, calc(50dvh - var(--card-width) * .935 - 155px));

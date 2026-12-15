@@ -1596,9 +1596,9 @@ legend {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not(:where([data-draw-motion="full"] *)),
+  *:not(:where([data-draw-motion="full"] *))::before,
+  *:not(:where([data-draw-motion="full"] *))::after {
     transition: none !important;
     animation: none !important;
   }

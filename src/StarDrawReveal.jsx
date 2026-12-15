@@ -1,7 +1,7 @@
+import { drawMotion, drawClock, drawCue } from "./drawMotion.js";
 import { starImpact, inks } from "./star-impact.js";
 import { SkyDial, DrawConstellation } from "./DrawSky.jsx";
 import { StarCardBack } from "./StarCard.jsx";
-import { playSound } from "./sounds.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { constellations, constellationById, constellationsByTier, tierFromRate } from "../shared/constellation-catalog.js";
 
@@ -13,6 +13,7 @@ const brakeSlots = 7;
 const brakeMs = 2 * brakeSlots * slotMs;
 
 export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, repeatCost }) {
+  const [mode] = useState(drawMotion);
   const dialog = useRef(null);
   const title = useRef(null);
   const light = useRef(null);
@@ -38,37 +39,38 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
     const lightCanvas = light.current;
     const ctx = lightCanvas.getContext("2d");
     let disclosed = false;
-    const start = performance.now();
+    const clock = drawClock();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let brakeAt, brakeSlot, winner, resultAt, frame;
+    let brakeAt, brakeSlot, winner, resultAt;
     let lastTick = 0, signaled = false;
     function paint(now) {
-      const elapsed = now - start;
+      const elapsed = clock.elapsed(now);
+      const reduce = mode !== "full" && motion.matches;
       if (confirmed.current && brakeAt === undefined) {
-        resultAt = now;
+        resultAt = elapsed;
         brakeAt = Math.max(3000, Math.ceil(elapsed / slotMs) * slotMs);
         brakeSlot = rampSlots + (brakeAt - rampMs) / slotMs;
         winner = (brakeSlot + brakeSlots) % count;
         setLanding(winner);
       }
-      const fastFinish = confirmed.current && (skip.current || (motion.matches && now - resultAt >= 900));
-      const t = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (elapsed - brakeAt) / brakeMs || 0));
+      const fastFinish = confirmed.current && (skip.current || (reduce && elapsed - resultAt >= 900));
+      const t = fastFinish ? 1 : reduce ? 0 : Math.min(1, Math.max(0, (elapsed - brakeAt) / brakeMs || 0));
       let position = 0;
       if (t > 0) position = brakeSlot + brakeSlots * (1 - (1 - t) ** 2);
-      else if (!motion.matches) position = elapsed < rampMs
+      else if (!reduce) position = elapsed < rampMs
         ? rampSlots * (elapsed / rampMs) ** 2
         : rampSlots + (elapsed - rampMs) / slotMs;
       const crossed = Math.floor(position);
-      if (crossed > lastTick && !fastFinish) playSound("cardPass");
+      if (crossed > lastTick && !fastFinish) drawCue("cardPass");
       lastTick = crossed;
       const changesTier = !!confirmed.current?.baseTier;
       const sinceStop = elapsed - brakeAt - brakeMs;
       if (changesTier && !signaled && (fastFinish || sinceStop >= 320)) {
         signaled = true;
         setUpgraded(true);
-        if (!fastFinish) playSound("coin");
+        if (!fastFinish) drawCue("coin");
       }
-      const progress = fastFinish ? 1 : motion.matches ? 0 : Math.min(1, Math.max(0, (sinceStop - (changesTier ? 1100 : 0)) / 1500 || 0));
+      const progress = fastFinish ? 1 : reduce ? 0 : Math.min(1, Math.max(0, (sinceStop - (changesTier ? 1100 : 0)) / 1500 || 0));
       const angle = 720 * (1 - (1 - progress) ** 2);
       slots.forEach((slot, index) => {
         const offset = ((index - position + count / 2) % count + count) % count - count / 2;
@@ -97,14 +99,14 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
       if (!disclosed && progress === 1 && winnerFace.current) {
         disclosed = true;
         const tier = confirmed.current.tier;
-        playSound(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "steady");
+        drawCue(["legend", "ancient"].includes(tier) ? "jackpot" : tier === "rare" ? "coin" : "steady");
         setFinished(true);
       }
-      if (!disclosed || (!fastFinish && age < 1.75)) frame = requestAnimationFrame(paint);
+      if (!disclosed || (!fastFinish && age < 1.75)) clock.schedule(paint);
     }
-    paint(start);
-    return () => { cancelAnimationFrame(frame); modal.close(); };
-  }, []);
+    paint(performance.now());
+    return () => { clock.dispose(); modal.close(); };
+  }, [mode]);
 
   function advance() {
     if (finished) onDone();
@@ -113,7 +115,7 @@ export default function StarDrawReveal({ result, onDone, onRepeat, canRepeat, re
   const winnerEntry = result && constellationById.get(result.constellationId);
   const sparks = result?.tier === "ancient" ? 38 : result?.tier === "legend" ? 30 : result?.tier === "rare" ? 18 : 8;
   return (
-    <dialog className={`star-draw celestial-draw reveal-${finished ? result.tier : (upgraded ? result?.baseTier : "pending")}`} ref={dialog} aria-label="觀星結果"
+    <dialog data-draw-motion={mode} className={`star-draw celestial-draw reveal-${finished ? result.tier : (upgraded ? result?.baseTier : "pending")}`} ref={dialog} aria-label="觀星結果"
       onCancel={event => { event.preventDefault(); if (finished) onDone(); }}>
       <header className="atlas-header"><span aria-hidden="true">✧</span><strong ref={title} tabIndex={-1}>觀星</strong><span aria-hidden="true">✧</span></header>
       <div className={`star-draw-stage solo-sky${finished ? " illuminated" : ""}`}>

@@ -1,3 +1,4 @@
+import { drawMotion, saveDrawMotion } from "./drawMotion.js";
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import {
   Palette,
@@ -21,6 +22,7 @@ export default function SettingsPanel({
   isSaving,
 }) {
   const [nickname, setNickname] = useState(me.nickname || "");
+  const [drawMode, setDrawMode] = useState(drawMotion);
   const [motion, setMotion] = useState(encounterMotion);
   const [scene, chooseScene] = useLobbyScenery(me.id);
   const discordSet = !!me.discordId;
@@ -51,6 +53,16 @@ export default function SettingsPanel({
       {!limited && <><label className="settings-option">
         <span><strong>大廳佈景</strong><small>此帳號在這台瀏覽器使用的簽到佈景</small></span>
         <ScenerySelect value={scene} onChange={chooseScene} />
+      </label>
+      <label className="settings-option">
+        <span><strong>抽卡動畫</strong><small>單抽和十連抽預設播放完整動畫。可手動略過，或改為跟隨系統。</small></span>
+        <select aria-label="抽卡動畫" value={drawMode} onChange={e => {
+          saveDrawMotion(e.target.value);
+          setDrawMode(e.target.value);
+        }}>
+          <option value="system">跟隨系統{window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "（略過動畫）" : ""}</option>
+          <option value="full">完整動畫</option>
+        </select>
       </label>
       <label className="settings-option">
         <span><strong>冒險機遇動畫</strong><small>控制第三個選項出現時的震動與展開效果</small></span>

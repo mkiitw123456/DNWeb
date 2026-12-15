@@ -381,7 +381,7 @@ dialog.fish-guide { width: min(880px, calc(100vw - 24px)); padding: clamp(16px, 
 @keyframes star-caption-in { from { opacity: 0; transform: translateY(5px); } }
 .star-draw-action { margin: 8px 0 0; padding: 8px 20px; cursor: pointer; color: #eff3ff; border: 1px solid #7684af; background: #252f4b; border-radius: 7px; }
 @media (prefers-reduced-motion: reduce) {
-  .star-draw *, .star-draw *::after, .pixel-constellation.is-lit { animation: none !important; }
+  .star-draw:not([data-draw-motion="full"]) *, .star-draw:not([data-draw-motion="full"]) *::after, .pixel-constellation.is-lit { animation: none !important; }
 }
 
 .constellation-entry .star-card-open {
@@ -432,7 +432,7 @@ dialog.star-viewer { width: min(96vw, 480px); }
 }
 @media(prefers-reduced-motion: reduce) {
   .star-burst { box-shadow: inset 0 0 20px -10px currentColor; }
-  .star-burst::before, .star-burst::after, .star-burst i { display: none; }
+  .star-draw:not([data-draw-motion="full"]) :is(.star-burst, .star-burst i) { display: none; }
 }
 .ten-draw header { display:flex; justify-content:space-between; align-items:center; padding:0 3% 12px; }
 .ten-draw header span { font-variant-numeric:tabular-nums; color:#bdc9e2; }
@@ -467,7 +467,7 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .solo-sky.illuminated::before { animation:solo-starlight .8s ease-out both; }
 .solo-sky::after { content:""; pointer-events:none; position:absolute; top:6%; left:0; width:36%; height:2px; background:linear-gradient(90deg,transparent,#cbdcff,white); box-shadow:0 0 10px #aac8ff; animation:ten-shooting-star .8s ease-in both; }
 @keyframes solo-starlight { 0% { opacity:0; } 30% { opacity:1; } 100% { opacity:.55; } }
-@media (prefers-reduced-motion: reduce) { .solo-sky::after { display:none; } .solo-sky.illuminated::before { animation:none; opacity:.55; } }
+@media (prefers-reduced-motion: reduce) { .star-draw:not([data-draw-motion="full"]) .solo-sky::after { display:none; } .star-draw:not([data-draw-motion="full"]) .solo-sky.illuminated::before { animation:none; opacity:.55; } }
 .scenery-sky .aquarium-stage { min-height:clamp(210px,24vw,335px); }
 .scenery-sky canvas.summit-view { position:absolute; inset:0; width:100%; height:100%; image-rendering:auto; touch-action:none; cursor:grab; }
 .scenery-sky canvas.summit-view:active { cursor:grabbing; }

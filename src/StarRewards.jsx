@@ -1,5 +1,4 @@
 import { playSound } from "./sounds.js";
-import AquariumMusicPlayer from "./AquariumMusicPlayer.jsx";
 import { animateStarTransfer } from "./star-motion.js";
 import {
   createContext,
@@ -216,7 +215,6 @@ export default function StarRewardsProvider({ children }) {
       {wallet.user && (
         <div ref={layer} popover="manual" className="star-reward-layer">
           <div className="guild-top-tools">
-            <AquariumMusicPlayer key={wallet.user} />
             {wallet.showStars && <div className="star-wallet" aria-label={`累積星星 ${wallet.shown}`}>
               <img ref={target} src={STAR_ASSET} width="34" height="34" alt="" />
               <div>

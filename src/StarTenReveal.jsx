@@ -1,9 +1,10 @@
+import { drawMotion, drawClock, drawCue } from "./drawMotion.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createReelPainter } from "./ten-reel-canvas.js";
-import { playSound } from "./sounds.js";
 import "./ten-reels.css";
 
 export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, repeatCost }) {
+  const [mode] = useState(drawMotion);
   const dialog = useRef(null);
   const canvas = useRef(null);
   const audio = useRef(null);
@@ -23,21 +24,19 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
     const pictures = new Map();
     const controller = new AbortController();
     audio.current = controller;
-    const cue = kind => playSound(kind, controller.signal);
+    const cue = kind => drawCue(kind, controller.signal);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const start = performance.now();
+    const clock = drawClock();
     let idleTimer, settled = false;
-    let frame,
-      stop,
+    let stop,
       lastCount = 0,
       active = true;
     function schedule() {
       clearTimeout(idleTimer);
-      if (active && !document.hidden && !frame) frame = requestAnimationFrame(draw);
+      if (active) clock.schedule(draw);
     }
     function draw(now) {
-      frame = 0;
-      const seconds = (now - start) / 1000;
+      const seconds = clock.elapsed(now) / 1000;
       const { cards, skip } = state.current;
       if (cards && !stop) {
         // Beyond peak speed, coast by whole slots so the winning card lands exactly in the center.
@@ -51,7 +50,8 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
           image.src = "/constellations/" + card.constellationId + ".webp";
         }
       }
-      const instant = reduced.matches || skip;
+      const reduce = mode !== "full" && reduced.matches;
+      const instant = reduce || skip;
       const end = 11.5 + (stop?.extension || 0);
       const t = instant || settled ? (cards ? end : 0) : seconds;
       const portrait = surface.clientWidth < surface.clientHeight;
@@ -73,7 +73,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
         pictures,
         portrait,
         instant || settled ? undefined : cue,
-        reduced.matches ? 0 : seconds,
+        reduce ? 0 : seconds,
       );
       if (count !== lastCount) {
         lastCount = count;
@@ -84,7 +84,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
           settled = true;
           setDone(true);
         }
-        if (!reduced.matches) idleTimer = setTimeout(schedule, 50);
+        if (!reduce) idleTimer = setTimeout(schedule, 50);
       } else if (!instant) schedule();
     }
     state.current.redraw = schedule;
@@ -94,10 +94,10 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
     reduced.addEventListener("change", schedule);
     schedule();
     return () => {
+      clock.dispose();
       controller.abort();
       active = false;
       state.current.redraw = null;
-      cancelAnimationFrame(frame);
       clearTimeout(idleTimer);
       document.removeEventListener("visibilitychange", schedule);
       observer.disconnect();
@@ -105,7 +105,7 @@ export default function StarTenReveal({ result, onDone, onRepeat, canRepeat, rep
       for (const image of pictures.values()) image.onload = null;
       modal.close();
     };
-  }, []);
+  }, [mode]);
   function advance() {
     if (done) return onDone();
     audio.current?.abort();

@@ -618,7 +618,7 @@ export default function App() {
         <main className="main">
           {!data.raidOnly && (
             <p className="motion-help">
-              抽卡或魚缸沒動畫？在 Windows 11 的「設定 → 協助工具 → 視覺效果」開啟「動畫效果」。魚缸若已暫停，按「播放魚群」。
+              抽卡沒動畫？請到網站「設定 → 抽卡動畫」選「完整動畫」。魚缸沒動畫？在 Windows 11 的「設定 → 協助工具 → 視覺效果」開啟「動畫效果」。魚缸若已暫停，按「播放魚群」。
             </p>
           )}
           <div key={`${data.me.id}/${page}`} className="view-transition">
