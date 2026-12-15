@@ -485,3 +485,27 @@ dialog.star-viewer { width: min(96vw, 480px); }
 .ten-slot.tier-ancient { --shine: #60eadb; }
 .reveal-ancient .solo-sky { --sky-light: #63f7db; }
 .reveal-ancient .star-burst { color: #91fff0; filter: drop-shadow(0 0 8px #44c6b8); }
+
+.star-viewer-stage:has(.violet-orbit) { position: relative; }
+.violet-orbit {
+  position: absolute; inset: 0; margin: auto; z-index: 2;
+  pointer-events: none; transition: width .16s, height .16s;
+}
+.violet-flight {
+  position: absolute; width: clamp(30px, 10vw, 42px); aspect-ratio: 1;
+  offset-path: inset(0 round 14%); offset-distance: 33%; offset-rotate: auto 90deg;
+  filter: drop-shadow(0 0 3px #c593ff) drop-shadow(0 0 7px #9735f3);
+  animation: violet-lap 15s linear infinite;
+}
+.violet-flight svg { width: 100%; overflow: visible; animation: violet-drift 2.6s ease-in-out infinite alternate; }
+.violet-wing { transform-origin: 0 0; animation: violet-flutter .42s ease-in-out infinite alternate; }
+@keyframes violet-lap { to { offset-distance: 133%; } }
+@keyframes violet-drift {
+  from { transform: translateX(-9px) rotate(-14deg); }
+  to { transform: translateX(5px) rotate(14deg); }
+}
+@keyframes violet-flutter { to { transform: scaleX(.36); } }
+@media (prefers-reduced-motion: reduce) {
+  .violet-orbit, .violet-flight, .violet-flight svg, .violet-wing { animation: none; transition: none; }
+  .violet-flight { right: 0; top: 35%; offset-path: none; transform: rotate(28deg); }
+}

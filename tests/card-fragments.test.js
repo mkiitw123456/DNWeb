@@ -6,7 +6,7 @@ import {collectionForm} from "../server/collection-image.js";
 import {access} from "node:fs/promises";
 import {constellations} from "../shared/constellation-catalog.js";
 
-test("ancient cards progress separately; only the completed Giyu guide reveals the alternate",async()=>{
+test("ancient cards progress separately; completed Giyu keeps the waterfall art",async()=>{
   const cards=constellations.filter(c=>c.tier==="ancient");
   assert.deepEqual(cards.map(c=>c.id),["she-yilang","giyu","cat-traveler"]);
   for(const card of cards){
@@ -28,7 +28,9 @@ test("ancient cards progress separately; only the completed Giyu guide reveals t
     assert.equal(view.entries.find(c=>c.id==="she-yilang").lit,true);
     assert.equal(giyu.lit,fragments>=5);
     assert.equal(view.litCount,fragments>=5?2:1);
-    assert.equal(guideArt(giyu),fragments>=5?"/constellations/giyu-awakened.webp":"/constellations/giyu.webp");
+    assert.equal(giyu.awakenedArt,undefined);
+    assert.equal(guideArt(giyu),"/constellations/giyu.webp");
+    assert.equal(guideArt({...giyu,awakenedArt:"giyu-awakened"}),"/constellations/giyu.webp");
     await access(new URL("../public"+guideArt(giyu),import.meta.url));
   }
   for(const ids of [["giyu"],["cat-traveler"],Array.from({length:10},(_,i)=>cards[i%cards.length].id)]){

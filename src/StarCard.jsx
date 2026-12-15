@@ -63,6 +63,30 @@ export function StarCardFront({entry, memberId, thumbnail=false}) {
   </svg>;
 }
 
+function VioletButterfly({zoom}) {
+  const gradient = useId();
+  return <span className="violet-orbit" aria-hidden="true"
+    style={{width:`min(${72*zoom}vw, ${36*zoom}dvh, ${300*zoom}px, 100% - 58px)`,
+      height:`min(${108*zoom}vw, ${54*zoom}dvh, ${450*zoom}px, 100% - 58px)`}}>
+    <span className="violet-flight">
+      <svg viewBox="-24 -22 48 44" fill={`url(#${gradient})`}>
+        <defs><linearGradient id={gradient} x1="0" y1="0" x2="1" y2=".6">
+          <stop stopColor="#fffaff"/><stop offset=".48" stopColor="#d99aff"/><stop offset="1" stopColor="#7c36dc"/>
+        </linearGradient></defs>
+        {[1,-1].map(side=><g key={side} transform={`scale(${side} 1)`}>
+          <g className="violet-wing" stroke="#fbeaff" strokeWidth=".8" strokeLinejoin="round">
+            <path d="M0 2Q3-13 20-17Q23-5 12 1C21 4 12 11 14 17Q4 14 0 2Z"/>
+            <path d="M1 2L12 1M1 2Q8-7 17-13M1 2L11 12" fill="none" opacity=".75"/>
+            <circle cx="17" cy="-8" r="1.2" fill="white"/>
+            <circle cx="10" cy="6" r="1.5" fill="#4a158c"/>
+          </g>
+        </g>)}
+        <path d="M0 7V-4M-5-10Q0-8 0-3Q0-8 5-10" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round"/>
+      </svg>
+    </span>
+  </span>;
+}
+
 export function StarCardViewer({ entry, memberId, onClose }) {
   const [angle, setAngle] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -113,6 +137,7 @@ export function StarCardViewer({ entry, memberId, onClose }) {
           {entry.lit && <StarCardBack entry={entry} />}
         </span>
       </button>
+      {entry.id === "giyu" && entry.lit && entry.fragments >= entry.need && <VioletButterfly zoom={zoom} />}
     </div>
     <div className="star-zoom"><button type="button" aria-label="縮小" disabled={zoom <= .65} onClick={() => adjustZoom(-.15)}>−</button>
       <output>{Math.round(zoom * 100)}%</output>

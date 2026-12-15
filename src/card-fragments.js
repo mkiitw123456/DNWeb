@@ -1,5 +1,7 @@
 // Only the guide can reveal alternate artwork. Draw results keep the base art.
 export function guideArt(entry) {
+  // Old sessions may still carry the retired alternate in their guide data.
+  if (entry.id === "giyu") return "/constellations/giyu.webp";
   const awakened = entry.lit && entry.fragments >= entry.need && entry.awakenedArt;
   return `/constellations/${awakened || entry.id}.webp`;
 }
