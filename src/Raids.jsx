@@ -186,6 +186,7 @@ export function CharacterPicker({
 }
 export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
   const data = {...state, roster:[...(state.roster || []), ...(state.raidGuests || []).map(g => ({...g, guest:true, ownerId:g.id}))]};
+  const settlement = useSubmitDialog();
   const guestDialog = useSubmitDialog();
   const [guildOwners, setGuildOwners] = useState(() => new Set());
   const [guildError, setGuildError] = useState(false);
@@ -539,25 +540,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                           r.startsAt > Date.now() ||
                           !r.slots.some(Boolean)
                         }
-                        onClick={async () => {
-                          const names = r.slots
-                            .filter(Boolean)
-                            .map((s) => s.name);
-                          if (
-                            await ask(
-                              "結算「" +
-                                r.dungeonName +
-                                "」？" +
-                                names.join("、") +
-                                " 將核對會員角色場次，結算後鎖定名單。",
-                            )
-                          )
-                            await mutate(
-                              "raid.settle",
-                              { id: r.id, revision: r.revision },
-                              "已完成出團結算",
-                            );
-                        }}
+                        onClick={() => settlement.open({raid:r, hasDrops:null, names:""})}
                       >
                         結算
                       </Button>
@@ -677,6 +660,45 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             );
           }}
         />
+      )}
+      {settlement.draft && (
+        <Modal title={"結算 · " + settlement.draft.raid.dungeonName} onClose={settlement.close}>
+          <form onSubmit={e => {
+            e.preventDefault();
+            const {hasDrops,names} = settlement.draft;
+            const drops = hasDrops ? names.split("\n").map(name => name.trim()).filter(Boolean) : [];
+            if (hasDrops === null || (hasDrops && !drops.length)) return;
+            settlement.submit(({raid}) => mutate("raid.settle",
+              {id:raid.id, revision:raid.revision, drops},
+              drops.length ? "已結算，掉落物已登記到分紅區" : "已完成出團結算"));
+          }}>
+            <p className="hint">{settlement.draft.raid.slots.filter(Boolean).map(s => s.name).join("、")}</p>
+            <strong>這團有掉落要分紅的物品嗎？</strong>
+            <div className="drop-choices">
+              {[true,false].map(yes => (
+                <Button key={String(yes)} type="button"
+                  aria-pressed={settlement.draft.hasDrops === yes}
+                  onClick={() => settlement.setDraft(d => ({...d, hasDrops:yes}))}>
+                  {yes ? "有，登記物品" : "沒有"}
+                </Button>
+              ))}
+            </div>
+            {settlement.draft.hasDrops && (
+              <Field label="物品名稱（每行一件，可分開售出）">
+                <textarea required rows={4} placeholder="例如 海龍鱗片" value={settlement.draft.names}
+                  onChange={e => {
+                    const names = e.target.value;
+                    settlement.setDraft(d => ({...d,names}));
+                  }} />
+              </Field>
+            )}
+            <p className="hint">結算會核對場次並鎖定名單，每件物品售出後固定分成 8 份。</p>
+            <div className="form-actions">
+              <Button type="button" onClick={settlement.close}>取消</Button>
+              <Button primary disabled={busy || settlement.draft.hasDrops === null || (settlement.draft.hasDrops && !settlement.draft.names.trim())}>確認結算</Button>
+            </div>
+          </form>
+        </Modal>
       )}
       {templateSource && (
         <Modal

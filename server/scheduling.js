@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { splitGold } from "../shared/dividends.js";
 import { fail, id, text, reviewStatus } from "./domain.js";
 import { periods, raidAvailability, remainingRaidRuns } from "../shared/scheduling.js";
 export function isOwner(s, u) {
@@ -35,14 +37,92 @@ export function raidView(s, r, admin = false) {
     }),
   };
 }
+export function resetRunPreview(s, dungeonId, now = Date.now()) {
+  const dungeon = s.dungeons.find(d => d.id === dungeonId);
+  if (!dungeon) fail("找不到副本", 404);
+  const {week} = periods(now);
+  const used = s.characters.filter(c => c.week === week && c.runs?.[dungeonId] > 0)
+    .map(c => [c.id, c.runs[dungeonId]]).sort();
+  return {
+    name:dungeon.name, count:used.length,
+    stamp:createHash("sha256").update(JSON.stringify([week, dungeonId, dungeon.name, used])).digest("hex"),
+  };
+}
+
+export function dividendView(groups, viewer) {
+  return (groups || []).filter(group => viewer.admin ||
+    group.members.some(m => m.ownerId === viewer.id)).map(group => ({
+    id: group.id, dungeonName: group.dungeonName, startsAt: group.startsAt,
+    members: group.members.map(m => m.name),
+    items: group.items.map(({id, name, sale, status, attemptAt}) => ({
+      id, name, sale, status,
+      retry: !!viewer.admin && !!sale && deliveryRetryable({status, attemptAt}),
+    })),
+  }));
+}
+
+function dividendAction(s, u, type, p, now) {
+  const group = s.dividends?.find(g => g.id === p.id);
+  const item = group?.items.find(i => i.id === p.itemId);
+  if (!item) fail("找不到分紅物品", 404);
+  if (type === "dividend.sell") {
+    if (item.sale) fail("此物品已售出，請更新清單", 409);
+    const split = splitGold(p.amount);
+    if (!split) fail("請輸入 1 到 1 兆的整數金額");
+    item.sale = {...split, soldAt:now};
+    item.soldBy = u.id;
+  } else if (!item.sale || !deliveryRetryable(item, now)) {
+    fail("目前無法重送通知", 409);
+  }
+  const mentions = new Set();
+  function tag(id) {
+    const discord = s.users.find(x => x.id === id && x.active)?.discordId;
+    if (!/^\d{17,20}$/.test(discord)) return "";
+    mentions.add(discord);
+    return "<@" + discord + ">";
+  }
+  const contact = tag(s.adminOwnerId) || tag(item.soldBy);
+  const names = group.members.map(m => [tag(m.ownerId), escape(m.name)].filter(Boolean).join(" "));
+  const {amount, donation, share, remainder} = item.sale;
+  const gold = n => n.toLocaleString("zh-TW");
+  const content = [
+    "【出團分紅】" + escape(group.dungeonName) + " · <t:" + Math.floor(group.startsAt / 1000) + ":f>",
+    escape(item.name) + " 已售出，實收 " + gold(amount) + " 金幣",
+    "公會捐款（5%）" + gold(donation) + " · 零頭 " + gold(remainder),
+    "每人可領 **" + gold(share) + "** 金幣，請找管理員領取。" + contact,
+    ...names,
+    group.members.length < 8 && "另有 " + (8 - group.members.length) + " 份空位未分配",
+  ].filter(Boolean).join("\n");
+  item.status = "pending";
+  item.attemptAt = now;
+  item.eventId = queueDelivery(s, "raid", {
+    content, allowed_mentions: {parse:[], users:[...mentions]},
+  }, {dividendId:group.id, itemId:item.id}, now);
+  return true;
+}
+
 export function schedulingAction(s, u, type, p, now) {
   if (
+    !["dividend.sell", "dividend.retry", "dungeon.resetRuns"].includes(type) &&
     !type.startsWith("raid.") &&
     !type.startsWith("raidTemplate.") &&
     !["user.role", "discordSettings.save", "delivery.retry"].includes(type)
   )
     return false;
   if (!u.admin) fail("僅管理員可操作", 403);
+  if (type === "dungeon.resetRuns") {
+    const preview = resetRunPreview(s, p.id, now);
+    if (preview.stamp !== p.stamp) fail("場次已變動，請重新確認歸零範圍", 409);
+    for (const c of s.characters) {
+      if (c.runs?.[p.id]) c.runs[p.id] = 0;
+    }
+    for (const raid of s.raids) {
+      if (raid.dungeonId !== p.id || raid.settledAt) continue;
+      for (const seat of raid.slots) if (seat && !seat.guest) seat.usedAtBooking = 0;
+    }
+    return true;
+  }
+  if (type.startsWith("dividend.")) return dividendAction(s, u, type, p, now);
   if (type === "raid.guestAdd") {
     const name = text(p.name, "臨時人員名稱", 40);
     const professionId = p.professionId || "";
@@ -133,6 +213,9 @@ export function schedulingAction(s, u, type, p, now) {
     if (!dungeon) fail("副本已移除");
     const members = raidView(s, old).slots.filter(Boolean);
     if (!members.length) fail("請先加入出團成員");
+    const drops = p.drops ?? [];
+    if (!Array.isArray(drops) || drops.length > 20) fail("每團最多登記 20 件掉落物");
+    const items = drops.map(name => ({id:id(), name:text(name, "物品名稱", 60)}));
     const charged = [];
     const review = [];
     for (const slot of members) {
@@ -162,6 +245,14 @@ export function schedulingAction(s, u, type, p, now) {
         const seat = raid.slots.find(seat => seat?.characterId === characterId);
         if (seat) seat.usedAtBooking = (seat.usedAtBooking ?? 0) + 1;
       }
+    }
+    if (items.length) {
+      s.dividends ??= [];
+      s.dividends.unshift({
+        id: old.id, dungeonName: old.dungeonName, startsAt: old.startsAt,
+        members: members.map(m => ({name:m.name, ownerId:m.guest ? null : m.ownerId})),
+        items,
+      });
     }
     old.skippedCharges = review.map(item => item.id);
     old.settledAt = now;
@@ -437,12 +528,15 @@ export function audit(s, u, type, p, now = Date.now()) {
     "raidTemplate.save": "儲存常用出團名單",
     "raidTemplate.delete": "刪除常用出團名單",
     "raid.save": p.id ? "修改出團排班" : "建立出團排班",
+    "dividend.sell": "登記分紅物品售出",
+    "dividend.retry": "重送分紅通知",
     "raid.settle": "結算出團場次",
     "raid.seat": "調整出團成員",
     "raid.delete": "刪除出團排班",
     "raid.notify": "發送出團通知",
     "user.role": "調整管理員權限",
     "profession.save": "修改職業",
+    "dungeon.resetRuns": "全員副本場次歸零",
     "dungeon.save": "修改副本",
     "discordSettings.save": "更新通知設定",
     "listing.sell": "物品售出",
@@ -460,6 +554,7 @@ export function audit(s, u, type, p, now = Date.now()) {
   )
     return null;
   const name =
+    (type === "dungeon.resetRuns" && s.dungeons.find(d => d.id === p.id)?.name) ||
     p.name ||
     p.username ||
     s.characters.find((c) => c.id === p.id)?.name ||

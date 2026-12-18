@@ -2294,3 +2294,14 @@ button.primary:disabled {
     50% { border-color: #ab394c; box-shadow: 0 0 8px #dc39524d; }
   }
 }
+
+.drop-choices { display:flex; gap:10px; margin:14px 0; }
+.drop-choices button { flex:1; }
+.drop-choices button[aria-pressed="true"] {
+  color:var(--accent); background:var(--accent-soft); border-color:var(--accent);
+}
+
+@media (max-width: 640px) {
+  .admin-row.dungeon-settings-row { flex-wrap:wrap; gap:8px; }
+  .admin-row.dungeon-settings-row > strong { flex-basis:60%; }
+}

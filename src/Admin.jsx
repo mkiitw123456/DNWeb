@@ -56,6 +56,23 @@ export default function Admin({
   const [tab, setTab] = useState("users"),
     [memberSearch, setMemberSearch] = useState(""),
     [url, setUrl] = useState("");
+  const [resetting, setResetting] = useState(null);
+  async function resetRuns(id) {
+    if (resetting) return;
+    setResetting(id);
+    try {
+      const {name,count,stamp} = await request("dungeon.resetPreview.state",{id});
+      if (await ask("確定將「" + name + "」所有角色的本週已用場次歸零？目前有 " +
+        count + " 個角色已使用場次。原有排班仍會保留並占用場次，其他副本不受影響。")) {
+        await mutate("dungeon.resetRuns",{id,stamp},name + " 全員場次已歸零");
+      }
+    } catch (e) {
+      if (e.status === 401) onUnauthorized();
+      else setActivityError(e.message);
+    } finally {
+      setResetting(null);
+    }
+  }
   const [queue,setQueue] = useState(null);
   const pending = queue?.source === data.users ? queue.pending : data.users.filter(u => u.review === "pending");
   useEffect(() => {
@@ -274,9 +291,13 @@ export default function Admin({
             每週六早上 09:00 重置。調低上限時，超過上限的已完成次數會同步調整。
           </p>
           {data.dungeons.map((d) => (
-            <div className="admin-row" key={d.id}>
+            <div className="admin-row dungeon-settings-row" key={d.id}>
               <strong>{d.name}</strong>
               <span className="muted">每週 {d.max} 場</span>
+              <Button disabled={!!resetting || isSaving("dungeon.save", {id:d.id})}
+                aria-label={"全員場次歸零 " + d.name} onClick={() => resetRuns(d.id)}>
+                {resetting === d.id ? "核對中…" : "全員場次歸零"}
+              </Button>
               <Button
                 aria-label={`編輯副本 ${d.name}`}
                 onClick={() => openEditor({ ...d })}

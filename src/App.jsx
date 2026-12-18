@@ -21,6 +21,7 @@ import {
   Suspense,
 } from "react";
 import {
+  Coins,
   Gift,
   CalendarDays,
   Compass,
@@ -47,6 +48,7 @@ function preloadablePage(load) {
 }
 const Characters = preloadablePage(() => import("./Characters.jsx"));
 const Admin = preloadablePage(() => import("./Admin.jsx"));
+const Dividends = lazy(() => import("./Dividends.jsx"));
 const Raids = preloadablePage(() => import("./Raids.jsx"));
 const Raffle = preloadablePage(() => import("./Raffle.jsx"));
 const pageModules = {raffle:Raffle.preload, characters: Characters.preload, raids: Raids.preload};
@@ -106,7 +108,7 @@ export default function App() {
     return preview;
   }, [confirmed, pendingWrites]);
   const page = data?.raidOnly
-    ? (["settings","raids"].includes(requestedPage) ? requestedPage : "characters")
+    ? (["settings","raids","dividends"].includes(requestedPage) ? requestedPage : "characters")
     : hiddenPages.has(requestedPage) ? "lobby" : requestedPage;
   const { sync: syncStars } = useStarRewards();
   const starMember = data?.activity?.member;
@@ -520,6 +522,7 @@ export default function App() {
     ["characters", "角色資訊", UsersRound],
     ["competitions", "比賽", Trophy],
     ["raids", "出團排班", CalendarDays],
+    ["dividends", "分紅區", Coins],
     ["raffle", "抽獎專區", Gift],
   ];
   return (
@@ -537,7 +540,7 @@ export default function App() {
             <strong>DDStar</strong>
           </div>
           <nav aria-label="主要導覽">
-            {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || ["characters","raids"].includes(id))).map(([id, label, Icon]) => (
+            {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || ["characters","raids","dividends"].includes(id))).map(([id, label, Icon]) => (
               <button
                 key={id}
                 className={page === id ? "active" : ""}
@@ -665,6 +668,8 @@ export default function App() {
                   />
                 ) : page === "raffle" ? (
                   <Raffle me={data.me} ask={ask} />
+                ) : page === "dividends" ? (
+                  <Dividends {...shared} />
                 ) : page === "raids" ? (
                   <Raids {...shared} pendingSeats={pendingWrites.filter(w => w.seat).map(w => w.seat)} />
                 ) : page === "admin" && data.me.admin ? (

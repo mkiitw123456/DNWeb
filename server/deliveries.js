@@ -1,6 +1,12 @@
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { transact } from "./store.js";
 
+function currentDividend(s, event) {
+  if (!event.dividendId) return;
+  return s.dividends?.find(g => g.id === event.dividendId)?.items
+    .find(i => i.id === event.itemId && i.eventId === event.id);
+}
+
 function currentRaid(s, event) {
   return s.raids?.find(
     (raid) =>
@@ -31,12 +37,14 @@ export function claimDeliveries(s, ids) {
     const url = s.discordWebhooks?.[event.channel];
     const raid = currentRaid(s, event);
     event.attemptAt = Date.now();
-    if (event.channel === "raid" && !raid) {
+    const dividend = currentDividend(s, event);
+    if (event.channel === "raid" && !raid && !dividend) {
       event.status = "obsolete";
       continue;
     }
     const privatePreview = event.channel === "raid" && Array.isArray(event.recipients);
     event.status = privatePreview || url ? "sending" : "unconfigured";
+    if (dividend) Object.assign(dividend, {status:event.status, attemptAt:event.attemptAt});
     if (raid) raid.notification = event.status;
     if (privatePreview || url)
       jobs.push({
@@ -136,6 +144,8 @@ export async function sendClaimedDeliveries(jobs) {
       const event = s.deliveries.find((e) => e.id === id);
       if (!event || event.attemptAt !== attemptAt) continue;
       event.status = status;
+      const dividend = currentDividend(s, event);
+      if (dividend) dividend.status = status;
       const raid = currentRaid(s, event);
       if (members) {
         const target = s.raids.find(r => r.id === event.raidId);

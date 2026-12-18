@@ -1,0 +1,22 @@
+.dividends { max-width: 1080px; margin-inline:auto; }
+.dividend-bar,.dividend-group header,.dividend-members,.dividend-item strong {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+}
+.dividend-bar,.dividend-group header { justify-content:space-between; }
+.dividend-bar .tabs { margin:0; }
+.dividend-group {
+  margin-top:20px; padding:clamp(14px,2.4vw,26px); border:1px solid var(--border);
+  background:var(--surface); border-radius:var(--radius); overflow-wrap:anywhere;
+}
+.dividend-group h2 { font-size:1.1rem; margin:0; }
+.dividend-group header span,.gold-split dt { color:var(--muted); font-size:.83rem; }
+.dividend-members { margin:16px 0 4px; gap:6px; }
+.dividend-members span { font-size:.87rem; padding:5px 10px; background:var(--accent-soft); border-radius:8px; }
+.dividend-item { margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
+.dividend-item strong svg,.gold-split div:nth-child(3) { color:var(--accent); }
+.dividend-item .sent { color:var(--green); }
+.gold-split {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)); gap:14px;
+  background:var(--canvas); padding:16px; border-radius:var(--radius);
+}
+.gold-split dd { margin:5px 0 0; font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

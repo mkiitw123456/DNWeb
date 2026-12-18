@@ -22,7 +22,7 @@ import { category, withMeter, enqueue, readTraffic } from "./traffic.js";
 import { waitUntil } from "@vercel/functions";
 import { activityAction, activityView } from "./activities.js";
 import { emojiNamePattern, fetchGuildEmojis } from "./emojis.js";
-import { audit } from "./scheduling.js";
+import { audit, dividendView, resetRunPreview } from "./scheduling.js";
 import { collectionDelivery } from "./collection-notices.js";
 import { claimDeliveries, sendClaimedDeliveries, sendDiscordDM } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -318,6 +318,27 @@ async function dispatch(req,res,meter) {
     if (!token) fail("請先登入", 401);
     const viewer = await accessUser(token);
     const restricted = !(await hasVip(viewer));
+    if (type === "dungeon.resetPreview.state") {
+      if (restricted || !viewer.admin) fail("僅管理員可操作",403);
+      if (typeof payload.id !== "string") fail("請指定副本");
+      const preview = usePostgres() ? await pgTransaction(async c => {
+        const {rows:[row]} = await c.query(`
+          select body->'dungeons' as dungeons,
+            (select coalesce(jsonb_agg(jsonb_build_object('id',ch->'id','week',ch->'week',
+              'runs',jsonb_build_object($1::text,ch->'runs'->$1::text))), '[]'::jsonb)
+             from jsonb_array_elements(body->'characters') ch
+             where ch->'runs' ? $1::text) as characters
+          from documents where path='dnweb/state'`,[payload.id]);
+        return resetRunPreview(row,payload.id);
+      }) : await readState(s=>resetRunPreview(s,payload.id));
+      return res.status(200).json(preview);
+    }
+    if (type === "dividend.state") {
+      const groups = usePostgres()
+        ? await pgTransaction(async c => (await c.query("select body->'dividends' as groups from documents where path='dnweb/state'")).rows[0]?.groups)
+        : await readState(s => s.dividends);
+      return res.status(200).json({groups:dividendView(groups, restricted ? {...viewer,admin:false} : viewer)});
+    }
     if (restricted) {
       if (type === "raid.guildMembers.state") {
         const owners = usePostgres() ? await pgTransaction(c => linkedGuildUsers(c,token,true)) : await readState(s => {
@@ -648,7 +669,9 @@ async function dispatch(req,res,meter) {
           user: { ...u },
           jobs,
           requestedDelivery:
-            type === "delivery.retry"
+            type === "dividend.sell" || type === "dividend.retry"
+              ? s.dividends.find(g => g.id === payload.id).items.find(i => i.id === payload.itemId).eventId
+              : type === "delivery.retry"
               ? payload.id
               : type === "raid.notify"
                 ? s.raids.find((r) => r.id === payload.id)?.notificationEventId

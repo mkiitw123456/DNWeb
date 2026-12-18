@@ -7,7 +7,9 @@ import {
   publicState,
   reset,
 } from "../server/domain.js";
-import { raidMessage, audit } from "../server/scheduling.js";
+import { claimDeliveries } from "../server/deliveries.js";
+import { splitGold } from "../shared/dividends.js";
+import { resetRunPreview, dividendView, raidMessage, audit } from "../server/scheduling.js";
 import {
   raidCalendarDays,
   searchRoster,
@@ -530,4 +532,75 @@ test("settlement confirms the current used counts before charging the other seat
   assert.equal(manual.runs[dungeon.id],2);
   assert.equal(other.runs[dungeon.id],1);
   assert.ok(raid.settledAt);
+});
+
+test("dividends keep exact donation and round each eighth down to tens", () => {
+  assert.deepEqual(splitGold(10000), {amount:10000, donation:500, share:1180, remainder:60});
+  assert.deepEqual(splitGold(10001), {amount:10001, donation:500.05, share:1180, remainder:60.95});
+  for (const invalid of [0, -1, 1.5, "20", 1e13, Infinity]) assert.equal(splitGold(invalid), null);
+});
+
+test("raid drops preserve participants, settle once and notify only the intended users", () => {
+  const {s,owner,a,b,draft} = fixture();
+  const now = Date.now();
+  owner.discordId = "123456789012345678";
+  a.discordId = "223456789012345678";
+  action(s,owner,"raid.save",{...draft, startsAt:new Date(now).toISOString()},now);
+  const raid = s.raids[0], base = {id:raid.id, revision:raid.revision};
+  assert.throws(() => action(s,owner,"raid.settle",{...base,drops:[" "]},now));
+  assert.ok(!raid.settledAt);
+  action(s,owner,"raid.settle",{...base,drops:["盾 @everyone","盾"]},now);
+  assert.throws(() => action(s,owner,"raid.settle",base,now));
+  assert.equal(s.dividends.length,1);
+  const group = s.dividends[0], [item, other] = group.items;
+  assert.equal(dividendView(s.dividends,a).length,1);
+  assert.equal(dividendView(s.dividends,{id:"stranger"}).length,0);
+  assert.deepEqual(dividendView(s.dividends,owner)[0].members,["完全不同的名字","別人的角色"]);
+  s.raids = [];
+  const sale = {id:group.id,itemId:item.id,amount:10000};
+  assert.throws(() => action(s,b,"dividend.sell",sale,now),{status:403});
+  assert.throws(() => action(s,owner,"dividend.sell",{...sale,amount:0},now));
+  action(s,owner,"dividend.sell",sale,now);
+  assert.equal(item.sale.share,1180);
+  assert.equal(other.sale,undefined);
+  assert.throws(() => action(s,owner,"dividend.sell",sale,now),{status:409});
+  s.discordWebhooks.raid = "";
+  assert.deepEqual(claimDeliveries(s,[item.eventId]),[]);
+  assert.equal(item.status,"unconfigured");
+  s.discordWebhooks.raid = "https://example.invalid/raid";
+  action(s,owner,"dividend.retry",sale,now);
+  const [job] = claimDeliveries(s,[item.eventId]);
+  assert.equal(job.url,s.discordWebhooks.raid);
+  assert.deepEqual(job.message.allowed_mentions,{parse:[],users:[owner.discordId,a.discordId]});
+  assert.match(job.message.content,/別人的角色/);
+  assert.match(job.message.content,/1,180/);
+  assert.throws(() => action(s,owner,"dividend.retry",sale,now),{status:409});
+  assert.equal(item.sale.amount,10000);
+});
+
+test("resetting one dungeon covers unlisted characters and preserves bookings and settled history", () => {
+  const {s,owner,a,draft} = fixture();
+  const now = Date.now(), id = draft.dungeonId;
+  s.dungeons[0].max = 5;
+  for (const c of s.characters) c.runs = {[id]:1, other:2};
+  s.characters[1].raidOptIn = false;
+  action(s,owner,"raid.save",{...draft,startsAt:new Date(now).toISOString()},now);
+  const raid = s.raids[0];
+  const finished = {...structuredClone(raid), id:"done",settledAt:now};
+  s.raids.push(finished);
+  const history = structuredClone(finished);
+  const preview = resetRunPreview(s,id,now);
+  assert.equal(preview.count,3);
+  const payload = {id,stamp:preview.stamp};
+  assert.throws(()=>action(s,a,"dungeon.resetRuns",payload,now),{status:403});
+  s.characters[1].runs[id]++;
+  assert.throws(()=>action(s,owner,"dungeon.resetRuns",payload,now),{status:409});
+  action(s,owner,"dungeon.resetRuns",{id,stamp:resetRunPreview(s,id,now).stamp},now);
+  assert.ok(s.characters.every(c => c.runs[id]===0 && c.runs.other===2));
+  assert.deepEqual(finished,history);
+  assert.equal(raid.slots[0].characterId,draft.slots[0]);
+  assert.equal(raid.slots[0].usedAtBooking,0);
+  s.characters[0].runs[id] = 1;
+  assert.throws(()=>action(s,owner,"raid.settle",{id:raid.id,revision:raid.revision},now),
+    e=>e.raidSettlementReview?.[0].used === 1);
 });
