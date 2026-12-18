@@ -528,38 +528,40 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   <small>已請假：{r.declines.map(d => d.name).join("、")}</small>
                 )}
                 {r.settledAt && <strong> · 已結算</strong>}
-                {data.me.admin && !r.settledAt && (
+                {data.me.admin && (
                   <div className="raid-actions">
-                    <Button
-                      primary
-                      disabled={
-                        busy ||
-                        r.savingSeats?.length ||
-                        r.startsAt > Date.now() ||
-                        !r.slots.some(Boolean)
-                      }
-                      onClick={async () => {
-                        const names = r.slots
-                          .filter(Boolean)
-                          .map((s) => s.name);
-                        if (
-                          await ask(
-                            "結算「" +
-                              r.dungeonName +
-                              "」？" +
-                              names.join("、") +
-                              " 將核對會員角色場次，結算後鎖定名單。",
+                    {!r.settledAt && (
+                      <Button
+                        primary
+                        disabled={
+                          busy ||
+                          r.savingSeats?.length ||
+                          r.startsAt > Date.now() ||
+                          !r.slots.some(Boolean)
+                        }
+                        onClick={async () => {
+                          const names = r.slots
+                            .filter(Boolean)
+                            .map((s) => s.name);
+                          if (
+                            await ask(
+                              "結算「" +
+                                r.dungeonName +
+                                "」？" +
+                                names.join("、") +
+                                " 將核對會員角色場次，結算後鎖定名單。",
+                            )
                           )
-                        )
-                          await mutate(
-                            "raid.settle",
-                            { id: r.id, revision: r.revision },
-                            "已完成出團結算",
-                          );
-                      }}
-                    >
-                      結算
-                    </Button>
+                            await mutate(
+                              "raid.settle",
+                              { id: r.id, revision: r.revision },
+                              "已完成出團結算",
+                            );
+                        }}
+                      >
+                        結算
+                      </Button>
+                    )}
                     <Button
                       disabled={busy || r.savingSeats?.length}
                       onClick={() => {
@@ -569,64 +571,68 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                     >
                       存為常用團
                     </Button>
-                    <Button
-                      disabled={busy || r.savingSeats?.length}
-                      onClick={() => {
-                        raidDialog.open({
-                          ...r,
-                          startsAt: dateInput(r.startsAt),
-                          slots: r.slots.map((x) => x?.characterId || null),
-                        });
-                        setStep(2);
-                      }}
-                    >
-                      編輯
-                    </Button>
-                    {[false, true].map((joinNow) => (
-                      <Button
-                        key={String(joinNow)}
-                        disabled={
-                          busy ||
-                          r.savingSeats?.length ||
-                          (!joinNow && r.startsAt < Date.now()) ||
-                          (["pending", "sending"].includes(r.notification) &&
-                            Date.now() - (r.notificationAt || 0) < 60000)
-                        }
-                        onClick={async () => {
-                          const prompt = joinNow
-                            ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
-                            : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？只會傳給這一團尚未成功收到預告的成員。`;
-                          if (await ask(prompt))
-                            await mutate(
-                              "raid.notify",
-                              { id: r.id, revision: r.revision, joinNow },
-                              "已處理通知，請查看卡片傳送狀態",
-                            );
-                        }}
-                      >
-                        {joinNow
-                          ? "通知直接進隊"
-                          : "預告通知"}
-                      </Button>
-                    ))}
-                    <Button
-                      disabled={busy || r.savingSeats?.length}
-                      onClick={async () => {
-                        if (
-                          await ask(
-                            `刪除 ${taipeiDay(r.startsAt)} ${taipeiTime(r.startsAt)} 的「${r.dungeonName}」團？`,
-                            {yes:"是", no:"否"},
-                          )
-                        )
-                          mutate(
-                            "raid.delete",
-                            { id: r.id, revision: r.revision },
-                            "排班已刪除",
-                          );
-                      }}
-                    >
-                      刪除
-                    </Button>
+                    {!r.settledAt && (
+                      <>
+                        <Button
+                          disabled={busy || r.savingSeats?.length}
+                          onClick={() => {
+                            raidDialog.open({
+                              ...r,
+                              startsAt: dateInput(r.startsAt),
+                              slots: r.slots.map((x) => x?.characterId || null),
+                            });
+                            setStep(2);
+                          }}
+                        >
+                          編輯
+                        </Button>
+                        {[false, true].map((joinNow) => (
+                          <Button
+                            key={String(joinNow)}
+                            disabled={
+                              busy ||
+                              r.savingSeats?.length ||
+                              (!joinNow && r.startsAt < Date.now()) ||
+                              (["pending", "sending"].includes(r.notification) &&
+                                Date.now() - (r.notificationAt || 0) < 60000)
+                            }
+                            onClick={async () => {
+                              const prompt = joinNow
+                                ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
+                                : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？只會傳給這一團尚未成功收到預告的成員。`;
+                              if (await ask(prompt))
+                                await mutate(
+                                  "raid.notify",
+                                  { id: r.id, revision: r.revision, joinNow },
+                                  "已處理通知，請查看卡片傳送狀態",
+                                );
+                            }}
+                          >
+                            {joinNow
+                              ? "通知直接進隊"
+                              : "預告通知"}
+                          </Button>
+                        ))}
+                        <Button
+                          disabled={busy || r.savingSeats?.length}
+                          onClick={async () => {
+                            if (
+                              await ask(
+                                `刪除 ${taipeiDay(r.startsAt)} ${taipeiTime(r.startsAt)} 的「${r.dungeonName}」團？`,
+                                {yes:"是", no:"否"},
+                              )
+                            )
+                              mutate(
+                                "raid.delete",
+                                { id: r.id, revision: r.revision },
+                                "排班已刪除",
+                              );
+                          }}
+                        >
+                          刪除
+                        </Button>
+                      </>
+                    )}
                   </div>
                 )}
               </footer>

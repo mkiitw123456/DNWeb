@@ -362,6 +362,20 @@ test("raid save and Discord notify recheck the selected dungeon in the scheduled
   assert.equal(c.runs[dungeon.id], dungeon.max);
 });
 
+test("admins can save a settled roster without changing seats or charging another run", () => {
+  const { s, owner, a, draft } = fixture();
+  const now = Date.now();
+  action(s, owner, "raid.save", { ...draft, startsAt: new Date(now).toISOString() }, now);
+  const raid = s.raids[0];
+  action(s, owner, "raid.settle", { id: raid.id, revision: raid.revision }, now);
+  const before = structuredClone({ raids: s.raids, characters: s.characters });
+  const payload = { raidId: raid.id, revision: raid.revision, name: "Final roster" };
+  assert.throws(() => action(s, a, "raidTemplate.save", payload, now), { status: 403 });
+  action(s, owner, "raidTemplate.save", payload, now);
+  assert.deepEqual(s.raidTemplates[0].slots, draft.slots);
+  assert.deepEqual({ raids: s.raids, characters: s.characters }, before);
+});
+
 test("raid settlement debits only final seats, validates the whole roster and rejects repeats", () => {
   const { s, owner, a, draft } = fixture();
   const now = Date.now();
