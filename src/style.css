@@ -2305,3 +2305,27 @@ button.primary:disabled {
   .admin-row.dungeon-settings-row { flex-wrap:wrap; gap:8px; }
   .admin-row.dungeon-settings-row > strong { flex-basis:60%; }
 }
+
+.raid-admin-tools, .schedule-people, .schedule-name {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.raid-admin-tools { margin-bottom:18px; }
+.raid-card:focus { outline:3px solid var(--accent); outline-offset:4px; }
+dialog.member-schedule { width:min(610px,94vw); }
+.schedule-people { max-height:145px; overflow:auto; margin:12px 0; padding:3px; }
+.schedule-people button { padding:7px 12px; max-width:100%; flex-wrap:wrap; overflow-wrap:anywhere; }
+.schedule-people button[aria-pressed=true] { background:var(--accent-soft); border-color:var(--accent); }
+.member-schedule small { color:var(--muted); font-size:12px; }
+.schedule-name { margin:20px 0 12px; overflow-wrap:anywhere; }
+.schedule-name strong { font-size:18px; }
+.member-schedule .tabs { margin:0 0 12px; }
+.schedule-days { max-height:42dvh; overflow:auto; }
+.schedule-days h3 { font-size:14px; margin:0; padding:12px 0 6px; }
+.schedule-days button {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:10px;
+  text-align:left; width:100%; padding:12px; margin:6px 0;
+  background:var(--canvas); border:1px solid var(--border); border-radius:10px;
+}
+.schedule-days button:hover { background:var(--accent-soft); border-color:var(--accent); }
+.schedule-days time { font-size:18px; font-variant-numeric:tabular-nums; color:var(--accent); }
+.schedule-days button span { display:grid; gap:4px; overflow-wrap:anywhere; white-space:normal; }

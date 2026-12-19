@@ -1,7 +1,8 @@
+import MemberSchedule from "./MemberSchedule.jsx";
 import useSubmitDialog from "./useSubmitDialog.js";
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
-import { CalendarDays, Check, Plus, X } from "lucide-react";
+import { CalendarDays, Check, Plus, Search, X } from "lucide-react";
 import { Heading, Button, Field, Modal, Empty } from "./ui.jsx";
 import {
   taipeiDay,
@@ -186,6 +187,15 @@ export function CharacterPicker({
 }
 export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
   const data = {...state, roster:[...(state.roster || []), ...(state.raidGuests || []).map(g => ({...g, guest:true, ownerId:g.id}))]};
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [visitId, setVisitId] = useState(null);
+  useEffect(() => {
+    if (!visitId) return;
+    const card = document.getElementById("raid-" + visitId);
+    card?.focus({preventScroll:true});
+    card?.scrollIntoView({block:"center"});
+    setVisitId(null);
+  }, [visitId]);
   const settlement = useSubmitDialog();
   const guestDialog = useSubmitDialog();
   const [guildOwners, setGuildOwners] = useState(() => new Set());
@@ -289,7 +299,18 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
         onAdd={data.me.admin ? add : undefined}
         addLabel="新增出團"
       />
-      {data.me.admin && <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>}
+      {data.me.admin && <div className="raid-admin-tools">
+        <Button onClick={()=>setSearchOpen(true)}><Search size={16}/> 查詢個人排班</Button>
+        <Button disabled={!data.dungeons.length} onClick={() => setUnplayedId(data.dungeons[0].id)}>查看還沒打的玩家</Button>
+        <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>
+      </div>}
+      {data.me.admin && searchOpen && <MemberSchedule users={users} roster={data.roster} raids={raids}
+        onClose={()=>setSearchOpen(false)} onVisit={raid=>{
+          setScope("all");
+          setSelectedDay(taipeiDay(raid.startsAt));
+          setSearchOpen(false);
+          setVisitId(raid.id);
+        }} />}
       {data.me.admin && guestDialog.draft && <Modal title="新增臨時人員" onClose={guestDialog.close}>
         <form onSubmit={event => {
           event.preventDefault();
@@ -307,7 +328,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             <Button primary type="submit" disabled={busy || !guestDialog.draft.name.trim()}>新增</Button></div>
         </form>
       </Modal>}
-      {data.me.admin && <Button disabled={!data.dungeons.length} onClick={() => setUnplayedId(data.dungeons[0].id)}>查看還沒打的玩家</Button>}
+
       {data.me.admin && unplayedDungeon && <CharacterPicker data={data} guildOwners={guildOwners}
         available={data.roster.filter(c => !c.guest && remainingRaidRuns(c, unplayedDungeon, today) === unplayedDungeon.max && unplayedDungeon.max > 0)}
         availability={c => raidAvailability(c, unplayedDungeon, today, raids)}
@@ -428,7 +449,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       {shown.length ? (
         <div className="raid-cards">
           {shown.map((r) => (
-            <article className={mine(r, data.me.id) ? "raid-card raid-card-mine" : "raid-card"} key={r.id}>
+            <article id={"raid-"+r.id} tabIndex={-1} className={mine(r, data.me.id) ? "raid-card raid-card-mine" : "raid-card"} key={r.id}>
               <header>
                 <span className="raid-date">
                   {r.joinNow &&
