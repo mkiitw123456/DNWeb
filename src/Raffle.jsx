@@ -149,13 +149,19 @@ async function digest(input) {
   ).join("");
 }
 
-export default function Raffle({ me, ask }) {
+export default function Raffle({ me, users = [], ask }) {
   const [event, setEvent] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState(""),
     [name, setName] = useState(""),
     [value, setValue] = useState("");
+  const [sponsorId,setSponsorId] = useState("");
+  const [search,setSearch] = useState("");
+  const [starting,setStarting] = useState(false);
+  const sponsors = me.admin ? users.filter(u=>u.active && u.discordId &&
+    [u.nickname,u.username].some(n=>n?.toLowerCase().includes(search.trim().toLowerCase())))
+    .sort((a,b)=>(a.nickname || a.username).localeCompare(b.nickname || b.username,"zh-TW")) : [];
   const [verified, verify] = useState(false);
   const current = useRef(null),
     wheel = useRef(null),
@@ -169,6 +175,7 @@ export default function Raffle({ me, ask }) {
     const seq = ++request.current;
     const before = Date.now();
     if (action !== "state") setBusy(true);
+    if (action === "spin") setStarting(true);
     try {
       const data = await performRequest("raffle." + action, {
         id: current.current?.id,
@@ -186,6 +193,8 @@ export default function Raffle({ me, ask }) {
         setError("");
         setPanel("");
         setName("");
+        setSponsorId("");
+        setSearch("");
         setValue("");
       }
     } catch (e) {
@@ -193,6 +202,7 @@ export default function Raffle({ me, ask }) {
     } finally {
       if (action === "state") polling.current = false;
       if (action !== "state") {
+        if (action === "spin") setStarting(false);
         pending.current = false;
         setBusy(false);
       }
@@ -393,10 +403,14 @@ export default function Raffle({ me, ask }) {
   const mine = event?.entries?.find((e) => e.id === me.id);
   const active = event?.active;
   const winner = event?.winner;
+  const drawn = [...(event?.history || [])];
+  if (winner) drawn.push({prize:event.prizes[0], name:winner.name, sponsor:event.sponsors?.[0]});
+  const canSettle = active && drawn.length > 0 && event.prizes.length === (winner ? 1 : 0);
+  const locked = !!event?.deliveryStatus;
   const eligible = players.some((m) => m.id === me.id);
   const submit = (action) => (e) => {
     e.preventDefault();
-    load(action, action === "add" ? { name } : { value: Number(value) });
+    load(action, action === "add" ? { name, sponsorId } : { value: Number(value) });
   };
   return (
     <div className="raffle" ref={stage}>
@@ -409,14 +423,20 @@ export default function Raffle({ me, ask }) {
               <ScrollText size={16} />
               抽獎紀錄
             </Button>
-            {me.admin && (
+            {me.admin && canSettle && (
+              <Button primary disabled={busy || event.deliveryStatus==="sending"}
+                onClick={()=>setPanel("settle")}>
+                {event.deliveryStatus==="sending" ? "傳送中…" : locked ? "重試結算" : "結算"}
+              </Button>
+            )}
+            {me.admin && !locked && (
               <Button
                 disabled={busy || (spin && !winner)}
                 onClick={async () => {
-                  if (await ask("確定結束這次抽獎活動？")) load("close");
+                  if (await ask("確定結束活動？這會關閉活動，不會發送 Discord 領獎公告。")) load("close");
                 }}
               >
-                結束活動
+                結束活動（不通知）
               </Button>
             )}
           </>
@@ -432,7 +452,8 @@ export default function Raffle({ me, ask }) {
       ) : !active ? (
         <div className="rf-empty">
           <Gift size={50} />
-          <h2>尚未有活動</h2>
+          <h2>{event.announcement ? "抽獎已結算" : "尚未有活動"}</h2>
+          {event.announcement && <a href={event.announcement} target="_blank" rel="noreferrer">查看 Discord 領獎公告 ↗</a>}
           {me.admin && (
             <Button primary onClick={() => setPanel("open")}>
               開啟活動
@@ -483,6 +504,7 @@ export default function Raffle({ me, ask }) {
             <section
               className={
                 "rf-stage" +
+                (starting ? " starting" : "") +
                 (spin && !winner ? " running" : "") +
                 (winner ? " won" : "")
               }
@@ -520,7 +542,7 @@ export default function Raffle({ me, ask }) {
                     <strong>
                       {event.prizes[0]} · {winner.name}
                     </strong>
-                    {me.admin && (
+                    {me.admin && !locked && (
                       <Button
                         primary
                         disabled={busy}
@@ -570,7 +592,7 @@ export default function Raffle({ me, ask }) {
                         onClick={() => load("spin", { prize: event.prizes[0] })}
                       >
                         <Sparkles size={17} />
-                        開始抽獎
+                        {starting ? "轉盤啟動中…" : "開始抽獎"}
                       </Button>
                     )}
                   </>
@@ -585,7 +607,7 @@ export default function Raffle({ me, ask }) {
                   {me.admin && (
                     <Button
                       aria-label="新增獎項"
-                      disabled={busy || !!spin}
+                      disabled={busy || !!spin || locked}
                       onClick={() => setPanel("add")}
                     >
                       <Plus size={18} />
@@ -595,7 +617,7 @@ export default function Raffle({ me, ask }) {
                 <div className="rf-prizes">
                   {event.history.map((h, i) => (
                     <div key={i}>
-                      {h.prize}
+                      <span>{h.prize}<span className="rf-donor">{h.sponsor?.name || "公會"} 贊助</span></span>
                       <small>✓ {h.name}</small>
                     </div>
                   ))}
@@ -609,7 +631,7 @@ export default function Raffle({ me, ask }) {
                       onClick={() => load("select", { index: i, prize: p })}
                     >
                       <Gift size={17} />
-                      {p}
+                      <span>{p}<span className="rf-donor">{event.sponsors?.[i]?.name || "公會"} 贊助</span></span>
                       <small>
                         {i
                           ? me.admin && (!spin || winner)
@@ -683,7 +705,7 @@ export default function Raffle({ me, ask }) {
       {panel && (
         <Modal
           title={
-            { open: "選擇統計週期", add: "新增獎項", proof: "抽獎紀錄" }[panel]
+            { settle:"結算並通知領獎", open: "選擇統計週期", add: "新增獎項", proof: "抽獎紀錄" }[panel]
           }
           onClose={() => {
             setPanel("");
@@ -691,11 +713,26 @@ export default function Raffle({ me, ask }) {
           }}
         >
           {error && <p role="alert">{error}</p>}
-          {panel === "open" ? (
+          {panel === "settle" ? (
+            <div className="rf-settle">
+              <p>確認後會結束活動，在 Discord「🍵｜特別公告」標記贊助者和得獎者，請雙方私訊約時間領獎。</p>
+              <div className="rf-pairs">
+                {drawn.map((row,i)=><div key={i}>
+                  <strong>{row.prize}</strong>
+                  <span>{row.sponsor?.name || "公會管理員"} → {row.name}</span>
+                </div>)}
+              </div>
+              <div className="form-actions">
+                <Button disabled={busy} onClick={()=>setPanel("")}>取消</Button>
+                <Button primary disabled={busy || !canSettle || event.deliveryStatus==="sending"}
+                  onClick={()=>load("settle")}>{busy ? "傳送中…" : "確認結算並發送"}</Button>
+              </div>
+            </div>
+          ) : panel === "open" ? (
             <>
               <p>
                 每週六 09:00（台灣時間）起算。可以先開活動、設定獎項。
-                本週時數會繼續累積，Bot 每日同步後自動加入超過 20 小時的已綁定會員。
+                每週五 21:00 截止計時，Bot 同步後自動加入超過 20 小時的已綁定會員。
                 選上週只計入上週時數。
               </p>
               <div className="form-actions">
@@ -711,7 +748,7 @@ export default function Raffle({ me, ask }) {
               </div>
             </>
           ) : panel === "add" ? (
-            <form onSubmit={submit("add")}>
+            <form className="rf-add" onSubmit={submit("add")}>
               <input
                 value={name}
                 autoFocus
@@ -720,7 +757,18 @@ export default function Raffle({ me, ask }) {
                 maxLength={48}
                 onChange={(e) => setName(e.target.value)}
               />
-              <Button primary disabled={busy}>
+              <label>贊助者
+                <input type="search" placeholder="搜尋暱稱或帳號" value={search}
+                  onChange={e=>{setSearch(e.target.value);setSponsorId("");}} />
+                <select aria-label="選擇贊助者" value={sponsorId} required
+                  onChange={e=>setSponsorId(e.target.value)}>
+                  <option value="">{sponsors.length ? "選擇已綁定 Discord 的成員" : "查無符合的成員"}</option>
+                  {sponsors.map(u=><option key={u.id} value={u.id}>
+                    {u.nickname || u.username}{u.nickname ? "（"+u.username+"）" : ""}
+                  </option>)}
+                </select>
+              </label>
+              <Button primary disabled={busy || !sponsorId}>
                 新增
               </Button>
             </form>
@@ -728,12 +776,11 @@ export default function Raffle({ me, ask }) {
             active && (
               <div className="rf-proof">
                 <p>
-                  每人每場活動只需送一次，後續各獎沿用相同數字及階段，數字 ÷ 100
-                  秒隨機加到一個階段。未送數字仍可中獎，得獎後退出下一輪。
+                  每人只需送一次數字，每輪保留原數字，重新隨機分配到加速、等速或減速階段，增加「數字 ÷ 100」秒。未送數字仍可中獎，得獎後退出下一輪。
                 </p>
                 {event.history.map((h, i) => (
                   <p key={i}>
-                    {h.prize} · {h.name}
+                    {h.prize} · {h.sponsor?.name || "公會"} → {h.name}
                   </p>
                 ))}
                 <p>

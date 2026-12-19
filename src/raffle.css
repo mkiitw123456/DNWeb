@@ -536,3 +536,21 @@
   white-space: nowrap;
   font-size: 15px;
 }
+
+.rf-donor { display:block; margin-top:4px; font-size:12px; color:#c9c3dd; }
+.raffle form.rf-add, .rf-add label, .rf-settle { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
+.rf-add label { gap:8px; font-size:14px; }
+.rf-add :is(input,select) { width:100%; min-width:0; }
+.rf-pairs { max-height:45vh; overflow:auto; }
+.rf-pairs > div {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px;
+  padding:13px 4px; border-bottom:1px solid var(--border); overflow-wrap:anywhere;
+}
+.rf-pairs span { color:var(--muted); }
+.rf-empty a { color:var(--accent); }
+@media (prefers-reduced-motion:no-preference) {
+  .rf-disc canvas { transition:rotate .26s ease-out; }
+  .rf-stage.starting .rf-disc canvas { rotate:-4deg; transition:rotate .4s ease-out; }
+  .rf-stage.starting .rf-disc { animation:rf-charge .62s ease-in-out infinite alternate; }
+  @keyframes rf-charge { to { filter:drop-shadow(0 0 15px #ffd68d80); } }
+}

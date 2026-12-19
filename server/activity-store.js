@@ -49,7 +49,7 @@ export async function activityTransaction(
     const result = await fn({
       raffleSnapshot: async (revision,now) => (await c.query(`
         select case when body->>'revision'=$1 and body->>'active'='true'
-          and (body->>'checkedAt')::bigint > $2 and body->>'spin' is null
+          and (body->>'checkedAt')::bigint > $2 and body->>'spin' is null and body->>'delivery' is null
           then null else body end as snapshot
         from documents where path='guild_activity/raffle'`,[revision,now-60000])).rows[0],
       raffleWeek: async week => (await c.query(`

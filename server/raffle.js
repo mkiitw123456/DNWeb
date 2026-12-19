@@ -1,3 +1,4 @@
+import { settleRaffle, sponsorFor } from "./raffle-announcement.js";
 import {voiceWeek,voiceTotals} from "./voice-week.js";
 import { randomBytes, randomUUID, randomInt, createHash } from "node:crypto";
 import { activityTransaction } from "./activity-store.js";
@@ -9,6 +10,8 @@ const hash = (x) => createHash("sha256").update(x).digest("hex");
 function resetRound(event) {
   event.id = randomUUID();
   event.entries ??= [];
+  // Keep each player's submitted number, but draw an independent phase per prize.
+  for (const entry of event.entries) entry.phase = randomInt(3);
   event.secret = randomBytes(32).toString("hex");
   event.commitment = hash(event.secret);
   event.spin = null;
@@ -66,6 +69,8 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
   if (!viewer.admin && !["raffle.state", "raffle.enter"].includes(type))
     fail("限管理員操作", 403);
 
+  if (type === "raffle.settle") return settleRaffle(p,viewer,now);
+  const sponsor = type === "raffle.add" && p.sponsorId ? await sponsorFor(p.sponsorId) : null;
   return activityTransaction(
     async (db) => {
       let event;
@@ -84,6 +89,7 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
           players: [],
           startAngle: 0,
           prizes: [],
+          sponsors: [],
           history: [],
         };
         resetRound(event);
@@ -91,6 +97,8 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
       } else if (type !== "raffle.state") {
         if (!event?.active || event.id !== p.id)
           fail("活動已更新，請重新確認", 409);
+        if (event.delivery) fail("這場活動已進入結算，請確認公告傳送狀態",409);
+        event.sponsors ??= event.prizes.map(()=>null);
         if (event.spin && now < event.spin.end) fail("正在開獎", 409);
         if (type === "raffle.close") event.active = false;
         else if (type === "raffle.remove") {
@@ -98,10 +106,12 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
               p.prize !== event.prizes[p.index] || (event.spin && p.index === 0))
             fail("獎項已更新或已開獎，請重新確認", 409);
           event.prizes.splice(p.index, 1);
+          event.sponsors.splice(p.index, 1);
         } else if (type === "raffle.add") {
           const name = typeof p.name === "string" ? p.name.trim() : "";
           if (!name || name.length > 48) fail("請輸入 1 至 48 字的獎項名稱");
           event.prizes.push(name);
+          event.sponsors.push(sponsor);
         } else if (
           type === "raffle.select" ||
           (type === "raffle.next" && event.spin)
@@ -124,6 +134,7 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
             );
             event.history.push({
               prize: event.prizes.shift(),
+              sponsor: event.sponsors.shift(),
               id: event.spin.winner.id,
               name: event.spin.winner.name,
             });
@@ -133,8 +144,10 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
             resetRound(event);
             await refresh(db, event, now);
           }
-          if (target > 0)
+          if (target > 0) {
             event.prizes.unshift(...event.prizes.splice(target, 1));
+            event.sponsors.unshift(...event.sponsors.splice(target, 1));
+          }
         } else if (event.spin || !event.prizes.length)
           fail("請先確認目前獎項", 409);
         else if (type === "raffle.enter") {
@@ -155,22 +168,23 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
           await refresh(db, event, now);
           if (!event.players.length) fail("尚無符合資格的成員，請等候語音時數同步", 409);
           const result = outcome(event, hash(drawInput(event)));
-          const start = now + 2200;
+          const start = now + 250;
           event.spin = { ...result, start, end: start + result.seconds * 1000 };
         } else fail("未知操作");
       }
       // Only one transaction refreshes the shared roster per minute, even with many viewers.
-      const refreshDue = type === "raffle.state" && event?.active && !event.spin &&
+      const refreshDue = type === "raffle.state" && event?.active && !event.spin && !event.delivery &&
         now - (event.checkedAt ?? 0) >= 60000;
       if (refreshDue) await refresh(db, event, now);
       if (type !== "raffle.state" || refreshDue) {
         event.revision = randomUUID();
         db.set("raffle", event);
       }
-      if (!event?.active) return { active: false, now };
-      const { secret, spin, checkedAt, nextColor, ...view } = event;
+      if (!event?.active) return { active: false, now, ...(event?.announcement && {announcement:event.announcement}) };
+      const { secret, spin, checkedAt, nextColor, delivery, ...view } = event;
       return {
         ...view,
+        ...(delivery && {deliveryStatus:delivery.status==="sending" && now-delivery.at>=90000 ? "failed" : delivery.status}),
         now,
         spin: spin && { start: spin.start, end: spin.end, speed: spin.speed },
         ...(spin && now >= spin.end ? { secret, winner: spin.winner } : {}),

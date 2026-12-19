@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { settleRaffle, announcements } from "../server/raffle-announcement.js";
 import { raffleAction } from "../server/raffle.js";
 
 test("raffle opens empty, follows weekly sync and freezes only the live draw", async t => {
@@ -63,4 +64,74 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   await run("close");
   await run("open",{previous:true});
   assert.deepEqual(event.players.map(p=>p.id),["c"]);
+});
+
+test("prize sponsors follow reordering and last spin settles exactly once",async t=>{
+  const dir=await mkdtemp(join(tmpdir(),"ddstar-prizes-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  process.env.LOCAL_DATA_DIR=dir;
+  process.env.DISCORD_BOT_TOKEN="mock";
+  process.env.DISCORD_GUILD_ID="1552490009414737950";
+  const users=Array.from({length:25},(_,i)=>({id:"u"+i,username:"Player"+i,
+    discordId:String(100000000000000000n+BigInt(i)),active:true,review:"approved",admin:i===0}));
+  const admin=users[0],times=Object.fromEntries(users.map(u=>[u.discordId,72000001]));
+  await writeFile(join(dir,"state.json"),JSON.stringify({users}));
+  await writeFile(join(dir,"activities.json"),JSON.stringify({voice_tracking:{days:{"2026-12-13":times}}}));
+  let now=Date.parse("2026-12-18T21:01:00+08:00"),e;
+  const run=async(action,params={},actor=admin)=>e=await raffleAction("raffle."+action,{id:e?.id,...params},actor,now);
+  await run("open");
+  await assert.rejects(run("add",{name:"x",sponsorId:"bad"}));
+  for(const i of [1,2,3])await run("add",{name:"獎"+i,sponsorId:"u"+i});
+  await run("remove",{index:1,prize:"獎2"});
+  await run("select",{index:1,prize:"獎3"});
+  assert.deepEqual(e.sponsors.map(s=>s.id),["u3","u1"]);
+  for(let i=0;i<25;i++)await run("enter",{value:i},users[i]);
+  const before=e.entries;
+  await run("spin",{prize:"獎3"});
+  assert.equal(e.spin.start-now,250);
+  await assert.rejects(run("settle"),{status:409});
+  now+=60000;
+  await assert.rejects(run("settle"),{status:409});
+  await run("next");
+  assert.equal(e.history[0].sponsor.id,"u3");
+  assert.equal(e.entries.length,24);
+  assert.ok(e.entries.every(x=>before.find(y=>y.id===x.id).value===x.value));
+  assert.ok(e.entries.some(x=>before.find(y=>y.id===x.id).phase!==x.phase));
+  await run("spin",{prize:"獎1"});
+  now+=60000;
+  await run("state");
+  const p={id:e.id};
+  await assert.rejects(settleRaffle(p,users[1],now),{status:403});
+  await assert.rejects(settleRaffle(p,admin,now,async()=>({ok:false})),{status:502});
+  await run("state");
+  assert.equal(e.deliveryStatus,"failed");
+  assert.equal(e.delivery,undefined);
+  let sent=0;
+  const mock=async(url,opt)=>{
+    sent++;
+    assert.match(url,/1560425720419713165/);
+    const body=JSON.parse(opt.body);
+    assert.deepEqual(body.allowed_mentions.parse,[]);
+    assert.match(body.content,/獎3.*100000000000000003/);
+    assert.match(body.content,/獎1.*100000000000000001/);
+    for(const id of [e.winner.id,e.history[0].id])
+      assert.ok(body.allowed_mentions.users.includes(users.find(u=>u.id===id).discordId));
+    return {ok:true,json:async()=>({id:"123"})};
+  };
+  const attempts=await Promise.allSettled([settleRaffle(p,admin,now,mock),settleRaffle(p,admin,now,mock)]);
+  assert.equal(attempts.filter(a=>a.status==="fulfilled").length,1);
+  assert.equal(sent,1);
+  await run("state");
+  assert.equal(e.active,false);
+  assert.match(e.announcement,/messages|123$/);
+  const archive=JSON.parse(await readFile(join(dir,"activities.json"),"utf8"))["raffle_result_"+p.id];
+  assert.equal(archive.history.length,2);
+  await assert.rejects(settleRaffle(p,admin,now,mock),{status:409});
+});
+test("long Discord results split into bounded messages without role or everyone mentions",()=>{
+  const rows=Array.from({length:55},(_,i)=>({prize:"@everyone".repeat(5),name:"player"+i}));
+  const pages=announcements(rows,[],"2026-12-18","id");
+  assert.ok(pages.length>1);
+  assert.equal(new Set(pages.map(p=>p.nonce)).size,pages.length);
+  assert.ok(pages.every(p=>p.content.length<=2000&&!p.allowed_mentions.parse.length));
 });

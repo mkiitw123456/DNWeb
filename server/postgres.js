@@ -86,10 +86,17 @@ export async function guildDirectory(c, ids = null) {
   return rows;
 }
 
-export async function guildActor(c, id) {
+export async function guildActor(c, id, raffleRevision = null) {
+  // A spectator with a current revision needs only the session check, not a second transaction.
+  const poll = raffleRevision !== null;
   return (await c.query(`select
       jsonb_build_object('id',u->'id','active',u->'active','admin',u->'admin','discordId',u->'discordId',
-        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname','onboardingCompleted',u->'onboardingCompleted','discordSetupDone',u->'discordSetupDone') as actor
+        'version',u->'version','review',u->'review','username',u->'username','nickname',u->'nickname','onboardingCompleted',u->'onboardingCompleted','discordSetupDone',u->'discordSetupDone')
+      ${poll ? `|| jsonb_build_object('raffleUnchanged',exists(
+        select 1 from documents f where f.path='guild_activity/raffle'
+        and f.body->>'active'='true' and f.body->>'revision'=$2
+        and (f.body->>'checkedAt')::bigint > $3 and f.body->>'spin' is null
+        and f.body->>'delivery' is null))` : ""} as actor
       from documents cross join lateral jsonb_array_elements(body->'users') u
-      where path='dnweb/state' and u->>'id'=$1 limit 1`,[id])).rows[0]?.actor;
+      where path='dnweb/state' and u->>'id'=$1 limit 1`,poll?[id,raffleRevision,Date.now()-60000]:[id])).rows[0]?.actor;
 }

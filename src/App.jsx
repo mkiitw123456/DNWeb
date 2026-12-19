@@ -667,7 +667,7 @@ export default function App() {
                     memberCharacterSaved={memberCharacterSaved}
                   />
                 ) : page === "raffle" ? (
-                  <Raffle me={data.me} ask={ask} />
+                  <Raffle me={data.me} users={data.users} ask={ask} />
                 ) : page === "dividends" ? (
                   <Dividends {...shared} />
                 ) : page === "raids" ? (

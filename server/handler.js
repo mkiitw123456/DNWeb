@@ -203,8 +203,8 @@ function limitedMemberShell(state) {
     quantityTypes:state.quantityTypes || [], ...(state.savedRecordId ? {savedRecordId:state.savedRecordId,savedCreateAttempt:state.savedCreateAttempt,savedCredentialInput:state.savedCredentialInput} : {})};
 }
 
-async function accessUser(token) {
-  const user = usePostgres() ? await pgTransaction(c => guildActor(c, token.id))
+async function accessUser(token, raffleRevision = null) {
+  const user = usePostgres() ? await pgTransaction(c => guildActor(c, token.id, raffleRevision))
     : await readState(s=>s.users.find(u=>u.id===token.id));
   if (!user?.active || user.version !== token.version || reviewStatus(user) !== "approved")
     fail("登入已過期，請重新登入",401);
@@ -316,7 +316,8 @@ async function dispatch(req,res,meter) {
     }
     const token = session(req);
     if (!token) fail("請先登入", 401);
-    const viewer = await accessUser(token);
+    const fastPoll = type==="raffle.state" && usePostgres() && typeof payload.revision==="string";
+    const viewer = await accessUser(token, fastPoll ? payload.revision : null);
     const restricted = !(await hasVip(viewer));
     if (type === "dungeon.resetPreview.state") {
       if (restricted || !viewer.admin) fail("僅管理員可操作",403);
@@ -379,6 +380,7 @@ async function dispatch(req,res,meter) {
       if (!limitedMemberActions.has(type)) fail("此功能限 DDS VIP 使用",403);
       if (payload.ownerId && payload.ownerId !== viewer.id) fail("沒有修改權限",403);
     }
+    if (fastPoll && viewer.raffleUnchanged) return res.status(200).json({unchanged:true,now:Date.now()});
     if (type.startsWith("raffle.")) return res.status(200).json(await raffleAction(type,payload,viewer));
     if (type.startsWith("temporaryParty.")) return res.status(200).json(await temporaryPartyAction(type,payload,viewer));
     if (type === "traffic.state") {
