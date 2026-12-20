@@ -23,6 +23,7 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
       body->'discordWebhooks'->>'log' as log_url,
       body->'discordWebhooks'->>'important' as important_url,
       body->>'professionIconsMigrated' = 'true' and body->>'iconlessProfessionsRemoved' = 'true'
+        and body->>'kaliProfessionsAdded' = 'true'
         and not coalesce(ch.value ?| array['fatigue','day'],false)
         as ready
     from documents left join lateral (
@@ -39,7 +40,8 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
   const s = {
     users: row.owner ? [user,row.owner] : [user], characters: row.person ? [row.person] : [],
     professions: row.profession ? [row.profession] : [],
-    professionIconsMigrated: true, iconlessProfessionsRemoved: true,
+    // This projection only contains profession IDs. Run migrations on full guild data only.
+    professionIconsMigrated: true, iconlessProfessionsRemoved: true, kaliProfessionsAdded: true,
     dungeons: row.dungeons || [], quantityTypes: row.quantities || [],
     discordWebhooks: { log: row.log_url, important: row.important_url },
   };
