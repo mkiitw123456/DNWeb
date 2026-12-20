@@ -1,3 +1,20 @@
+export const kaliProfessions = [
+  {
+    id: "dancer",
+    name: "物卡",
+    english: "Dancer",
+    icon: "/icons/Dancer.png",
+    discordEmoji: "<:Dancer:1583119836593135616>",
+  },
+  {
+    id: "screamer",
+    name: "魔卡",
+    english: "Screamer",
+    icon: "/icons/Screamer.png",
+    discordEmoji: "<:Screamer:1583119858235875459>",
+  },
+];
+
 export const professionIcons = [
   {
     id: "swordsman",
@@ -49,4 +66,5 @@ export const professionIcons = [
     english: "Alchemist",
     icon: "/icons/Alchemist.png",
   },
+  ...kaliProfessions,
 ];

@@ -9,7 +9,7 @@ test("legacy state migration and profession CRUD preserve characters and enforce
   delete s.professions;
   delete s.professionIconsMigrated;
   reset(s);
-  assert.equal(s.professions.length, 10);
+  assert.equal(s.professions.length, 12);
   action(s, admin, "user.save", { username: "Member", password: "test" });
   const member = s.users[1];
   assert.throws(
@@ -281,4 +281,32 @@ test("related filters include creator or participant, including archived settlem
     isRelated({ ownerId: "other", payouts: [{ userId: "other" }] }, "me"),
     false,
   );
+});
+
+test("existing guilds gain both Kali professions once and members can create or switch characters", () => {
+  const s = initialState();
+  const admin = s.users[0];
+  s.professions = s.professions.filter(p => !["dancer","screamer"].includes(p.id));
+  delete s.kaliProfessionsAdded;
+  const originals = structuredClone(s.professions);
+  reset(s);
+  reset(s);
+  assert.deepEqual(s.professions.slice(0,10), originals);
+  assert.equal(s.professions.length, 12);
+  action(s,admin,"user.save",{username:"KaliTest",password:"test"});
+  const member = s.users[1];
+  for (const [name,job] of [["物卡","Dancer"],["魔卡","Screamer"]]) {
+    const profession = publicState(s,member).professions.find(p => p.name === name);
+    assert.equal(profession.icon,"/icons/"+job+".png");
+    assert.ok(profession.discordEmoji.startsWith("<:"+job+":"));
+    action(s,member,"character.save",{name,professionId:profession.id});
+  }
+  const [first,second] = publicState(s,member).characters;
+  assert.deepEqual([first.professionId,second.professionId],["dancer","screamer"]);
+  action(s,member,"character.save",{id:first.id,name:first.name,professionId:second.professionId});
+  reset(s);
+  assert.equal(publicState(s,member).characters.find(c=>c.id===first.id).professionId,"screamer");
+  action(s,admin,"profession.delete",{id:"dancer"});
+  reset(s);
+  assert.ok(!s.professions.some(p => p.id==="dancer"));
 });

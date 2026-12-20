@@ -8,7 +8,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { discordEnabled } from "./discord.js";
-import { professionIcons } from "../shared/professions.js";
+import { kaliProfessions, professionIcons } from "../shared/professions.js";
 import { gearGrades, gearSlots } from "../shared/gear.js";
 import { communityAction } from "./community.js";
 import {
@@ -118,6 +118,17 @@ export function reset(state, now = Date.now()) {
     }
     state.professionIconsMigrated = true;
   }
+  if (!state.kaliProfessionsAdded) {
+    for (const preset of kaliProfessions) {
+      const existing = state.professions.find(p => p.id === preset.id ||
+        p.name === preset.name || p.name.toLowerCase() === preset.english.toLowerCase());
+      if (existing) {
+        existing.icon = preset.icon;
+        existing.discordEmoji ??= preset.discordEmoji;
+      } else state.professions.push({ ...preset });
+    }
+    state.kaliProfessionsAdded = true;
+  }
   if (!state.iconlessProfessionsRemoved) {
     const removed = new Set(
       state.professions.filter((p) => !p.icon).map((p) => p.id),
@@ -162,6 +173,7 @@ export function initialState() {
     characters: [],
     professions: professionIcons.map((p) => ({ ...p })),
     professionIconsMigrated: true,
+    kaliProfessionsAdded: true,
     groups: [],
     invitations: [],
     bounties: [],

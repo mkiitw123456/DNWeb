@@ -106,13 +106,13 @@ test("profession migration preserves old IDs and does not resurrect deleted prof
   s.characters[0].professionId = "old";
   s.characters[0].fatigue = 700;
   reset(s);
-  assert.equal(s.professions.length, 10);
+  assert.equal(s.professions.length, 12);
   assert.equal(s.professions[0].icon, "/icons/Swordsman.png");
   assert.equal(s.characters[0].professionId, "old");
   assert.equal(s.characters[0].fatigue, undefined);
   action(s, s.users[0], "profession.delete", { id: "old" });
   reset(s);
-  assert.equal(s.professions.length, 9);
+  assert.equal(s.professions.length, 11);
 });
 test("complete dungeon uses server maximum and weekly reset still applies without fatigue", () => {
   const { s, a } = fixture();

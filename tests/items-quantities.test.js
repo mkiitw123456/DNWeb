@@ -109,11 +109,11 @@ test("legacy iconless professions are removed once without deleting characters",
     runs: {},
   });
   reset(s);
-  assert.equal(s.professions.length, 10);
+  assert.equal(s.professions.length, 12);
   assert.equal(s.characters[0].professionId, "");
   assert.equal(s.characters.length, 1);
   reset(s);
-  assert.equal(s.professions.length, 10);
+  assert.equal(s.professions.length, 12);
   assert.throws(() =>
     action(s, admin, "profession.save", { name: "no icon", icon: "" }),
   );
