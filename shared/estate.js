@@ -2,11 +2,80 @@ export const rooms = { court: "庭院", hall: "房內", garden: "後院" };
 export const kinds = {
   furniture: "家具",
   outdoor: "花園",
-  outfit: "時裝",
+  outfit: "上衣",
+  pants: "褲子",
+  boots: "鞋子",
+  gloves: "手套",
+  accessory: "裝飾",
   hat: "頭飾",
   hair: "髮色",
 };
 export const catalog = [
+  ["clock", "橡木座鐘", 80],
+  ["loom", "織布機", 75],
+  ["aquila", "羽筆書桌", 70],
+  ["baker", "磚砌烤爐", 95],
+  ["harp", "月桂豎琴", 110],
+  ["portrait", "遠山油畫架", 65],
+  ["teaCart", "午後茶車", 70],
+  ["rocker", "海棠搖椅", 60],
+  ["swing", "藤蔓鞦韆", 105, "outdoor"],
+  ["hive", "蜂蜜小屋", 65, "outdoor"],
+  ["mill", "荷蘭風車", 130, "outdoor"],
+  ["fountain", "白石噴泉", 130, "outdoor"],
+  ["tent", "星野帳篷", 85, "outdoor"],
+  ["cart", "雛菊花車", 85, "outdoor"],
+  ["mail", "紅頂信箱", 35, "outdoor"],
+  ["sign", "林間路標", 25, "outdoor"],
+  ["cactus", "沙漠仙人掌", 40, "outdoor"],
+  ["lantern", "石燈籠", 60, "outdoor"],
+  ["bow", "緞帶蝴蝶結", 45, "hat"],
+  ["beret", "畫家貝雷帽", 65, "hat"],
+  ["straw", "農夫草帽", 40, "hat"],
+  ["frog", "池塘蛙帽", 60, "hat"],
+  ["hood", "小熊連帽衫", 65, "outfit", "#db8848"],
+  ["stripe", "海風條紋衫", 45, "outfit", "#5682b9"],
+  ["blazer", "學院外套", 75, "outfit", "#3f465e"],
+  ["apron", "烘焙圍裙", 50, "outfit", "#e994aa"],
+  ["wings", "晨曦羽翼", 140, "accessory", "#ecfaff"],
+  ["bat", "夜幕蝠翼", 135, "accessory", "#9258b6"],
+  ["fairy", "琉璃蝶翼", 155, "accessory", "#77e8df"],
+  ["solar", "日冕光輪", 115, "accessory", "#ffb24a"],
+  ["orbit", "星軌星塵", 125, "accessory", "#96edff"],
+  ...Object.entries({
+    pants: [
+      "水洗牛仔褲",
+      "月白短褲",
+      "紅格百褶裙",
+      "森林吊帶褲",
+      "紫夜長裙",
+      "探險工裝褲",
+    ],
+    boots: [
+      "藍潮球鞋",
+      "雪絨短靴",
+      "赤焰皮鞋",
+      "翠葉長靴",
+      "薰衣草舞鞋",
+      "琥珀鎧靴",
+    ],
+    gloves: [
+      "海軍護腕",
+      "兔毛手套",
+      "拳擊手套",
+      "獵人皮手套",
+      "法術護手",
+      "皇家臂甲",
+    ],
+  }).flatMap(([kind, names]) =>
+    names.map((name, i) => [
+      kind + i,
+      name,
+      30 + i * 6,
+      kind,
+      ["#4678ba", "#fff3df", "#e94a58", "#499971", "#ad72d9", "#dd923c"][i],
+    ]),
+  ),
   ["sofa", "莓果絨沙發", 80],
   ["table", "胡桃木茶几", 35],
   ["chair", "蜂蜜木椅", 20],
@@ -41,7 +110,7 @@ export const catalog = [
   ["wizard", "星術師帽", 90, "hat"],
   ["rabbit", "雪兔耳", 65, "hat"],
   ["flower", "櫻花髮夾", 35, "hat"],
-  ["halo", "月光環", 105, "hat"],
+  ["halo", "月光環", 105, "accessory"],
   ["milk", "奶茶金", 40, "hair", "#ffcf80"],
   ["ice", "霜雪銀", 60, "hair", "#e4edff"],
   ["pink", "蜜桃粉", 45, "hair", "#fca2bb"],
@@ -55,8 +124,11 @@ export const catalog = [
   color,
 }));
 export const itemFor = (id) => catalog.find((i) => i.id === id);
-export const wearable = (i) => ["outfit", "hair", "hat"].includes(i?.kind);
-export const expansion = [180, 360];
+export const wearable = (i) =>
+  ["outfit", "hair", "hat", "pants", "boots", "gloves", "accessory"].includes(
+    i?.kind,
+  );
+export const expansion = [180, 360, 540, 720, 900, 1080, 1260, 1440, 1620];
 export const size = (l) => ({ w: 288 + 64 * l, h: 96 + 48 * l });
 export const emptyHouse = () => ({
   levels: { court: 0, hall: 0, garden: 0 },

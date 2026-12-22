@@ -13,8 +13,9 @@ export function walkable(x, y) {
     !(x > 348 && y < 147)
   );
 }
+export const positionKey = (x, y) => y * 2048 + x;
 export function route(x, y, tx, ty, occupied = new Set(), allowed = walkable) {
-  const key = (x, y) => y * 480 + x;
+  const key = positionKey;
   const prev = new Map([[key(x, y), null]]),
     queue = [[x, y]];
   let best,

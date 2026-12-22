@@ -24,7 +24,9 @@ export default function useEstate(me, onActivityChange, scene) {
       loading = false;
     function list() {
       setNames(
-        [...people.values()].map(({ name, room, id }) => ({ name, room, id })),
+        [...people.values()]
+          .filter((u) => !u.offline)
+          .map(({ name, room, id }) => ({ name, room, id })),
       );
     }
     function finish(value) {
@@ -89,6 +91,8 @@ export default function useEstate(me, onActivityChange, scene) {
           return;
         }
         if (type === "estate") {
+          for (const u of result.departures || [])
+            if (!people.has(u.id)) people.set(u.id, u);
           const init = loading;
           loading = false;
           version = result.house.version;
@@ -120,7 +124,7 @@ export default function useEstate(me, onActivityChange, scene) {
         const old = people.get(player.id);
         if (type === "bye") {
           if (old?.sid === player.sid) {
-            people.delete(player.id);
+            people.set(player.id, { ...player, offline: true, until: 0 });
             list();
           }
           return;
@@ -128,6 +132,7 @@ export default function useEstate(me, onActivityChange, scene) {
         people.set(player.id, {
           ...old,
           ...player,
+          offline: false,
           at: Date.now(),
           ...(type === "say" && player.room === scene.current.room
             ? { text, until: Date.now() + 6000 }
@@ -135,7 +140,12 @@ export default function useEstate(me, onActivityChange, scene) {
               ? { until: 0 }
               : {}),
         });
-        if (!old || old.room !== player.room || old.name !== player.name)
+        if (
+          !old ||
+          old.offline ||
+          old.room !== player.room ||
+          old.name !== player.name
+        )
           list();
       };
       ws.onclose = () => {
@@ -153,8 +163,8 @@ export default function useEstate(me, onActivityChange, scene) {
     connect();
     const sweep = setInterval(() => {
       for (const [id, u] of people)
-        if (Date.now() - u.at > 80000) {
-          people.delete(id);
+        if (!u.offline && Date.now() - u.at > 80000) {
+          people.set(id, { ...u, offline: true, until: 0 });
           list();
         }
     }, 10000);

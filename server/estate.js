@@ -53,6 +53,21 @@ const approved = (users) =>
     .filter((u) => u.active && reviewStatus(u) === "approved")
     .map((u) => u.id);
 
+// One snapshot per visitor, separate from furniture revisions.
+export async function saveDeparture(user, player) {
+  return activityTransaction(
+    async (db) => {
+      const key = "estate_departures",
+        rows = (await db.get(key)) || [];
+      const { id, name, room, x, y, wear, sid } = player;
+      db.set(key, [
+        { id, name, room, x, y, wear, sid, offline: true },
+        ...rows.filter((u) => u.id !== id),
+      ]);
+    },
+    { authenticatedUser: user },
+  );
+}
 export function estateAction(user, p, now = Date.now()) {
   return activityTransaction((db) => estateTxn(db, user, p, now), {
     authenticatedUser: user,
@@ -72,6 +87,10 @@ export async function estateTxn(db, user, p, now) {
   const house = stored || emptyHouse(),
     inventory = bag || { wear: {}, owned: [], version: 0 },
     member = m || newMember(user.id);
+  if (inventory.wear.hat === "halo") {
+    delete inventory.wear.hat;
+    inventory.wear.accessory = "halo";
+  }
   const view = () => ({
     house,
     inventory,
@@ -79,7 +98,13 @@ export async function estateTxn(db, user, p, now) {
     lastRecordAt: member.lastRecordAt || 0,
     now,
   });
-  if (action === "state") return view();
+  if (action === "state")
+    return {
+      ...view(),
+      departures: p.initial
+        ? (await db.get("estate_departures")) || []
+        : undefined,
+    };
   if (
     typeof room !== "string" ||
     !Object.hasOwn(rooms, room) ||
@@ -87,13 +112,19 @@ export async function estateTxn(db, user, p, now) {
     !/^[a-f0-9-]{36}$/.test(nonce)
   )
     fail("無效操作");
-  const personal = wearable(itemFor(sku)) && ["buy", "equip"].includes(action);
+  const personal =
+    action === "body" ||
+    (wearable(itemFor(sku)) && ["buy", "equip"].includes(action));
   const target = personal ? inventory : house;
   if (p.version !== target.version) fail("物品或進度剛更新，請再確認一次", 409);
   const item = product(house, room, sku);
   let note = "",
     reward = 0;
-  if (action === "buy" || action === "donate") {
+  if (action === "body") {
+    if (!["female", "male"].includes(p.body)) fail("請選擇角色");
+    inventory.wear.body = p.body;
+    note = "已切換角色";
+  } else if (action === "buy" || action === "donate") {
     if (!item?.price) fail("此項目無法購買");
     const donate = action === "donate";
     if (donate && wearable(item)) fail("時裝只能自己購買");

@@ -329,3 +329,12 @@
 .crop-guide small {
   margin-left: auto;
 }
+
+.town-tag.offline {
+  opacity: 0.68;
+  filter: grayscale(1);
+  z-index: 0;
+}
+.town-tag:not(.offline) {
+  z-index: 1;
+}

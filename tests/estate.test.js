@@ -104,3 +104,46 @@ test("catalog and starter furniture have unique keys and keep the entrance open"
   for (const p of h.items) assert(validSpot(h, p.room, p.id, p.x, p.y), p.id);
   for (const room of Object.keys(h.levels)) assert(canWalk(h, room, 240, 194));
 });
+
+test("ten levels keep previous tiles and permit placement across negative coordinates", async () => {
+  const { docs, send } = fixture();
+  docs.get("member_a").total = 50000;
+  for (let version = 0; version < 9; version++) {
+    const { house } = await send("a", {
+      action: "buy",
+      sku: "expand-hall",
+      version,
+    });
+    assert.equal(house.levels.hall, version + 1);
+    assert(validSpot(house, "hall", "new", 80, 110));
+    if (version === 8) assert(validSpot(house, "hall", "new", -176, -82));
+  }
+  await assert.rejects(
+    send("a", { action: "buy", sku: "expand-hall", version: 9 }),
+  );
+});
+test("body changes are free and halo survives equipping a hat alongside new slots", async () => {
+  const { docs, send } = fixture();
+  docs.set("estate_bag_a", {
+    wear: { hat: "halo" },
+    owned: ["halo"],
+    version: 0,
+  });
+  const body = await send("a", { action: "body", body: "female" });
+  assert.equal(body.total, 500);
+  let v = body;
+  for (const sku of ["bow", "hood", "pants0", "boots1", "gloves3"])
+    v = await send("a", { action: "buy", sku, version: v.inventory.version });
+  assert.deepEqual(v.inventory.wear, {
+    body: "female",
+    hat: "bow",
+    accessory: "halo",
+    outfit: "hood",
+    pants: "pants0",
+    boots: "boots1",
+    gloves: "gloves3",
+  });
+  await assert.rejects(
+    send("a", { action: "body", body: "unknown", version: 6 }),
+  );
+});

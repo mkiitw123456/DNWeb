@@ -1,5 +1,7 @@
 // Pixel village painted once into a Phaser texture.
-export function village(c) {
+export function village(c, level = 0) {
+  const pad = 40 * level,
+    bottom = 270 + 45 * level;
   let seed = 337;
   const rand = (n) =>
     Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n);
@@ -14,12 +16,12 @@ export function village(c) {
     }
   }
   const sky = ["#59629a", "#827eb7", "#c596b5", "#f3b699", "#ffd598"];
-  sky.forEach((color, i) => rect(0, i * 12, 480, 15, color));
+  sky.forEach((color, i) => rect(-pad, i * 12, 480 + 2 * pad, 15, color));
   oval(295, 34, 19, 19, "#fff0b0");
   for (let i = 0; i < 33; i++)
-    rect(rand(480), rand(45), rand(33) + 3, 1, "#ffdeba99");
+    rect(rand(480 + 2 * pad) - pad, rand(45), rand(33) + 3, 1, "#ffdeba99");
   for (let j = 0; j < 3; j++)
-    for (let x = 0; x < 480; x += 2)
+    for (let x = -pad; x < 480 + pad; x += 2)
       rect(
         x,
         55 +
@@ -31,9 +33,9 @@ export function village(c) {
         90,
         ["#ad7392", "#745883", "#404570"][j],
       );
-  rect(0, 103, 480, 170, "#467663");
-  for (let y = 107; y < 270; y += 3)
-    for (let x = 0; x < 480; x += 4)
+  rect(-pad, 103, 480 + 2 * pad, bottom, "#467663");
+  for (let y = 107; y < bottom; y += 3)
+    for (let x = -pad; x < 480 + pad; x += 4)
       rect(
         x,
         y,
@@ -41,13 +43,9 @@ export function village(c) {
         rand(3) + 1,
         ["#548c68", "#689956", "#3d6d5a", "#7caa60"][rand(4)],
       );
-  for (let y = 104; y < 270; y += 6) {
-    for (let x = rand(10) - 10; x < 480; x += 12) {
-      if (
-        ((x - 234) / 185) ** 2 + ((y - 177) / 61) ** 2 < 1 ||
-        Math.abs(x - 238) < 35 ||
-        Math.abs(y - 175) < 16
-      ) {
+  for (let y = 104; y < bottom; y += 6) {
+    for (let x = rand(10) - 10 - pad; x < 480 + pad; x += 12) {
+      if (Math.abs(x - 238) < 21) {
         rect(x, y, 12, 6, "#987165");
         rect(
           x,
@@ -75,7 +73,8 @@ export function village(c) {
         rect(a + rand(20) - 10, b - rand(11) - 4, 3, 2, "#9ab659");
     }
   }
-  for (let x = -8; x < 510; x += 29) tree(x, 113 + rand(9), 32 + rand(25));
+  for (let x = -8 - pad; x < 510 + pad; x += 29)
+    tree(x, 113 + rand(9), 32 + rand(25));
   function window(x, y) {
     rect(x - 2, y - 2, 18, 23, "#442a3f");
     rect(x, y, 14, 18, "#ffab51");
@@ -134,8 +133,8 @@ export function village(c) {
     rect(x - 4, 88, 10, 2, "#ffe58d");
   }
   for (let i = 0; i < 360; i++) {
-    const x = rand(480),
-      y = 125 + rand(145);
+    const x = rand(480 + 2 * pad) - pad,
+      y = 125 + rand(bottom - 125);
     if (
       ((x - 235) / 196) ** 2 + ((y - 177) / 65) ** 2 < 1 ||
       Math.abs(x - 238) < 45 ||
@@ -145,46 +144,16 @@ export function village(c) {
     rect(x, y, 1, 4, "#26504b");
     rect(x - 1, y, 3, 2, ["#feab9b", "#ffe084", "#fff5cf", "#ad96e2"][rand(4)]);
   }
-  for (let x of [0, 467]) for (let y of [130, 190, 262]) tree(x, y, 40);
-  for (let i = 0; i < 4; i++)
-    oval(
-      36,
-      256,
-      85 - i * 3,
-      55 - i * 3,
-      ["#254c50", "#89ac82", "#244d65", "#388697"][i],
-    );
-  for (let i = 0; i < 48; i++)
-    rect(rand(90), 222 + rand(48), rand(10) + 2, 1, "#78c6b8");
-  for (const [x, y] of [
-    [33, 234],
-    [69, 249],
-    [88, 243],
-  ]) {
-    oval(x, y, 7, 3, "#82ac57");
-    rect(x - 2, y - 3, 4, 3, "#f990ae");
+  for (let side of [-1, 1]) {
+    for (let j = 0; j < Math.floor((level + 1) / 3); j++)
+      house(
+        240 + side * (260 + j * 106),
+        114,
+        84,
+        35 + j * 3,
+        j % 2 ? "#826691" : "#41877d",
+      );
+    for (let y = 158; y < bottom + 40; y += 32)
+      tree(240 + side * (225 + pad - rand(23)), y, 32 + rand(19));
   }
-  for (let x of [410, 442, 482]) tree(x, 268, 38);
-  for (const x of [128, 350]) {
-    rect(x, 196, 3, 39, "#503344");
-    rect(x - 4, 232, 11, 4, "#443443");
-    rect(x - 5, 188, 13, 16, "#502e43");
-    rect(x - 3, 190, 9, 11, "#ffdb64");
-    rect(x - 1, 191, 5, 8, "#fffabc");
-    rect(x - 7, 186, 17, 3, "#392e43");
-    for (let i = 0; i < 6; i++)
-      rect(x - 5 + i, 185 - i, 13 - i * 2, 1, "#4c3650");
-  }
-  oval(240, 179, 39, 18, "#825852");
-  oval(240, 175, 38, 17, "#667385");
-  oval(240, 171, 38, 17, "#eed9ae");
-  oval(240, 171, 33, 14, "#377987");
-  oval(240, 173, 31, 11, "#59bcc0");
-  for (let i = 0; i < 12; i++)
-    rect(217 + rand(43), 167 + rand(12), 6, 1, "#adf2de");
-  rect(234, 146, 12, 28, "#6b7486");
-  rect(236, 146, 5, 28, "#ffe6b6");
-  oval(240, 148, 20, 8, "#515578");
-  oval(240, 145, 20, 7, "#ffe6b6");
-  oval(240, 145, 17, 5, "#51bbca");
 }

@@ -4,13 +4,14 @@ import { enqueue, withMeter } from "./traffic.js";
 import { plazaConnection, usePostgres, flushTraffic } from "./postgres.js";
 import { plazaMember } from "./handler.js";
 import { canWalk, rooms } from "../shared/estate.js";
-import { estateAction } from "./estate.js";
+import { estateAction, saveDeparture } from "./estate.js";
 
 export function mountPlaza(
   server,
   authorize = plazaMember,
   connect = usePostgres() ? plazaConnection : null,
   store = estateAction,
+  depart = store === estateAction ? saveDeparture : null,
 ) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const channel =
@@ -158,7 +159,9 @@ export function mountPlaza(
           working = true;
           const usage = { feature: "公會宅邸", bytes: 0, transactions: 0 };
           try {
-            const result = await withMeter(usage, () => store(user, msg));
+            const result = await withMeter(usage, () =>
+              store(user, { ...msg, initial: !home }),
+            );
             home = result.house;
             const changed =
               JSON.stringify(player.wear) !==
@@ -234,7 +237,7 @@ export function mountPlaza(
               home &&
               canWalk(home, player.room, msg.x, msg.y) &&
               msg.x % 8 === 0 &&
-              msg.y % 8 === 2
+              (msg.y - 2) % 8 === 0
             ) {
               moveAt = now + 125;
               player.x = msg.x;
@@ -258,7 +261,21 @@ export function mountPlaza(
         ws.on("error", () => ws.terminate());
         ws.on("close", async () => {
           locals.delete(ws);
-          await publish({ type: "bye", player });
+          const other = [...locals.values()].find((u) => u.id === player.id);
+          const usage = { feature: "公會宅邸", bytes: 0, transactions: 0 };
+          await Promise.all([
+            publish(
+              other ? { type: "here", player: other } : { type: "bye", player },
+            ),
+            !other &&
+              home &&
+              depart &&
+              withMeter(usage, () => depart(user, player)).catch(() =>
+                console.warn("宅邸離線位置儲存失敗"),
+              ),
+          ]);
+          if (usage.transactions && process.env.VERCEL)
+            enqueue(usage, flushTraffic).catch(() => {});
           if (!locals.size) disconnect();
         });
       });

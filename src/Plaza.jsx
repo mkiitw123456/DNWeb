@@ -94,6 +94,7 @@ export default function Plaza({ me, onActivityChange }) {
   const { host, names, status, data, notice, setNotice, busy, run, send } =
     useEstate(me, onActivityChange, scene);
   const [tab, setTab] = useState("shop"),
+    [ghosts, setGhosts] = useState(true),
     [kind, setKind] = useState("furniture"),
     [offer, setOffer] = useState(null),
     [donate, setDonate] = useState(false),
@@ -155,7 +156,17 @@ export default function Plaza({ me, onActivityChange }) {
     }
     inspect(value);
   }
-  scene.current = { house, room, picking, target, flip, trial, offset, select };
+  scene.current = {
+    ghosts,
+    house,
+    room,
+    picking,
+    target,
+    flip,
+    trial,
+    offset,
+    select,
+  };
   const donated = house?.funds[offer?.id] || 0,
     need = offer?.price - donated;
   function open(item, fund = false) {
@@ -271,12 +282,16 @@ export default function Plaza({ me, onActivityChange }) {
                 ? "點選綠色格子預覽，再按確認擺放"
                 : "點地面走動 · 點家具管理"}
             </small>
+            <button aria-pressed={ghosts} onClick={() => setGhosts((v) => !v)}>
+              {ghosts ? "隱藏離線角色" : "顯示離線角色"}
+            </button>
             <button
               disabled={!data || !expand.price || locked}
               onClick={() => open(expand, !!house.funds[expand.id])}
             >
               <Maximize2 size={14} />
-              {w / 32} × {h / 24} 格 · {expand.price ? "擴建" : "已滿級"}
+              Lv.{level + 1} · {w / 32} × {h / 24} 格 ·{" "}
+              {expand.price ? "擴建" : "已滿級"}
             </button>
           </div>
           <RoomChat send={send} status={status} />
@@ -568,6 +583,28 @@ export default function Plaza({ me, onActivityChange }) {
                   <>
                     <div className="estate-display">
                       <Art wear={wear} />
+                      <div
+                        className="estate-cats"
+                        style={{ justifyContent: "center" }}
+                      >
+                        {["male", "female"].map((body) => (
+                          <button
+                            key={body}
+                            aria-pressed={(wear.body || "male") === body}
+                            disabled={locked}
+                            onClick={() =>
+                              run({
+                                action: "body",
+                                room,
+                                body,
+                                version: inventory.version,
+                              })
+                            }
+                          >
+                            {body === "male" ? "男角色" : "女角色"}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     {!inventory.owned.length && (
                       <p>還沒有新衣服，到商店試穿看看吧。</p>
