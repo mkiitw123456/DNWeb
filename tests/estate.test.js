@@ -4,17 +4,19 @@ import { randomUUID } from "node:crypto";
 import { estateTxn } from "../server/estate.js";
 import {
   catalog,
+  expansion,
+  product,
   emptyHouse,
   validSpot,
   crops,
   canWalk,
 } from "../shared/estate.js";
 
-function fixture() {
+function fixture(balance = 500) {
   const docs = new Map(
     ["a", "b"].map((memberId) => [
       "member_" + memberId,
-      { memberId, total: 500, count: 15, starDust: 100 },
+      { memberId, total: balance, count: 15, starDust: 100 },
     ]),
   );
   const send = (id, p, time = 0) =>
@@ -25,7 +27,17 @@ function fixture() {
         estateMembers: async () => ["a", "b", "offline"],
       },
       { id, username: id, admin: id === "admin" },
-      { room: "hall", nonce: randomUUID(), version: 0, ...p },
+      {
+        room: "hall",
+        nonce: randomUUID(),
+        version: 0,
+        quotedPrice: product(
+          docs.get("estate_home") || emptyHouse(),
+          p.room || "hall",
+          p.sku,
+        )?.price,
+        ...p,
+      },
       10000 + time,
     );
   return { docs, send };
@@ -35,12 +47,12 @@ test("crowdfunding never overdrafts or duplicates an asset, public items are mov
   const pledge = { action: "donate", sku: "table", amount: 15 };
   await send("a", pledge);
   await assert.rejects(send("a", pledge), { status: 409 });
-  await assert.rejects(send("b", { ...pledge, version: 1, amount: 21 }));
-  const v = await send("b", { ...pledge, version: 1, amount: 20 });
+  await assert.rejects(send("b", { ...pledge, version: 1, amount: 226 }));
+  const v = await send("b", { ...pledge, version: 1, amount: 225 });
   const obj = v.house.items.at(-1);
   assert.equal(obj.owner, null);
   assert.equal(docs.get("member_a").total, 485);
-  assert.equal(v.total, 480);
+  assert.equal(v.total, 275);
   assert.equal(v.house.funds.table, undefined);
   const move = { action: "place", id: obj.id, x: 176, y: 182, version: 2 };
   await send("a", move);
@@ -49,7 +61,7 @@ test("crowdfunding never overdrafts or duplicates an asset, public items are mov
   assert.equal(docs.get("estate_home").items.at(-1).room, null);
 });
 test("personal wardrobe, private furnishings, expansion and insufficient balance", async () => {
-  const { send, docs } = fixture();
+  const { send, docs } = fixture(1000);
   const own = await send("a", { action: "buy", sku: "rabbit" });
   assert.equal(own.inventory.wear.hat, "rabbit");
   await assert.rejects(send("b", { action: "equip", sku: "rabbit" }));
@@ -70,7 +82,7 @@ test("personal wardrobe, private furnishings, expansion and insufficient balance
     send("a", { action: "buy", sku: "expand-hall", version: 2 }),
     /星星不足/,
   );
-  assert.equal(docs.get("member_a").total, 235);
+  assert.equal(docs.get("member_a").total, 100);
   assert.equal(docs.get("member_a").starDust, 100);
 });
 test("only mature crops pay, offline members credited once, retry cannot double-pay", async () => {
@@ -123,14 +135,14 @@ test("ten levels keep previous tiles and permit placement across negative coordi
   );
 });
 test("body changes are free and halo survives equipping a hat alongside new slots", async () => {
-  const { docs, send } = fixture();
+  const { docs, send } = fixture(2000);
   docs.set("estate_bag_a", {
     wear: { hat: "halo" },
     owned: ["halo"],
     version: 0,
   });
   const body = await send("a", { action: "body", body: "female" });
-  assert.equal(body.total, 500);
+  assert.equal(body.total, 2000);
   let v = body;
   for (const sku of ["bow", "hood", "pants0", "boots1", "gloves3"])
     v = await send("a", { action: "buy", sku, version: v.inventory.version });
@@ -145,5 +157,25 @@ test("body changes are free and halo survives equipping a hat alongside new slot
   });
   await assert.rejects(
     send("a", { action: "body", body: "unknown", version: 6 }),
+  );
+});
+
+test("estate prices start at three check-ins and reject stale quotes without charging", async () => {
+  assert(
+    [...catalog.map((i) => i.price), ...expansion].every(
+      (n) => Number.isSafeInteger(n) && n >= 180,
+    ),
+  );
+  const { send, docs } = fixture(180);
+  await assert.rejects(
+    send("a", { action: "buy", sku: "chair", quotedPrice: 20 }),
+    { status: 409 },
+  );
+  assert.equal(docs.get("member_a").total, 180);
+  assert.equal((await send("a", { action: "buy", sku: "chair" })).total, 0);
+  docs.get("member_b").total = 179;
+  await assert.rejects(
+    send("b", { action: "buy", sku: "chair", version: 1 }),
+    /星星不足/,
   );
 });

@@ -189,6 +189,7 @@ export default function Plaza({ me, onActivityChange }) {
       room: offer.area,
       sku: offer.id,
       version: offer.version,
+      quotedPrice: offer.price,
       amount: Number(amount),
     });
     if (!result) return;

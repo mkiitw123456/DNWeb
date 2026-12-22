@@ -126,6 +126,8 @@ export async function estateTxn(db, user, p, now) {
     note = "已切換角色";
   } else if (action === "buy" || action === "donate") {
     if (!item?.price) fail("此項目無法購買");
+    if (p.quotedPrice !== item.price)
+      fail("售價已更新，請重新整理網頁後再確認", 409);
     const donate = action === "donate";
     if (donate && wearable(item)) fail("時裝只能自己購買");
     if (personal && inventory.owned.includes(sku)) fail("已擁有此造型");
