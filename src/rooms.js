@@ -1,3 +1,4 @@
+import { prefs } from "./frameRate.js";
 import { size } from "../shared/estate.js";
 import { prop } from "./estateArt.js";
 import { village } from "./plazaArt.js";
@@ -235,5 +236,69 @@ export function backdrop(c, room, level) {
     for (let i of [x - 15, x + w + 15])
       for (let j = y + 24; j < y + h; j += 48)
         prop(c, room === "garden" ? "mushroom" : "roses", i, j);
+  }
+
+  if (prefs().christmas) {
+    const hall = room === "hall";
+    const lamps = ["#ffd467", "#fa646e", "#6ceaba", "#fff6ce"];
+    if (hall) {
+      for (const a of [215, 261]) {
+        r(a - 2, y - 32, 6, 12, "#ba263c");
+        r(a - 5, y - 24, 8, 5, "#ed5260");
+        r(a - 3, y - 33, 8, 4, "#fff3d9");
+      }
+    } else {
+      for (let i = x; i < x + w; i += 8)
+        if (Math.abs(i - 240) > 20) r(i, y - 15, 8, 2 + n(3), "#e2f7ff");
+      for (let i = x; i < x + w; i += 6) r(i, y + h, 6, 1 + n(4), "#eaf9ff");
+    }
+    for (let i = 0; i < w; i++) {
+      const b =
+        y -
+        (hall ? 62 : 11) +
+        Math.round(Math.sin((i * Math.PI) / 48) ** 2 * 6);
+      if (!hall && Math.abs(x + i - 240) < 22) continue;
+      r(x + i, b, 1, 2, "#194d40");
+      if (i % 8 === 4) {
+        r(x + i - 1, b + 2, 3, 3, lamps[Math.floor(i / 8) % 4]);
+        r(x + i, b + 2, 1, 1, "white");
+      }
+    }
+    for (const side of [-1, 1]) {
+      const a = 240 + side * (w / 2 + 31),
+        base = hall ? y + h - 4 : y + 9;
+      r(a - 3, base - 15, 7, 16, "#733731");
+      for (let j = 0; j < 3; j++) {
+        const tip = base - 34 - 12 * j;
+        for (let i = 0; i < 26; i++) {
+          const span = Math.floor(i * (0.78 - 0.11 * j));
+          r(
+            a - span,
+            tip + i,
+            2 * span + 1,
+            1,
+            i < 6 && !hall
+              ? "#e8fbff"
+              : i > 22
+                ? "#123e37"
+                : i % 6 < 3
+                  ? "#206f55"
+                  : "#237f61",
+          );
+        }
+        for (let k = -2; k <= 2; k++) {
+          const b = tip + 18 - k * k;
+          r(a + k * 5 - 1, b, 3, 3, lamps[(k + 2 + j) % 4]);
+        }
+      }
+      r(a - 1, base - 65, 3, 11, "#ffcb50");
+      r(a - 5, base - 61, 11, 3, "#ffed98");
+      for (let k = 0; k < 2; k++) {
+        const u = a - 15 + 21 * k;
+        r(u, base - 8 + k, 12, 10, k ? "#3c8db4" : "#c03649");
+        r(u + 5, base - 10 + k, 2, 12, "#ffdd7a");
+        r(u - 1, base - 7 + k, 14, 2, "#ffe699");
+      }
+    }
   }
 }

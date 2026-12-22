@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="22" viewBox="0 0 360 22">
+<path id="bank" d="M0 0H360V9Q341 8 332 12T302 14Q289 11 267 15L264 20L260 15Q246 14 221 9T180 7Q142 14 122 13L119 18L116 13Q92 10 75 13T41 11Q22 7 0 9Z" fill="#a2cfed"/>
+<use href="#bank" y="-3" fill="#fff"/><path d="M0 0H360V6Q342 5 328 10T301 11Q280 7 262 12Q236 10 214 5T174 5Q140 11 120 10Q88 7 72 10T41 8Q22 4 0 6Z" fill="#f4fcff"/>
+</svg>

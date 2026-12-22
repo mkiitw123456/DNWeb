@@ -1,4 +1,5 @@
-import Phaser from "phaser";
+import { frameGate, rendered, prefs } from "./frameRate.js";
+
 import { route, positionKey } from "../shared/plaza.js";
 import { canWalk, spot, validSpot, size } from "../shared/estate.js";
 import { backdrop } from "./rooms.js";
@@ -8,81 +9,106 @@ export function startTown(el, people, self, move, ready, state) {
   const sprites = new Map();
   let left = 0,
     top = 0,
-    screen,
-    surface,
-    map,
+    scale = 1,
     key,
-    alive = true,
+    visible = false,
+    frameId,
+    last,
     marker,
     hover;
-  function create() {
-    surface = this.textures.createCanvas("scene", 480, 270);
-    screen = this.add.image(0, 0, "scene").setOrigin(0);
-    map = document.createElement("canvas");
-    map.width = 480;
-    map.height = 270;
-    this.input.on("pointermove", (p) => {
-      hover = [p.x + left, p.y + top];
-    });
-    this.input.on("pointerdown", (pointer) => {
-      const p = { x: pointer.x + left, y: pointer.y + top };
-      const { room, house, picking, select } = state.current;
-      const u = people.get(self.current);
-      if (!house || !u || u.room !== room) return;
-      if (picking) {
-        select(spot(p.x, p.y, house.levels[room]));
-        return;
-      }
-      const obj = house.items
-        .filter(
-          (i) =>
-            i.room === room &&
-            Math.abs(i.x - p.x) < 16 &&
-            p.y >= i.y - 24 &&
-            p.y <= i.y + 9,
-        )
-        .sort((a, b) => b.y - a.y)[0];
-      if (obj) {
-        select(obj);
-        return;
-      }
-      const occupied = new Set(
-        [...people.values()]
-          .filter((v) => !v.offline && v.room === room && v.id !== u.id)
-          .map((v) => positionKey(v.x, v.y)),
-      );
-      const path = route(u.x, u.y, p.x, p.y, occupied, (x, y) =>
-        canWalk(house, room, x, y),
-      );
-      if (path.length && move(...path.at(-1)))
-        marker = { p: path.at(-1), at: this.time.now };
-    });
-    ready();
+  const due = frameGate(),
+    map = document.createElement("canvas"),
+    surface = document.createElement("canvas");
+  const c = surface.getContext("2d", { alpha: false }),
+    props = new Map();
+  el.append(surface);
+  function position(e) {
+    const rect = surface.getBoundingClientRect();
+    return {
+      x: left + ((e.clientX - rect.left) * map.width) / rect.width,
+      y: top + ((e.clientY - rect.top) * map.height) / rect.height,
+    };
+  }
+  function onHover(e) {
+    if (!state.current.picking) return;
+    const p = position(e);
+    hover = [p.x, p.y];
+  }
+  function onDown(e) {
+    if (!e.isPrimary || e.button !== 0) return;
+    const p = position(e);
+    const { room, house, picking, select } = state.current;
+    const u = people.get(self.current);
+    if (!house || !u || u.room !== room) return;
+    if (picking) {
+      select(spot(p.x, p.y, house.levels[room]));
+      return;
+    }
+    const obj = house.items
+      .filter(
+        (i) =>
+          i.room === room &&
+          Math.abs(i.x - p.x) < 16 &&
+          p.y >= i.y - 24 &&
+          p.y <= i.y + 9,
+      )
+      .sort((a, b) => b.y - a.y)[0];
+    if (obj) {
+      select(obj);
+      return;
+    }
+    const occupied = new Set(
+      [...people.values()]
+        .filter((v) => !v.offline && v.room === room && v.id !== u.id)
+        .map((v) => positionKey(v.x, v.y)),
+    );
+    const path = route(u.x, u.y, p.x, p.y, occupied, (x, y) =>
+      canWalk(house, room, x, y),
+    );
+    if (path.length && move(...path.at(-1)))
+      marker = { p: path.at(-1), at: performance.now() };
+  }
+  // Cache each static sprite once per orientation, retaining depth order.
+  function furniture(obj, now) {
+    if (obj.crop)
+      return prop(c, obj.sku, obj.x, obj.y, obj.flip, obj.crop, now);
+    const code = obj.sku + (obj.flip ? "-flip" : "");
+    let tile = props.get(code);
+    if (!tile) {
+      tile = document.createElement("canvas");
+      tile.width = 64;
+      tile.height = 80;
+      prop(tile.getContext("2d"), obj.sku, 32, 60, obj.flip);
+      props.set(code, tile);
+    }
+    c.drawImage(tile, obj.x - 32, obj.y - 60);
   }
   function update(t, dt) {
-    if (!alive || !surface) return;
     const { room, house, ghosts, picking, target, flip, trial, offset } =
       state.current;
     if (!house) return;
     const level = house.levels[room],
       { w, h } = size(level),
       now = Date.now() + offset;
-    if (key !== room + level) {
+    const sceneKey = room + level + prefs().christmas;
+    if (key !== sceneKey) {
       left = -40 * level;
       top = -24 * level;
       map.width = 480 + 80 * level;
       map.height = 270 + 45 * level;
-      this.scale.resize(map.width, map.height);
-      surface.setSize(map.width, map.height);
-      screen.setSize(map.width, map.height);
+      scale = map.width <= 640 ? 2 : 1;
+      surface.width = map.width * scale;
+      surface.height = map.height * scale;
+      c.setTransform(scale, 0, 0, scale, 0, 0);
+      c.imageSmoothingEnabled = false;
       const bg = map.getContext("2d");
       bg.translate(-left, -top);
       backdrop(bg, room, level);
       marker = null;
-      key = room + level;
+      key = sceneKey;
       hover = null;
     }
-    const c = surface.context;
+
     c.drawImage(map, 0, 0);
     c.save();
     c.translate(-left, -top);
@@ -126,7 +152,7 @@ export function startTown(el, people, self, move, ready, state) {
       if (obj.room !== room || obj.id === picking?.id) continue;
       layers.push([
         obj.sku === "rug" ? -600 : obj.y,
-        () => prop(c, obj.sku, obj.x, obj.y, obj.flip, obj.crop, now),
+        () => furniture(obj, now),
       ]);
     }
     for (const [id, s] of sprites)
@@ -173,20 +199,22 @@ export function startTown(el, people, self, move, ready, state) {
           ),
         ];
       }
-      if (s.path.length) {
+      let step = Math.min(dt, 100) * 0.085;
+      while (s.path.length && step > 0) {
         const [a, b] = s.path[0],
           dx = a - s.x,
           dy = b - s.y,
-          d = Math.hypot(dx, dy),
-          step = Math.min(dt, 65) * 0.085;
+          d = Math.hypot(dx, dy);
         if (dx) s.dir = Math.sign(dx);
         if (d <= step) {
           s.x = a;
           s.y = b;
           s.path.shift();
+          step -= d;
         } else {
           s.x += (dx / d) * step;
           s.y += (dy / d) * step;
+          break;
         }
       }
       const frame = s.path.length ? 1 + (Math.floor(t / 135) % 2) : 0;
@@ -194,7 +222,10 @@ export function startTown(el, people, self, move, ready, state) {
         u.offline ? -500 : s.y,
         () => {
           c.save();
-          c.translate(Math.round(s.x) - 20, Math.round(s.y) - 42);
+          c.translate(
+            Math.round(s.x * scale) / scale - 20,
+            Math.round(s.y * scale) / scale - 42,
+          );
           c.fillStyle = "#301e3955";
           c.fillRect(10, 40, 20, 4);
           if (frame === 1) c.translate(0, -1);
@@ -232,15 +263,25 @@ export function startTown(el, people, self, move, ready, state) {
           c.restore();
         },
       ]);
-      s.tag.style.left =
-        Math.max(9, Math.min(91, (100 * (s.x - left)) / map.width)) + "%";
-      s.tag.style.top = (100 * (s.y - top - 46)) / map.height + "%";
-      s.bubble.hidden = !(u.until > Date.now());
+      if (s.labelX !== s.x || s.labelY !== s.y || s.key !== key) {
+        s.labelX = s.x;
+        s.labelY = s.y;
+        s.key = key;
+        const x = Math.max(9, Math.min(91, (100 * (s.x - left)) / map.width));
+        s.tag.style.translate =
+          x + "cqw " + (100 * (s.y - top - 46)) / map.width + "cqw";
+      }
+      const hidden = !(u.until > now - offset);
+      if (s.bubble.hidden !== hidden) s.bubble.hidden = hidden;
       if (!s.bubble.hidden && s.last !== u.until) {
         s.last = u.until;
         s.bubble.textContent = u.text;
       }
-      s.tag.classList.toggle("below", s.y - top < 123 && !s.bubble.hidden);
+      const below = s.y - top < 123 && !hidden;
+      if (s.below !== below) {
+        s.below = below;
+        s.tag.classList.toggle("below", below);
+      }
     }
     layers.sort((a, b) => a[0] - b[0]).forEach((l) => l[1]());
     for (let i = 0; i < 32; i++) {
@@ -269,22 +310,36 @@ export function startTown(el, people, self, move, ready, state) {
       c.globalAlpha = 1;
     }
     c.restore();
-    surface.refresh();
+    rendered("宅邸");
   }
-  const game = new Phaser.Game({
-    parent: el,
-    type: Phaser.CANVAS,
-    width: 480,
-    height: 270,
-    pixelArt: true,
-    audio: { noAudio: true },
-    banner: false,
-    fps: { target: 30, forceSetTimeOut: true },
-    scene: { create, update },
+  function loop(t) {
+    if (due(t, last === undefined)) {
+      update(t, last === undefined ? 0 : t - last);
+      last = t;
+    }
+    frameId = requestAnimationFrame(loop);
+  }
+  function sync() {
+    cancelAnimationFrame(frameId);
+    last = undefined;
+    if (visible && !document.hidden) frameId = requestAnimationFrame(loop);
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    sync();
   });
+  observer.observe(el);
+  document.addEventListener("visibilitychange", sync);
+  surface.addEventListener("pointermove", onHover);
+  surface.addEventListener("pointerdown", onDown);
+  ready();
   return () => {
-    alive = false;
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", sync);
+    cancelAnimationFrame(frameId);
+    surface.removeEventListener("pointermove", onHover);
+    surface.removeEventListener("pointerdown", onDown);
+    surface.remove();
     for (const s of sprites.values()) s.tag.remove();
-    game.destroy(true);
   };
 }

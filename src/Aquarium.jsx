@@ -1,3 +1,5 @@
+import {useWinter} from "./Winter.jsx";
+import { frameGate, rendered } from "./frameRate.js";
 import { dailyCheckInStars } from "../shared/check-in.js";
 import { constellations } from "../shared/constellation-catalog.js";
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
@@ -43,7 +45,7 @@ function useSceneMotion(key, respectReducedMotion = false) {
   return { playing, toggle };
 }
 
-function AquariumScene({ total, capacity, day, playing, species, owners, meal, finishMeal }) {
+function AquariumScene({ winter,total, capacity, day, playing, species, owners, meal, finishMeal }) {
   const canvas = useRef(null);
   const school = useRef(null);
   const tooltip = useRef(null);
@@ -79,7 +81,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
     const stage = node.parentElement;
     const display = node.getContext("2d");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const geometry = makeSeabed();
+    const geometry = makeSeabed(winter);
     let bed, buffer, present;
     let camera = tankCamera(), drag = null;
     let lamp;
@@ -120,6 +122,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       }
       paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
       present(buffer.image);
+      rendered("魚缸");
       const activeFeed = feed.current;
       if (activeFeed?.plans) paintPearlLight(display, camera, activeFeed, elapsed.current-activeFeed.start-(activeFeed.evolutionDelay || 0));
       const focus = activeFeed && !reducedMotion.matches &&
@@ -128,9 +131,10 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       if (focus) tip.hidden = true;
       else if (pointer) updateTooltip();
     }
+    const due=frameGate();
     function draw(now) {
       frame = 0;
-      if (previous === null || bed.camera !== camera || now - previous >= 1000 / 30 - 1) {
+      if (due(now,previous===null || (!enabled.current && !feed.current))) {
         if ((enabled.current || feed.current) && previous !== null) {
           const step = Math.min(.1, (now - previous) / 1000);
           elapsed.current += step;
@@ -212,6 +216,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
     const stopResizing = observeAquariumCanvas(node, tankWidth / tankHeight, 768, (width, height, resolve) => {
       bed = makeFrame(width, height);
       buffer = makeFrame(width, height);
+      buffer.winter = winter;
       present = resolve;
       camera = tankCamera(camera.yaw, camera.pitch, width, height, camera);
       resume();
@@ -245,7 +250,7 @@ function AquariumScene({ total, capacity, day, playing, species, owners, meal, f
       document.removeEventListener("visibilitychange", resume);
       repaint.current = null;
     };
-  }, []);
+  }, [winter]);
   return <>
     <canvas ref={canvas} width={tankWidth} height={tankHeight} tabIndex={0} role="img"
       aria-label="立體水族箱，拖曳或使用方向鍵旋轉，滾輪或加減鍵縮放，Home 鍵重設視角和倍率" />
@@ -262,6 +267,7 @@ export default function Aquarium({ aquarium, constellation, stars, onCheckIn, on
 }
 
 function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, scene, chooseScene,onTankVisible }) {
+  const winter=useWinter();
   const sceneNode=useRef(null);
   useEffect(()=>{
     if (scene !== "aquarium" || !onTankVisible) return;
@@ -400,7 +406,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </div>}
       </div>
       <div ref={sceneNode} className="aquarium-stage">
-        {tank ? <AquariumScene total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {tank ? <AquariumScene winter={winter} total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {winter && <div aria-hidden="true" className="winter-snow" />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}

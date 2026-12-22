@@ -391,7 +391,57 @@ function mossyArch(buf, x, z, rng) {
   }
 }
 
-export function makeSeabed() {
+// Draw into the static depth buffer so fish can pass in front of or behind the tree.
+function winterReef(buf) {
+  const rng=noise(12025)
+  for(const side of [-1,1]){
+    for(let x=-218;x<225;x+=14){
+      const z=side*(36+rng()*3)
+      const h=2+Math.pow(Math.sin(x*.038),2)*3
+      rock(buf,x,1,z,9,h,0xbbdcf0,rng)
+    }
+    for(let x=-230;x<230;x+=10){
+      const a=99.3+Math.sin(x*.07)*.6, z=42*side
+      face(buf,0xe4f6ff,[[x,a,z],[x+10,99.3+Math.sin((x+10)*.07)*.6,z],[x+10,98-rng(),z],[x,97-rng(),z]])
+    }
+  }
+  const x=-113,z=5
+  branch(buf,[x,1,z],[x,22,z],4,3)
+  const colors=[0xff5166,0xffd365,0x92e9ff,0xfff6cc]
+  for(let layer=0;layer<4;layer++){
+    const y=13+layer*14, radius=24-layer*4.4
+    for(let j=0;j<12;j++){
+      const at=(i,r,h)=>[x+r*Math.cos(tau*i/12),y+h,z+r*Math.sin(tau*i/12)]
+      const a=at(j,radius,j%2*3),b=at(j+1,radius,(1-j%2)*3)
+      const l=at(j,radius*.78,8+j%2*2),r=at(j+1,radius*.78,8+(1-j%2)*2)
+      face(buf,[0x125748,0x18725a,0x249475][(j+layer)%3],[a,b,at(0,0,25)])
+      face(buf,j%2?0xf5ffff:0xafd4ed,[a,b,r,l])
+      if(j%2===layer%2){
+        const p=at(j,radius*.74,10),ink=colors[(j/2+layer|0)%4]
+        for(const dy of [2.7,-2.7])for(let k=0;k<4;k++){
+          const tip=i=>[p[0]+2.35*Math.cos(i*tau/4),p[1],p[2]+2.35*Math.sin(i*tau/4)]
+          face(buf,ink,[tip(k),tip(k+1),[p[0],p[1]+dy,p[2]]],dy>0?1:.8)
+        }
+      }
+    }
+  }
+  for(let i=0;i<10;i++){
+    const point=k=>{const a=k*tau/10,r=k%2?3.6:8;return [x+r*Math.sin(a),83+r*Math.cos(a),z]}
+    face(buf,i%2?0xffb32e:0xfff0a1,[point(i),point(i+1),[x,83,z+2]])
+  }
+  for(const [u,v,h,ink] of [[-100,24,14,0xcd283b],[-119,26,10,0x2389ad],[-135,16,12,0xcc4068]]){
+    const rect=(a,b,d,e,w)=>[[u+a,b,v+w],[u+d,b,v+w],[u+d,e,v+w],[u+a,e,v+w]]
+    for(const side of [-1,1]){
+      face(buf,ink,rect(-7,2,7,h,6*side))
+      face(buf,0xffcf64,rect(-1,2,1,h,6.1*side))
+      face(buf,ink,[[u+7*side,2,v-6],[u+7*side,h,v-6],[u+7*side,h,v+6],[u+7*side,2,v+6]],.7)
+    }
+    face(buf,ink,[[u-7,h,v-6],[u+7,h,v-6],[u+7,h,v+6],[u-7,h,v+6]],1.3)
+    line(buf,0xffdf7d,[u,h,v-6],[u,h,v+6])
+  }
+}
+
+export function makeSeabed(winter=false) {
   const buf = { geometry: [] },
     rng = noise(845234);
   const plane = (y) => [
@@ -452,6 +502,7 @@ export function makeSeabed() {
     stemPlant(buf, x * layoutSpacing, z, 19 + 37 * flora(), flora);
   }
   const limb = (points) => {
+    if (winter) return;
     for (const point of points) point[0] += driftwoodOffset;
     for (let i = 1; i < points.length; i++)
       branch(buf, points[i - 1], points[i], points[i - 1][3], points[i][3]);
@@ -485,9 +536,11 @@ export function makeSeabed() {
   const green = [0x397052, 0x63944f, 0x234d44, 0x86ae65],
     olive = [0x697840, 0x8f9a55, 0x445a37, 0xb3b666];
   for (const [x, y, z, h] of [
-    [-85, 32, 1, 17],
-    [-67, 51, -5, 13],
-    [-116, 31, -2, 14],
+    ...(winter ? [] : [
+      [-85, 32, 1, 17],
+      [-67, 51, -5, 13],
+      [-116, 31, -2, 14],
+    ]),
     [-82, 7, 18, 11],
     [-128, 5, 18, 20],
     [103, 4, -12, 32],
@@ -524,6 +577,7 @@ export function makeSeabed() {
     [-57, -29, 34, 5, greenStem], [98, -29, 48, 7, greenStem],
     [164, -27, 62, 7, copperStem], [199, -24, 45, 5, greenStem],
   ]) {
+    if (winter && x === -112) continue;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       stemPlant(buf, x + (t - 0.5) * 27, z + (planting() - 0.5) * 10,
@@ -543,6 +597,7 @@ export function makeSeabed() {
       rosette(buf, px, 2, pz, 3.5 + planting() * 4.5, planting, carpet);
     }
   }
+  if(winter)winterReef(buf);
   // The depth buffer keeps the near and far glass edges at their proper depths.
   for (const [h, rgb] of [
     [surface, 0x213436],
@@ -678,6 +733,33 @@ export function fishPose(f, t, enteredAt) {
   };
 }
 
+// Build the cap in fish coordinates so it stays attached during dives and feeding.
+const capHeight = {
+  ray: 1.2, round: 3.1, sail: 3.7, glider: 1.3, puffer: 2.6,
+  clown: 2.6, cory: 2, lionfish: 3, whaleshark: 2, angler: 3,
+};
+function santaCap(f, point, buf) {
+  const base = capHeight[f.species.form] ?? 1.9;
+  const cloth = f.ordinal % 2 ? 0x0ad26d : 0xff2037;
+  const white = 0xfff9ed;
+  const ring = (x, h, r) => [
+    point([x+r, base+h, 0]), point([x, base+h, r]),
+    point([x-r, base+h, 0]), point([x, base+h, -r]),
+  ];
+  const brim = ring(3, 0, 3.1), band = ring(3, 1.3, 3);
+  const fold = ring(1.6, 5.2, 1.2), tip = point([-1.5, base+4, 0]);
+  const ball = ring(-1.5, 3.9, 1.1);
+  const top = point([-1.5, base+5.1, 0]), bottom = point([-1.5, base+2.7, 0]);
+  for (let i = 0; i < 4; i++) {
+    const j = (i+1)%4;
+    face(buf, white, [brim[i], brim[j], band[j], band[i]]);
+    face(buf, cloth, [band[i], band[j], fold[j], fold[i]], i%2 ? .78 : 1);
+    face(buf, cloth, [fold[i], fold[j], tip]);
+    face(buf, white, [ball[i], ball[j], top]);
+    face(buf, white, [ball[i], ball[j], bottom]);
+  }
+}
+
 function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   const {
     form,
@@ -717,6 +799,7 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
       z + sin * dx + cos * w,
     ];
   };
+  if (buf.winter) santaCap(f, point, buf);
   const facet = (rgb, ...vertices) => face(buf, rgb, vertices.map(point));
   const stroke = (rgb, a, b) => line(buf, rgb, point(a), point(b));
   if (model) {

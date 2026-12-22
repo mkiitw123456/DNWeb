@@ -1,3 +1,4 @@
+import { PerformanceSettings } from "./Performance.jsx";
 import { drawMotion, saveDrawMotion } from "./drawMotion.js";
 import { ScenerySelect, useLobbyScenery } from "./LobbyScenery.jsx";
 import {
@@ -50,6 +51,7 @@ export default function SettingsPanel({
         <p className="muted">登入帳號不變，公開顯示改用暱稱。</p>
       </form>
       <SoundSettings />
+      <PerformanceSettings />
       {!limited && <><label className="settings-option">
         <span><strong>大廳佈景</strong><small>此帳號在這台瀏覽器使用的簽到佈景</small></span>
         <ScenerySelect value={scene} onChange={chooseScene} />

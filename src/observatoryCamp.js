@@ -8,7 +8,7 @@ function skyPoint(angle, elevation, radius = 90) {
     radius * Math.sin(elevation), -radius * Math.cos(angle) * Math.cos(elevation));
 }
 
-export function createCamp(canvas) {
+export function createCamp(canvas,winter=false) {
   const renderer = new T.WebGLRenderer({ canvas, alpha:true, antialias:true, powerPreference:"low-power" });
   renderer.setClearColor(0x10172e,0);
   const scene = new T.Scene();
@@ -150,6 +150,22 @@ export function createCamp(canvas) {
     rock.scale.set(1.2,.72,.88);rock.rotation.y=a;
   }
   for(const sign of [-1,1])beam([-.43,.14,sign*.26],[.43,.17,-sign*.26],.105,"#553a2c",fire);
+  if(winter){
+    for(const side of [-1,1]){
+      box(2.32,.09,3.52,"#e1f4ff",side*.89,2.64,0,cabin).rotation.z=-side*.62;
+      for(let i=1;i<=9;i++)mesh(new T.OctahedronGeometry(.065),["#ffbb55","#ff6366","#8effdf"][i%3],side*i*.195,3.06-i*.138,1.77,cabin,false);
+    }
+    for(let i=0;i<3;i++){
+      const radius=.94-i*.18,y=.95+i*.66
+      mesh(new T.ConeGeometry(radius,1.5,8),"#207466",-4.6,y,-.45)
+      mesh(new T.ConeGeometry(radius*.78,1.21,8),"#c4e6ff",-4.6,y+.2,-.45)
+      for(let j=0;j<7;j++){
+        const a=j*circle/7+i
+        mesh(new T.OctahedronGeometry(.085),["#ffe099","#ff5262","#80f7ff"][j%3],-4.6+radius*.92*Math.cos(a),y-.54,-.45+radius*.92*Math.sin(a),scene,false)
+      }
+    }
+    mesh(new T.OctahedronGeometry(.21),"#ffe39b",-4.6,3.12,-.45,scene,false)
+  }
   // Trees, logs and rocks are stationary. Batch them by material before adding the animated flames.
   scene.updateMatrixWorld(true);
   const batches=new Map(), parts=[];

@@ -19,7 +19,6 @@
     "firebase-admin": "latest",
     "lucide-react": "latest",
     "pg": "^8.23.1",
-    "phaser": "^3.90.0",
     "pngjs": "^7.0.0",
     "react": "latest",
     "react-dom": "latest",

@@ -1,3 +1,5 @@
+import {WinterTrim} from "./Winter.jsx";
+import { FpsBadge } from "./Performance.jsx";
 import {changeView} from "./changeView.js";
 import { applySeatPatch, applyCharacterPatch } from "./guildPatches.js";
 import { useStarRewards } from "./StarRewards.jsx";
@@ -431,6 +433,7 @@ export default function App() {
   if (!data)
     return (
       <main className="login session-enter" aria-busy={busy}>
+        <WinterTrim />
         {busy && (
           <StarLoading
             overlay
@@ -533,6 +536,8 @@ export default function App() {
   return (
     <FormErrorContext.Provider value={error}>
       <div className="app">
+        <WinterTrim />
+        <FpsBadge />
         <aside className="sidebar">
           <div className="brand">
             <img

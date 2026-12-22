@@ -1,3 +1,4 @@
+import { frameGate, rendered } from "./frameRate.js";
 import { useEffect, useRef, useState } from "react";
 import NightSky from "./NightSky.jsx";
 
@@ -12,9 +13,10 @@ export default function Observatory(props) {
     if(flat)return;
     const node=canvas.current;
     let camp,closed=false,visible=false,frame=0,last=0,time=0,drag=null;
-    function render(){camp?.paint(time,data.current);}
+    const due=frameGate();
+    function render(){if(camp){camp.paint(time,data.current);rendered("觀星台");}}
     function loop(now){
-      if(now-last>=1000/24){
+      if(due(now)){
         time+=Math.min(.12,(now-last)/1000);
         last=now;
         render();
@@ -25,7 +27,7 @@ export default function Observatory(props) {
       cancelAnimationFrame(frame);
       if(!camp||!visible||document.hidden)return;
       render();
-      last=performance.now();
+      last=performance.now();due(last,true);
       if(data.current.playing)frame=requestAnimationFrame(loop);
     }
     function resize(){
@@ -36,7 +38,7 @@ export default function Observatory(props) {
     redraw.current=sync;
     import("./observatoryCamp.js").then(({createCamp})=>{
       if(closed)return;
-      camp=createCamp(node);resize();
+      camp=createCamp(node,props.winter);resize();
     }).catch(()=>{if(!closed)setFlat(true);});
     const sizeObserver=new ResizeObserver(resize);sizeObserver.observe(node);
     const observer=new IntersectionObserver(([e])=>{visible=e.isIntersecting;sync();});observer.observe(node);
@@ -47,7 +49,7 @@ export default function Observatory(props) {
     function motion(e){
       if(!drag||drag.id!==e.pointerId)return;
       camp?.turn((e.clientX-drag.x)*.005,(e.clientY-drag.y)*.004);
-      drag.x=e.clientX;drag.y=e.clientY;render();
+      drag.x=e.clientX;drag.y=e.clientY;if(!data.current.playing)render();
     }
     function keys(e){
       const dirs={ArrowLeft:[.1,0],ArrowRight:[-.1,0],ArrowDown:[0,-.06],ArrowUp:[0,.06]};
@@ -61,7 +63,7 @@ export default function Observatory(props) {
       for(const [key,fn] of Object.entries(events))node.removeEventListener(key,fn);
       document.removeEventListener("visibilitychange",sync);camp?.dispose();
     };
-  },[flat]);
+  },[flat,props.winter]);
   return <>{flat?<NightSky {...props}/>:<canvas ref={canvas} className="summit-view" role="img" tabIndex={0} aria-label="山頂營地，拖曳或用方向鍵轉動星空"/>}
     <button type="button" className="summit-switch" onClick={()=>setFlat(v=>!v)}>{flat?"切換立體":"切換平面"}</button></>;
 }

@@ -1,4 +1,4 @@
-// Pixel village painted once into a Phaser texture.
+// Pixel village painted once into the backdrop canvas.
 export function village(c, level = 0) {
   const pad = 40 * level,
     bottom = 270 + 45 * level;

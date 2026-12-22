@@ -1,3 +1,4 @@
+import { frameGate, rendered } from "./frameRate.js";
 import { useEffect, useRef } from "react";
 
 // The stars form three trails above the ridge, filled in check-in order.
@@ -116,16 +117,22 @@ export default function NightSky({ count, playing, constellations = null }) {
     paint();
     if (!playing) return;
     let visible = false, timer = null, last = 0;
+    const due=frameGate();
+    function loop(now){
+      if(due(now)){
+        time.seconds+=Math.min(.15,(now-last)/1000)
+        last=now
+        paint()
+        rendered("觀星台")
+      }
+      timer=requestAnimationFrame(loop)
+    }
     function updatePlayback() {
-      clearInterval(timer);
+      cancelAnimationFrame(timer);
       if (!visible || document.hidden) return;
       last = performance.now();
-      timer = setInterval(() => {
-        const now = performance.now();
-        time.seconds += Math.min(0.15, (now - last) / 1000);
-        last = now;
-        paint();
-      }, 1000 / 24);
+      due(last,true);
+      timer=requestAnimationFrame(loop);
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -134,7 +141,7 @@ export default function NightSky({ count, playing, constellations = null }) {
     observer.observe(node);
     document.addEventListener("visibilitychange", updatePlayback);
     return () => {
-      clearInterval(timer);
+      cancelAnimationFrame(timer);
       observer.disconnect();
       document.removeEventListener("visibilitychange", updatePlayback);
     };
