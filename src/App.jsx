@@ -25,6 +25,7 @@ import {
   Gift,
   CalendarDays,
   Compass,
+  Castle,
   Trophy,
   UsersRound,
   Settings,
@@ -34,6 +35,7 @@ import {
 } from "lucide-react";
 import { Button, Field, FormErrorContext, Modal } from "./ui.jsx";
 const Competitions = lazy(() => import("./Competitions.jsx"));
+const Plaza = lazy(() => import("./Plaza.jsx"));
 const Casino = lazy(() => import("./Casino.jsx"));
 const Racecourse = lazy(() => import("./Racecourse.jsx"));
 function preloadablePage(load) {
@@ -319,6 +321,8 @@ export default function App() {
         setData((current) => {
           if (next?.memberPlayTimesPatch) return current;
           if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
+          if (next?.raidPatch) return current && {...current, raids:current.raids.map(r =>
+            r.id === next.raidPatch.id && r.revision <= next.raidPatch.revision ? next.raidPatch : r)};
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
           if (next?.characterPatch) return current && applyCharacterPatch(current, next.characterPatch);
           if (
@@ -519,6 +523,7 @@ export default function App() {
     );
   const nav = [
     ["lobby", "冒險大廳", Compass],
+    ["plaza", "公會宅邸", Castle],
     ["characters", "角色資訊", UsersRound],
     ["competitions", "比賽", Trophy],
     ["raids", "出團排班", CalendarDays],
@@ -649,6 +654,8 @@ export default function App() {
                   />
                 ) : page === "competitions" ? (
                   <Competitions me={data.me} request={request} onUnauthorized={onUnauthorized} />
+                ) : page === "plaza" ? (
+                  <Plaza me={data.me} onActivityChange={onActivityChange} />
                 ) : page === "casino" ? (
                   <Casino
                     me={data.me}

@@ -4,3 +4,5 @@ export const gearSlots = [
   { id: "accessory", label: "飾品" },
 ];
 export const gearGrades = ["A", "S", "L"];
+
+export const fullLegend = character => gearSlots.every(slot => character?.gear?.[slot.id] === "L");

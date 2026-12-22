@@ -41,9 +41,15 @@ export async function linkedGuildUsers(client, token, readOnly = false) {
   return row.users || [];
 }
 
-export async function saveRaidSeat(client, token, p, now = Date.now()) {
+export async function saveRaidSeat(client, token, p, now = Date.now(), restricted = false) {
+  // SERIALIZABLE + FOR UPDATE retries the entire seat allocation on a concurrent edit.
   const {rows:[row]} = await client.query(`select ${actorProjection} as actor, r.raid, r.pos-1 as idx,
     (select g from jsonb_array_elements(body->'raidGuests') g where g->>'id'=$3 limit 1) as guest,
+    (select jsonb_agg(jsonb_build_object('id',c->'id','gear',c->'gear','ownerId',c->'ownerId',
+       'name',c->'name','professionId',c->'professionId')) from jsonb_array_elements(body->'characters') c
+       where r.raid->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id'))) as seated,
+    (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username'))
+       from jsonb_array_elements(body->'users') u where r.raid->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id'))) as members,
     ch.person, (select jsonb_build_object('id',u->'id','active',u->'active','username',u->'username')
       from jsonb_array_elements(body->'users') u where u->>'id'=ch.person->>'ownerId' limit 1) as owner,
     (select d from jsonb_array_elements(body->'dungeons') d where d->>'id'=r.raid->>'dungeonId' limit 1) as dungeon,
@@ -60,13 +66,14 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
       'raidOptIn',c->'raidOptIn','professionId',c->'professionId','gear',c->'gear','note',c->'note','week',c->'week','runs',c->'runs') as person from jsonb_array_elements(body->'characters') c
       where c->>'id'=$3 limit 1) ch on true where path='dnweb/state' for update of documents`, [token.id,p.id,p.characterId]);
   const user = actor(row,token);
+  if (restricted) user.admin = false;
   if (row.person && row.person.week !== periods(now).week) {
     row.person.week = periods(now).week;
     row.person.runs = {};
   }
   const raid = row.raid;
-  const state = {raids: raid ? [raid,...(row.reservations || [])] : [], users:row.owner ? [row.owner] : [],
-    raidGuests:row.guest ? [row.guest] : [], dungeons:row.dungeon ? [row.dungeon] : [], characters:row.person ? [row.person] : [],
+  const state = {raids: raid ? [raid,...(row.reservations || [])] : [], users:[...(row.members || []),...(row.owner ? [row.owner] : [])],
+    raidGuests:row.guest ? [row.guest] : [], dungeons:row.dungeon ? [row.dungeon] : [], characters:[...(row.person ? [row.person] : []),...(row.seated || [])],
     deliveries:row.notices || [], discordWebhooks:{log:row.log,important:row.important}};
   schedulingAction(state,user,"raid.seat",p,now);
   state.deliveries = [];
@@ -82,6 +89,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now()) {
       (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint>$6)))
     where path='dnweb/state'`, [String(row.idx),String(p.index),JSON.stringify(raid.slots[p.index]),JSON.stringify(meta),
     JSON.stringify(state.deliveries),now-86400000]);
+  if (p.selfService === true) return {user,jobs,state:{raidPatch:raidView(state,raid,user.admin)}};
   return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid,user.admin).slots[p.index],...meta}}};
 }
 
@@ -99,11 +107,11 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
     body->'raids' as raids, case when a.actor->'admin'='true'::jsonb then body->'raidTemplates' end as templates,
     (select jsonb_agg(jsonb_build_object('id',u->'id','active',u->'active','username',u->'username',
         'nickname',u->'nickname','playTimes',case when a.actor->'admin'='true'::jsonb then u->'playTimes' end,'discordId',case when a.actor->'admin'='true'::jsonb then u->'discordId' end))
-      from jsonb_array_elements(body->'users') u where (a.actor->'admin'='true'::jsonb and exists (select 1 from jsonb_array_elements(body->'characters') c where c->>'ownerId'=u->>'id' and c->'raidOptIn'='true'::jsonb)) or exists (
+      from jsonb_array_elements(body->'users') u where a.actor->'admin'='true'::jsonb or exists (
         select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('ownerId',u->'id')))) as users,
     (select jsonb_agg(jsonb_build_object('id',c->'id','ownerId',c->'ownerId','name',c->'name','gear',c->'gear',
         'note',case when a.actor->'admin'='true'::jsonb then c->'note' end, 'raidOptIn',c->'raidOptIn','professionId',c->'professionId','runs',c->'runs','week',c->'week'))
-       from jsonb_array_elements(body->'characters') c where (a.actor->'admin'='true'::jsonb and c->'raidOptIn'='true'::jsonb) or exists (
+       from jsonb_array_elements(body->'characters') c where a.actor->'admin'='true'::jsonb or c->>'ownerId'=$1 or exists (
          select 1 from jsonb_array_elements(body->'raids') r where r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id')))) as characters`;
   const key=JSON.stringify([token.id,token.version,page,readOnly,ownerId]);
   const cached=panels.get(key);
@@ -147,6 +155,8 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
     const users = row.users || [];
     const active = new Set(users.filter(u=>u.active).map(u=>u.id));
     Object.assign(panel,{raidGuests:row.guests || [], raids:raids.map(r=>raidView({characters,users},r,user.admin)),
+      selfRoster:characters.filter(c=>c.ownerId===user.id),
+      otherRoster:user.admin ? characters.filter(c=>c.raidOptIn !== true && active.has(c.ownerId)) : [],
       roster:user.admin ? characters.filter(c=>c.raidOptIn === true && active.has(c.ownerId)) : [],
       raidUsers:user.admin ? users.filter(u=>active.has(u.id)) : [], raidTemplates:row.templates || []});
   }

@@ -1,0 +1,331 @@
+.town {
+  max-width: 1200px;
+  margin: auto;
+}
+.town header,
+.town form,
+.town header span,
+.town-names {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.town header {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.town h1 {
+  margin: 0;
+}
+.town header span,
+.town-names span {
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  border-radius: 20px;
+  font-size: 13px;
+}
+.town-map {
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #30394c;
+  cursor: crosshair;
+}
+.town-map canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  image-rendering: pixelated;
+}
+.town form {
+  margin: 16px 0 6px;
+}
+.town input {
+  flex: 1;
+  min-width: 0;
+}
+.town small {
+  color: var(--muted);
+}
+.town-names {
+  flex-wrap: wrap;
+  margin-top: 20px;
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  .town h1 {
+    font-size: 22px;
+  }
+  .town form button {
+    padding-inline: 12px;
+  }
+}
+
+.town-map {
+  position: relative;
+  container-type: inline-size;
+}
+.town-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  text-align: center;
+  font-size: clamp(10px, 1.5cqw, 17px);
+  line-height: 1.3;
+  width: 23%;
+  color: white;
+}
+.town-tag span {
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #231b35d9;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.town-tag .town-me {
+  color: #ffdf77;
+}
+.town-tag div {
+  margin: 0 auto 4px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #312339;
+  background: #fff2d9;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 1.1em;
+  box-shadow: 0 2px 0 #51394977;
+}
+.town-tag:has(div:not([hidden])) {
+  z-index: 2;
+}
+
+.town {
+  max-width: 1520px;
+}
+.estate-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 27%, 390px);
+  gap: 22px;
+  align-items: start;
+}
+.estate-tabs,
+.estate-cats,
+.estate-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.estate-tabs button,
+.estate-cats button,
+.estate-meta button {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.estate-tabs button[aria-pressed="true"],
+.estate-cats button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: var(--accent);
+}
+.estate-tabs.rooms {
+  margin-bottom: 12px;
+}
+.estate-tabs.rooms button {
+  padding: 9px 16px;
+  font-size: 15px;
+}
+.estate-meta {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.estate-meta button {
+  border-color: var(--border);
+  color: var(--text);
+}
+.estate-panel {
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 18px;
+  min-width: 0;
+}
+.estate-panel > .estate-tabs {
+  flex-wrap: nowrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  gap: 2px;
+}
+.estate-panel > .estate-tabs button {
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  padding: 7px 2px;
+}
+.estate-panel .estate-meta b {
+  flex: 1;
+}
+.estate-star {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 13px;
+}
+.estate-star::first-letter {
+  color: #f2b844;
+}
+.estate-body {
+  max-height: min(62vh, 640px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.estate-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 10px;
+}
+.estate-grid .estate-product {
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 1px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  letter-spacing: 0;
+}
+.estate-grid .estate-product:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.estate-grid canvas,
+.estate-display canvas {
+  image-rendering: pixelated;
+  width: 52px;
+  height: auto;
+}
+.estate-display {
+  background: radial-gradient(ellipse, var(--accent-soft), var(--canvas));
+  border-radius: 14px;
+  padding: 8px;
+  text-align: center;
+}
+.estate-display canvas {
+  width: 108px;
+}
+.estate-panel p,
+.estate-panel label,
+.estate-log {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 6px 0;
+}
+.estate-cats {
+  gap: 1px;
+}
+.estate-cats button {
+  padding: 5px 7px;
+}
+.estate-panel progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--accent);
+}
+.estate-project,
+.estate-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.estate-detail button {
+  white-space: normal;
+  font-size: 13px;
+}
+.estate-note,
+.estate-log {
+  padding: 7px 12px;
+  background: var(--accent-soft);
+  border-radius: 9px;
+}
+.town-map.editing {
+  outline: 2px solid var(--accent);
+}
+.town-tag.below {
+  transform: translate(-50%, 9cqw);
+}
+@media (max-width: 1120px) {
+  .estate-layout {
+    grid-template-columns: 1fr;
+  }
+  .estate-grid {
+    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  }
+  .estate-panel {
+    width: 100%;
+  }
+  .estate-display canvas {
+    width: 65px;
+  }
+  .estate-body {
+    max-height: 450px;
+  }
+}
+@media (max-width: 600px) {
+  .estate-tabs.rooms button {
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  .estate-layout {
+    gap: 8px;
+  }
+  .estate-panel {
+    padding: 9px;
+  }
+  .estate-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .town-tag {
+    font-size: 9px;
+  }
+  .estate-left {
+    min-width: 0;
+  }
+  .town-tag.below {
+    transform: translate(-50%, 12cqw);
+  }
+}
+
+.crop-guide {
+  margin: 12px 0;
+}
+.crop-guide div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.crop-guide small {
+  margin-left: auto;
+}

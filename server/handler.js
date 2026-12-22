@@ -188,6 +188,7 @@ function discordLinkCode(userId, discordId, at) {
 }
 
 const limitedMemberActions = new Set([
+  "raid.save", "raid.seat",
   "temporaryParty.schedule.state", "temporaryParty.schedule",
   "character.save", "character.delete", "character.quickSave", "character.gear",
   "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",
@@ -209,6 +210,13 @@ async function accessUser(token, raffleRevision = null) {
   if (!user?.active || user.version !== token.version || reviewStatus(user) !== "approved")
     fail("登入已過期，請重新登入",401);
   return user;
+}
+export async function plazaMember(req) {
+  const token=session(req);
+  if (!token) fail("請登入",401);
+  const u=await accessUser(token);
+  if (!await hasVip(u)) fail("需要 DDS VIP",403);
+  return {id:u.id,name:u.nickname||u.username,username:u.username,nickname:u.nickname,admin:!!u.admin,version:u.version};
 }
 function pendingCasinoJobs(s) {
   return claimDeliveries(
@@ -454,7 +462,7 @@ async function dispatch(req,res,meter) {
         (type === "character.save" && payload.id && payload.partial === true) ||
         (type === "raid.seat" && payload.partial === true) ||
         (type === "character.gear" && Object.hasOwn(payload, "gear")))) {
-      const saved = await pgTransaction(c => type === "raid.seat" ? saveRaidSeat(c, token, payload)
+      const saved = await pgTransaction(c => type === "raid.seat" ? saveRaidSeat(c, token, payload, Date.now(), restricted)
         : saveCharacterFields(c, token, type, payload, {selfOnly:restricted}));
       if (saved) {
         background(sendClaimedDeliveries(saved.jobs));
@@ -631,7 +639,7 @@ async function dispatch(req,res,meter) {
             })),
           };
         }
-        const actor = restricted && type.startsWith("character.") ? {...u,admin:false} : u;
+        const actor = restricted && (type.startsWith("character.") || type.startsWith("raid.")) ? {...u,admin:false} : u;
         const replay = findEditorCreate(s, actor, type, payload);
         if (replay) return { state: replay, user: { ...u }, jobs: [] };
         const previousEvents = new Set(s.deliveries.map((e) => e.id));
@@ -657,7 +665,7 @@ async function dispatch(req,res,meter) {
           type === "character.quickSave" ||
           (type === "character.gear" && result)
             ? result
-            : publicState(s, u);
+            : publicState(s, actor);
         if (
           !payload.id &&
           type.endsWith(".save") &&

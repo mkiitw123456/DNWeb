@@ -68,7 +68,7 @@ async function approved(payload) {
   assert.equal((await call("account.review",{id:applicant.id,decision:"approve",discordId},adminCookie)).status,200);
   return call("login",payload);
 }
-test("signup waits for manual review; approved non-VIPs receive their own characters and read-only raids",async()=>{
+test("signup waits for manual review; approved non-VIPs receive their own characters and restricted raid access",async()=>{
   const login=await call("login",{username:"MrAirWolf",password:"test-password"});
   adminCookie=login.cookie;
   const payload={username:"NewMember",password:" password with spaces "};
@@ -571,6 +571,28 @@ test("editor create retries are scoped to actor and type and replay neither writ
     400,
   );
 });
+test("concurrent self-service joins allocate different seats from one snapshot",async()=>{
+  const members=[];
+  for(const username of ["LeadTank","JoinA","JoinB"]) {
+    const {cookie}=await approved({username,password:"test"});
+    const created=await call("character.save",{name:username,professionId:"paladin"},cookie);
+    assert.equal(created.status,200);
+    members.push({cookie,id:created.data.savedRecordId});
+  }
+  const [tank,...players]=members;
+  const dungeonId=(await call("state",{},tank.cookie)).data.dungeons[0].id;
+  const created=await call("raid.save",{startsAt:new Date(Date.now()+7200000).toISOString(),
+    dungeonId,slots:[tank.id,...Array(7).fill(null)]},tank.cookie);
+  assert.equal(created.status,200);
+  const raid=created.data.raids.find(r=>r.slots[0]?.characterId===tank.id);
+  const results=await Promise.all(players.map(player=>call("raid.seat",{
+    selfService:true,partial:true,id:raid.id,revision:raid.revision,startsAt:raid.startsAt,dungeonId,
+    index:1,characterId:player.id},player.cookie)));
+  assert.deepEqual(results.map(r=>r.status),[200,200]);
+  const saved=(await call("state",{},tank.cookie)).data.raids.find(r=>r.id===raid.id);
+  assert.deepEqual(saved.slots.filter(Boolean).map(x=>x.characterId).sort(),members.map(x=>x.id).sort());
+});
+
 test("account cleanup backs up full data, promotes existing successor and signs out removed administrator", async () => {
   const logged = await call("login", {
     username: "MrAirWolf",

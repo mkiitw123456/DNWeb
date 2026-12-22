@@ -1,3 +1,4 @@
+import { fullLegend } from "../shared/gear.js";
 import { createHash } from "node:crypto";
 import { splitGold } from "../shared/dividends.js";
 import { fail, id, text, reviewStatus } from "./domain.js";
@@ -109,7 +110,13 @@ export function schedulingAction(s, u, type, p, now) {
     !["user.role", "discordSettings.save", "delivery.retry"].includes(type)
   )
     return false;
-  if (!u.admin) fail("僅管理員可操作", 403);
+  const selfSeat = type === "raid.seat" && p.selfService === true;
+  if (!u.admin && !selfSeat) {
+    const leader = type === "raid.save" && !p.id && Array.isArray(p.slots) &&
+      s.characters.find(c => c.id === p.slots[0] && c.ownerId === u.id);
+    if (!leader || leader.professionId !== "paladin" || p.slots.slice(1).some(id => id !== null))
+      fail("一般成員只能用自己的賢者開團，其他席位留給團員加入", 403);
+  }
   if (type === "dungeon.resetRuns") {
     const preview = resetRunPreview(s, p.id, now);
     if (preview.stamp !== p.stamp) fail("場次已變動，請重新確認歸零範圍", 409);
@@ -192,7 +199,22 @@ export function schedulingAction(s, u, type, p, now) {
   }
   const old = p.id ? s.raids.find((r) => r.id === p.id) : null;
   if (p.id && !old) fail("找不到出團排班", 404);
-  if (old && p.revision !== old.revision)
+  if (selfSeat) {
+    if (!old || old.startsAt !== p.startsAt || old.dungeonId !== p.dungeonId || old.startsAt <= now)
+      fail("出團時間或副本已變更，或已開團",409);
+    if (p.characterId === null) {
+      if (!Number.isInteger(p.index) || old.slots[p.index]?.ownerId !== u.id || p.index === 0)
+        fail("只能退出自己的席位，車頭請聯絡管理員",403);
+    } else {
+      if (!s.characters.some(c => c.id === p.characterId && c.ownerId === u.id))
+        fail("只能選擇自己的角色",403);
+      if (old.slots.some(slot => slot?.ownerId === u.id)) fail("你已在這一團",409);
+      // Allocate on the locked roster, never overwrite the client's old seat.
+      p.index = old.slots.findIndex(slot => !slot);
+      if (p.index === -1) fail("此團已滿，請選擇其他隊伍",409);
+    }
+  }
+  if (old && !(selfSeat && p.characterId !== null) && p.revision !== old.revision)
     fail("排班已被更新，請重新開啟後再操作", 409);
   if (
     old &&
@@ -269,12 +291,15 @@ export function schedulingAction(s, u, type, p, now) {
       const c = s.characters.find(c => c.id === p.characterId);
       const owner = c && s.users.find(u => u.id === c.ownerId && u.active);
       const dungeon = s.dungeons.find(d => d.id === old.dungeonId);
-      if (owner && c.raidOptIn !== true && old.slots[p.index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
+      if (!selfSeat && !p.includeAll && owner && c.raidOptIn !== true && old.slots[p.index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
       if (!owner || !remainingRaidRuns(c, dungeon, old.startsAt)) fail("角色無法出團", 409);
       const availability = raidAvailability(c, dungeon, old.startsAt, s.raids, old.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);
       if (old.slots.some((s,i) => i !== p.index && s?.ownerId === owner.id)) fail("同一帳號每團限一位角色");
-      slot = {characterId:c.id, ownerId:owner.id, username:owner.username, name:c.name, professionId:c.professionId};
+      if (fullLegend(c) && old.slots.filter((x,i) => i !== p.index && x && !x.guest &&
+          fullLegend(s.characters.find(other => other.id === x.characterId))).length >= 3)
+        fail("全身 L 名額已滿（每團最多 3 人）",409);
+      slot = {usedAtBooking:dungeon.max - remainingRaidRuns(c,dungeon,old.startsAt),characterId:c.id, ownerId:owner.id, username:owner.username, name:c.name, professionId:c.professionId};
     }
     if (slot && slot.characterId === old.slots[p.index]?.characterId && old.slots[p.index].rsvp)
       slot.rsvp = old.slots[p.index].rsvp;
@@ -308,6 +333,7 @@ export function schedulingAction(s, u, type, p, now) {
     if (!Array.isArray(p.slots) || p.slots.length !== 8)
       fail("排班必須包含八個位置");
     const owners = new Set();
+    let legendCount = 0;
     const slots = p.slots.map((characterId, index) => {
       if (characterId === null) return null;
       const guest = guestSlot(s, characterId);
@@ -319,7 +345,8 @@ export function schedulingAction(s, u, type, p, now) {
       const c = s.characters.find((c) => c.id === characterId);
       const owner = c && s.users.find((x) => x.id === c.ownerId && x.active);
       if (!c || !owner) fail("角色已刪除或帳號已停用，請重新選擇");
-      if (c.raidOptIn !== true && old?.slots[index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
+      if (fullLegend(c) && ++legendCount > 3) fail("每團最多 3 位全身 L 角色",409);
+      if (u.admin && !p.includeAll && c.raidOptIn !== true && old?.slots[index]?.characterId !== c.id) fail("此角色尚未開啟公會安排", 409);
       if (!remainingRaidRuns(c, dungeon, startsAt)) fail(`${c.name} 的「${dungeon.name}」場次已用完，請更換角色`, 409);
       const availability = raidAvailability(c, dungeon, startsAt, s.raids, old?.id);
       if (!availability.remaining) fail(c.name + " " + availability.reservedBy, 409);

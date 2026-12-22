@@ -604,3 +604,64 @@ test("resetting one dungeon covers unlisted characters and preserves bookings an
   assert.throws(()=>action(s,owner,"raid.settle",{id:raid.id,revision:raid.revision},now),
     e=>e.raidSettlementReview?.[0].used === 1);
 });
+
+function recruit() {
+  const {s,owner,a,b,draft} = fixture();
+  const leader = s.characters[0];
+  leader.professionId = "paladin";
+  leader.raidOptIn = false;
+  const payload = {...draft, slots:[leader.id,...Array(7).fill(null)]};
+  action(s,a,"raid.save",payload);
+  const raid = s.raids[0];
+  function join(user,characterId) {
+    action(s,user,"raid.seat",{id:raid.id,index:1,revision:1,startsAt:raid.startsAt,
+      dungeonId:raid.dungeonId,selfService:true,characterId});
+  }
+  return {s,owner,a,b,raid,join,payload};
+}
+test("member creation is paladin only, self only, cannot edit another seat or join twice",()=>{
+  const {s,a,b,raid,join,payload}=recruit();
+  assert.throws(()=>action(s,b,"raid.save",payload),{status:403});
+  assert.throws(()=>action(s,a,"raid.save",{...payload,slots:[s.characters[1].id,...Array(7).fill(null)]}),{status:403});
+  assert.throws(()=>join(b,s.characters[1].id),{status:403});
+  assert.throws(()=>join(a,s.characters[1].id),{status:409});
+  join(b,s.characters[2].id);
+  const leave={id:raid.id,index:1,revision:2,startsAt:raid.startsAt,dungeonId:raid.dungeonId,selfService:true,characterId:null};
+  assert.throws(()=>action(s,a,"raid.seat",leave),{status:403});
+  action(s,b,"raid.seat",leave);
+  assert.equal(raid.slots[1],null);
+});
+test("same snapshot joins fill separate seats, last seat cannot be stolen",()=>{
+  const {s,b,raid,join}=recruit();
+  join(b,s.characters[2].id);
+  for(let i=2;i<=8;i++){
+    const u={...b,id:"user"+i};
+    s.users.push(u);
+    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i});
+    if(i===8) assert.throws(()=>join(u,"hero8"),/已滿/);
+    else join(u,"hero"+i);
+  }
+  assert.equal(raid.slots[1].ownerId,b.id);
+  assert.equal(new Set(raid.slots.map(x=>x.ownerId)).size,8);
+  assert.equal(raid.slots[7].characterId,"hero7");
+});
+test("fourth full L blocked on join, admin assignment, full roster save and later gear changes",()=>{
+  const {s,b,owner,raid,join,payload}=recruit();
+  const gear={equipment:"L",weapon:"L",accessory:"L"};
+  s.characters[0].gear=gear;
+  for(let i=1;i<=3;i++){
+    const u={...b,id:"user"+i};
+    s.users.push(u);
+    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i,gear});
+    if(i!==3) join(u,"hero"+i);
+    else {
+      assert.throws(()=>join(u,"hero3"),/全身 L/);
+      assert.throws(()=>action(s,owner,"raid.seat",{id:raid.id,index:3,revision:3,characterId:"hero3"}),/全身 L/);
+      assert.throws(()=>action(s,owner,"raid.save",{...payload,id:raid.id,revision:3,
+        slots:[payload.slots[0],"hero1","hero2","hero3",null,null,null,null]}),/全身 L/);
+      s.characters.at(-1).gear={...gear,weapon:"S"};
+      join(u,"hero3");
+      assert.throws(()=>action(s,u,"character.quickSave",{id:"hero3",gear:{weapon:"L"}}),/全身 L/);
+    }
+  }
+});

@@ -1,3 +1,4 @@
+import {dailyBudget} from "../shared/traffic-budget.js";
 import {useEffect, useState} from "react";
 import "./traffic.css";
 
@@ -38,6 +39,8 @@ export default function Traffic({request}) {
       {data&&<small>台灣時間 · {new Date(data.now).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false})}</small>}</div>
     {error&&<p role="alert">{error}</p>}
     {data&&<>
+      <p>今日估算 {size(daily.get(data.today) || 0)} ／ {size(dailyBudget)} · 每月 5 GB 分 30 份 · 台灣時間 00:00 重新計算</p>
+      <progress aria-label="今日預算用量" max={dailyBudget} value={daily.get(data.today)||0} />
       <div className="usage-stats">{[["資料庫回傳量",size(total)],["網站請求",count.toLocaleString()],["每次平均",size(total/(count||1))],["用量最高",rows[0]?.name??"—"]].map(([key,value])=><div key={key}><small>{key}</small><strong>{value}</strong></div>)}</div>
       {days>1&&daily.size>0&&<details open><summary>每日用量</summary><div className="usage-days">{[...daily].map(([day,value])=><div key={day}><span>{date(day)}</span><i style={{width:100*value/max+"%"}}/><span>{size(value)}</span></div>)}</div></details>}
       {rows.length?<div className="usage-list"><table><thead><tr>{["功能","回傳量","占比","請求次數","每次平均","資料庫交易次數"].map(v=><th key={v}>{v}</th>)}</tr></thead>

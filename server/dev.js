@@ -6,8 +6,10 @@ import handler from "./handler.js";
 import casinoTick from "../api/casino-tick.js";
 import voiceIngest from "../api/voice-ingest.js";
 import { handleDiscordRequest } from "./discord-interactions.js";
+import { mountPlaza } from "./plaza.js";
 const app = express();
 const httpServer = createServer(app);
+mountPlaza(httpServer);
 app.all(
   "/api/discord",
   express.raw({ type: "*/*", limit: "64kb" }),

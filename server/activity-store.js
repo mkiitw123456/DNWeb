@@ -1,3 +1,4 @@
+import {farmQueries} from "./estate-grant.js";
 import {weekSql} from "./voice-week.js";
 import { usePostgres, pgTransaction, getDoc, putDoc, getVersionedDoc } from "./postgres.js";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
@@ -47,6 +48,7 @@ export async function activityTransaction(
     }
     const writes = new Map();
     const result = await fn({
+      ...farmQueries(c),
       raffleSnapshot: async (revision,now) => (await c.query(`
         select case when body->>'revision'=$1 and body->>'active'='true'
           and (body->>'checkedAt')::bigint > $2 and body->>'spin' is null and body->>'delivery' is null

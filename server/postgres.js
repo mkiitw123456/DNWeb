@@ -4,6 +4,12 @@ const rootCertificate = '-----BEGIN CERTIFICATE-----\nMIIDxDCCAqygAwIBAgIUbLxMod
 
 export const usePostgres = () => Boolean(process.env.DDSTAR_DATABASE_URL);
 let pool;
+export function plazaConnection() {
+  const url=new URL(process.env.DDSTAR_DATABASE_URL);
+  return new pg.Client({host:url.hostname,port:5432,user:decodeURIComponent(url.username),
+    password:decodeURIComponent(url.password),database:"postgres",ssl:{ca:rootCertificate,rejectUnauthorized:true},
+    connectionTimeoutMillis:6000,query_timeout:5000,keepAlive:true});
+}
 function connection() {
   if (!pool) {
     const url = new URL(process.env.DDSTAR_DATABASE_URL);

@@ -19,11 +19,13 @@
     "firebase-admin": "latest",
     "lucide-react": "latest",
     "pg": "^8.23.1",
+    "phaser": "^3.90.0",
     "pngjs": "^7.0.0",
     "react": "latest",
     "react-dom": "latest",
     "three": "^0.187.0",
-    "vite": "latest"
+    "vite": "latest",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@playwright/test": "latest",
