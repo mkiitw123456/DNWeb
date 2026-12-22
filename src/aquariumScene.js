@@ -391,19 +391,70 @@ function mossyArch(buf, x, z, rng) {
   }
 }
 
-// Draw into the static depth buffer so fish can pass in front of or behind the tree.
+// Sweep a rounded snow cap along the actual glass, including the short ends.
+function snowRim(buf, length, side, end) {
+  const steps = Math.ceil(length / 3);
+  const phase = side * 2.3 + (end ? 1 : 0);
+  const shades = [0x94b8d4, 0xc8e4fa, 0xf2fbff, 0xffffff, 0xe5f5ff, 0xbdddf5, 0x94b8d4];
+  let last;
+  for (let i = 0; i <= steps; i++) {
+    const u = i * length / steps;
+    const x = u - length / 2;
+    const mound = 0.5 + 0.28 * Math.sin(u * .058 + phase)
+      + .15 * Math.sin(u * .139) + .07 * Math.cos(u * .28 + phase);
+    const h = 1.1 + mound ** 2 * 7;
+    const lip = 1.3 + 2 * mound + 3 * Math.max(0, Math.sin(u * .16 + phase + Math.cos(u * .079))) ** 8;
+    const r = 1.5 + 2.6 * mound;
+    const row = [[-.5,-lip],[-1,-lip*.55],[-1,h*.38],[-.62,h*.86],
+      [0,h],[.68,h*.81],[1,h*.17],[.75,-lip]].map(([offset, height]) =>
+      end ? [side * (tankHalfLength + offset*r), 99 + height, x]
+          : [x, 99 + height, side * (42 + offset*r)]);
+    if (last) {
+      for (let j = 0; j < shades.length; j++)
+        face(buf, shades[j], [last[j], row[j], row[j+1], last[j+1]]);
+    }
+    last = row;
+  }
+}
+
+// Overlapping drifts sink into the dark substrate at the edges of each patch.
+function snowBed(buf) {
+  const drifts = [
+    [-182, -13, 63, 46, 6], [-128, 17, 70, 39, 5], [-93, 35, 62, 16, 4],
+    [-45, -21, 54, 30, 4], [7, 29, 39, 16, 3], [64, -24, 48, 28, 4],
+    [124, 22, 65, 28, 5], [182, 5, 53, 40, 7], [217, -31, 35, 30, 4],
+  ];
+  let last;
+  for (let z = -42; z <= 42; z += 6) {
+    const row = [];
+    for (let x = -tankHalfLength; x <= tankHalfLength; x += 5) {
+      let h = 0;
+      for (const [cx, cz, w, d, peak] of drifts) {
+        const distance = ((x-cx)/w)**2 + ((z-cz)/d)**2;
+        h += peak * smooth(1 - distance);
+      }
+      const ripple = .4 * Math.sin(x*.14 + z*.16) + .3 * Math.cos(z*.25 - x*.21);
+      const edge = Math.min(tankHalfLength - Math.abs(x), 42 - Math.abs(z));
+      row.push([x, .24 + (h + ripple) * smooth(edge / 10), z]);
+    }
+    if (last) {
+      for (let i = 1; i < row.length; i++) {
+        const a = last[i-1], b = last[i], c = row[i], d = row[i-1];
+        if (Math.max(a[1], b[1], c[1], d[1]) < 1) continue;
+        const slope = (a[1] + b[1] - c[1] - d[1]) / 12;
+        const light = Math.min(1, .89 + (a[1]+c[1])*.012 - slope*.32);
+        face(buf, 0xe8f8ff, [a,b,c,d], light);
+      }
+    }
+    last = row;
+  }
+}
+
 function winterReef(buf) {
-  const rng=noise(12025)
-  for(const side of [-1,1]){
-    for(let x=-218;x<225;x+=14){
-      const z=side*(36+rng()*3)
-      const h=2+Math.pow(Math.sin(x*.038),2)*3
-      rock(buf,x,1,z,9,h,0xbbdcf0,rng)
-    }
-    for(let x=-230;x<230;x+=10){
-      const a=99.3+Math.sin(x*.07)*.6, z=42*side
-      face(buf,0xe4f6ff,[[x,a,z],[x+10,99.3+Math.sin((x+10)*.07)*.6,z],[x+10,98-rng(),z],[x,97-rng(),z]])
-    }
+  snowBed(buf);
+  for (const side of [-1, 1]) {
+    snowRim(buf, tankHalfLength * 2, side, false);
+    snowRim(buf, 84, side, true);
   }
   const x=-113,z=5
   branch(buf,[x,1,z],[x,22,z],4,3)

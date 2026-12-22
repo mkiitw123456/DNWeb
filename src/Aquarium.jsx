@@ -407,7 +407,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
       </div>
       <div ref={sceneNode} className="aquarium-stage">
         {tank ? <AquariumScene winter={winter} total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
-        {winter && <div aria-hidden="true" className="winter-snow" />}
+        {winter && !tank && <div aria-hidden="true" className="winter-snow" />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />
           {tank ? fishCount : constellation?.litCount ?? 0}
