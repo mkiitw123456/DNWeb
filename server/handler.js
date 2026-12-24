@@ -25,7 +25,7 @@ import { category, withMeter, enqueue, readTraffic } from "./traffic.js";
 import { waitUntil } from "@vercel/functions";
 import { activityAction, activityView } from "./activities.js";
 import { emojiNamePattern, fetchGuildEmojis } from "./emojis.js";
-import { audit, dividendView, resetRunPreview } from "./scheduling.js";
+import { audit, dividendView, raidView, resetRunPreview } from "./scheduling.js";
 import { collectionDelivery } from "./collection-notices.js";
 import { claimDeliveries, sendClaimedDeliveries, sendDiscordDM } from "./deliveries.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -186,7 +186,7 @@ function discordLinkCode(userId, discordId, at) {
 }
 
 const limitedMemberActions = new Set([
-  "raid.save", "raid.seat",
+  "raid.save", "raid.seat", "raid.transfer", "raid.reschedule",
   "temporaryParty.schedule.state", "temporaryParty.schedule",
   "character.save", "character.delete", "character.quickSave", "character.gear",
   "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",
@@ -678,6 +678,11 @@ async function dispatch(req,res,meter) {
           .map((e) => e.id);
         if (type === "delivery.retry") eventIds.push(payload.id);
         const jobs = claimDeliveries(s, eventIds);
+        if (type === "raid.transfer" || type === "raid.reschedule") {
+          const changed = type === "raid.transfer" ? [payload.fromId, payload.id] : [payload.id];
+          const raidPatches = changed.map(id => raidView(s, s.raids.find(r => r.id === id), actor.admin));
+          return { state: {raidPatches}, user: {...u}, jobs };
+        }
         if (!s.users.some((x) => x.id === u.id))
           return { state: null, user: null, jobs };
         // Full transactions (including profession changes) must acknowledge

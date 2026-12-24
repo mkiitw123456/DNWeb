@@ -371,8 +371,11 @@ export default function App() {
         setData((current) => {
           if (next?.memberPlayTimesPatch) return current;
           if (next?.profilePatch) return current && {...current,me:{...current.me,...next.profilePatch}};
-          if (next?.raidPatch) return current && {...current, raids:current.raids.map(r =>
-            r.id === next.raidPatch.id && r.revision <= next.raidPatch.revision ? next.raidPatch : r)};
+          if (next?.raidPatches || next?.raidPatch) {
+            const patches = next.raidPatches ?? [next.raidPatch];
+            return current && {...current, raids:current.raids.map(r =>
+              patches.find(patch => patch.id === r.id && r.revision <= patch.revision) ?? r)};
+          }
           if (next?.seatPatch) return current && applySeatPatch(current, next.seatPatch);
           if (next?.characterPatch) return current && applyCharacterPatch(current, next.characterPatch);
           if (
@@ -390,7 +393,7 @@ export default function App() {
     } catch (e) {
       if (authVersion.current !== version) return false;
       if (e.status === 401) invalidate(version);
-      reconcile = !auth && (!e.status || e.status >= 500 || (type === "raid.seat" && e.status === 409));
+      reconcile = !auth && (!e.status || e.status >= 500 || (type.startsWith("raid.") && [403,404,409].includes(e.status)));
       if (auth) setError(e.message);
       else notify(e.message, "error");
       return false;

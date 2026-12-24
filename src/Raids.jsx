@@ -3,7 +3,7 @@ import { calendarRaidWeek, defaultRaidTime, unplayedRoster, weekLabel } from "./
 import useSubmitDialog from "./useSubmitDialog.js";
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
-import { CalendarDays, Check, Plus, Search, X } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, CalendarDays, Check, Plus, Search, X } from "lucide-react";
 import { Heading, Button, Field, Modal, Empty } from "./ui.jsx";
 import {
   taipeiDay,
@@ -12,7 +12,9 @@ import {
   periods,
   raidWeekStart,
   raidCalendarDays,
+  isRaidLeader,
   mine,
+  sameRaidPeriod,
   searchRoster,
   raidAvailability,
   raidComposition,
@@ -54,6 +56,101 @@ function seatAvailability(character, slots, index, runs) {
   const reason = raidRoleChangeError(slots,index,character);
   return reason ? {remaining:0,reservedBy:reason} : runs;
 }
+const raidTime = raid => taipeiDay(raid.startsAt) + " " + taipeiTime(raid.startsAt);
+
+function TimeDialog({ raid, current, onClose, onSave }) {
+  const [value, setValue] = useState(dateInput(raid.startsAt));
+  const next = Date.parse(value + ":00+08:00");
+  const stale = !current || current.revision !== raid.revision;
+  return <Modal title="修改出團時間" onClose={onClose}>
+    <form onSubmit={e => {
+      e.preventDefault();
+      if (!stale && next > Date.now() && next !== raid.startsAt) onSave(next);
+    }}>
+      <p className="raid-change-summary">{raid.dungeonName} · 原定 {raidTime(raid)}</p>
+      <Field label="新出團日期與時間（台灣）" type="datetime-local" required
+        min={dateInput(Date.now()+60000)} value={value} onChange={e => setValue(e.target.value)} />
+      <RaidWeekHint startsAt={next} now={Date.now()} />
+      {stale ? <p className="error">排班已更新，請關閉後重新確認。</p> :
+        <p className="hint">保留副本和名單，原出席確認會失效。請管理員重新發送預告，讓團員確認新時間。</p>}
+      <div className="form-actions">
+        <Button type="button" onClick={onClose}>取消</Button>
+        <Button primary disabled={stale || !(next > Date.now()) || next === raid.startsAt}>儲存時間</Button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+function TransferDialog({ target, options, raids, onClose, onConfirm }) {
+  const [choice, setChoice] = useState(options.find(o => !o.reason)?.from.id);
+  const selected = options.find(o => o.from.id === choice);
+  const current = raid => raids.some(r => r.id === raid.id && r.revision === raid.revision &&
+    !r.savingSeats && !r.settledAt && r.startsAt > Date.now());
+  const stale = !current(target) || (selected && !current(selected.from));
+  return <Modal title="確認換車" onClose={onClose}>
+    <div className="raid-move">
+      <strong>原隊伍{options.length > 1 && " · 請選擇要轉出的角色和場次"}</strong>
+      {options.map(({ from, character, reason }) =>
+        <label key={from.id} className="raid-move-source" data-selected={choice === from.id}>
+          {options.length > 1 && <input type="radio" name="source" value={from.id}
+            checked={choice === from.id} disabled={!!reason} onChange={() => setChoice(from.id)} />}
+          <span><b>{character.name}</b> · {raidTime(from)}
+            {reason && <small className="error">{reason}</small>}
+          </span>
+        </label>
+      )}
+      <strong>換到</strong>
+      <div className="raid-move-target">{target.dungeonName} · {raidTime(target)}</div>
+    </div>
+    {stale ? <p className="error">隊伍已變動，請關閉後重新確認。</p> :
+      <p className="hint">換車成功才會釋出原座位。若新隊伍額滿或不符合限制，仍會留在原隊伍。</p>}
+    <div className="form-actions">
+      <Button onClick={onClose}>取消</Button>
+      <Button primary disabled={!selected || stale} onClick={() => onConfirm(selected)}>確認換車</Button>
+    </div>
+  </Modal>;
+}
+
+function transferOptions(raids, target, own, dungeon, now) {
+  if (!target.slots.includes(null)) return [];
+  const options = [];
+  for (const from of raids) {
+    if (from.id === target.id || from.startsAt <= now || from.settledAt || from.savingSeats ||
+        !sameRaidPeriod(from, target)) continue;
+    const character = own.find(c => from.slots.some(s => s && !s.guest &&
+      s.characterId === c.id && s.ownerId === c.ownerId));
+    if (!character || isRaidLeader(from.slots, character.ownerId)) continue;
+    const runs = seatAvailability(character, target.slots, target.slots.indexOf(null),
+      raidAvailability(character, dungeon, target.startsAt, raids, from.id));
+    options.push({from, character, reason:runs.remaining ? "" : runs.reservedBy || "場次已用完"});
+  }
+  return options;
+}
+
+function RaidRecruit({ raid, raids, now, data, own, onJoin, onTransfer, onTime, onLeave, pending }) {
+  if (raid.settledAt || raid.startsAt <= now) return null;
+  const disabled = pending || !!raid.savingSeats;
+  if (isRaidLeader(raid.slots, data.me.id)) {
+    return <div className="raid-recruit">
+      <Button disabled={disabled} onClick={onTime}><CalendarClock size={16} />修改時間</Button>
+    </div>;
+  }
+  if (mine(raid, data.me.id)) {
+    return <div className="raid-recruit"><Button disabled={disabled} onClick={onLeave}>退出隊伍</Button></div>;
+  }
+  const dungeon = data.dungeons.find(d => d.id === raid.dungeonId);
+  const options = transferOptions(raids, raid, own, dungeon, now);
+  const canJoin = !options.length || own.some(c =>
+    raidAvailability(c, dungeon, raid.startsAt, raids, raid.id).remaining);
+  return <div className="raid-recruit">
+    {options.length > 0 && <Button primary disabled={disabled} onClick={() => onTransfer(options)}>
+      <ArrowRightLeft size={16} />換到此隊
+    </Button>}
+    {canJoin && <Button primary={!options.length} disabled={disabled || !raid.slots.includes(null)}
+      onClick={onJoin}>{raid.slots.includes(null) ? "加入隊伍" : "已滿團"}</Button>}
+  </div>;
+}
+
 function memberHint(member, scheduleHint) {
   const note = member?.note?.trim();
   return [note && `角色備註：${note}`, scheduleHint].filter(Boolean).join("\n") || undefined;
@@ -253,6 +350,9 @@ function UnplayedPlayers({data, guildOwners, raids, today, selectedDay, onClose}
 export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
   const [includeAll,setIncludeAll] = useState(false);
   const [joining,setJoining] = useState(null);
+  const [timeEdit, setTimeEdit] = useState(null);
+  const [transfer, setTransfer] = useState(null);
+  const [changing, setChanging] = useState(false);
   const own = (state.selfRoster ?? state.characters ?? []).filter(c => c.ownerId === state.me.id);
   const data = {...state, dungeons:raidDungeons(state.dungeons), roster:[...(state.me.admin ? state.roster || [] : own),
     ...(state.me.admin && includeAll ? state.otherRoster || [] : []), ...(state.raidGuests || []).map(g => ({...g, guest:true, ownerId:g.id}))]};
@@ -347,6 +447,22 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const tanks = own.filter(c => c.professionId === "paladin");
   const remaining = (c) => availability(c).remaining;
   const joinRaid = joining && raids.find(r => r.id === joining.id);
+  async function saveChange(type, payload, day) {
+    if (changing) return;
+    setChanging(true);
+    setTimeEdit(null);
+    setTransfer(null);
+    try {
+      const saved = await mutate(type, payload, type === "raid.transfer" ? "已換到新隊伍" : "已更新出團時間");
+      if (saved) {
+        setScope("all");
+        setSelectedDay(taipeiDay(day));
+        setVisitId(payload.id);
+      }
+    } finally {
+      setChanging(false);
+    }
+  }
   const changeSeat = (r,characterId,index) => mutate("raid.seat", {
     id:r.id, startsAt:r.startsAt, dungeonId:r.dungeonId, revision:r.revision,
     selfService:true, characterId, index,
@@ -541,13 +657,13 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 </small>
                 {!r.settledAt && <RoleHint slots={r.slots} />}
               </header>
-              {!r.settledAt && r.startsAt > today && r.slots[0]?.ownerId !== data.me.id && <div className="raid-recruit">
-                {!mine(r,data.me.id) ? <Button primary disabled={!r.slots.includes(null) || !!r.savingSeats}
-                  onClick={()=>setJoining(r)}>{r.slots.includes(null) ? "加入隊伍" : "已滿團"}</Button>
-                  : <Button disabled={!!r.savingSeats} onClick={async()=>{
-                    if(await ask("確定要退出這一團嗎？")) await changeSeat(r,null,r.slots.findIndex(x=>x?.ownerId===data.me.id));
-                  }}>退出隊伍</Button>}
-              </div>}
+              <RaidRecruit raid={r} raids={raids} now={today} data={data} own={own} pending={changing}
+                onTime={() => setTimeEdit(r)} onJoin={() => setJoining(r)}
+                onTransfer={options => setTransfer({target:r, options})}
+                onLeave={async () => {
+                  if (await ask("確定要退出這一團嗎？"))
+                    await changeSeat(r, null, r.slots.findIndex(x => x?.ownerId === data.me.id));
+                }} />
               <ol className="raid-slots">
                 {r.slots.map((slot, i) => (
                   <li
@@ -735,6 +851,16 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           }
         />
       )}
+      {timeEdit && <TimeDialog raid={timeEdit} current={raids.find(r => r.id === timeEdit.id)}
+        onClose={() => setTimeEdit(null)} onSave={next => saveChange("raid.reschedule", {
+          id:timeEdit.id, revision:timeEdit.revision, startsAt:new Date(next).toISOString(),
+        }, next)} />}
+      {transfer && <TransferDialog {...transfer} raids={raids} onClose={() => setTransfer(null)}
+        onConfirm={({from, character}) => {
+          const {id, revision, startsAt, dungeonId} = transfer.target;
+          saveChange("raid.transfer", {id, revision, startsAt, dungeonId, characterId:character.id,
+            fromId:from.id, fromRevision:from.revision}, startsAt);
+        }} />}
       {joinRaid && <Modal title={"加入隊伍 · "+joinRaid.dungeonName} onClose={()=>setJoining(null)}>
         <p>{taipeiDay(joinRaid.startsAt)} · {taipeiTime(joinRaid.startsAt)}　選擇自己的角色</p>
         <RaidWeekHint startsAt={joinRaid.startsAt} now={today} />

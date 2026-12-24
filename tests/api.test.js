@@ -4,6 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { initialState, register } from "../server/domain.js";
+import { periods, raidWeekStart } from "../shared/scheduling.js";
 import { randomUUID, createHmac } from "node:crypto";
 import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -601,6 +602,68 @@ test("concurrent self-service joins allocate different seats and notify other vi
   assert.deepEqual(results.map(r=>r.status),[200,200]);
   const saved=(await call("state",{},tank.cookie)).data.raids.find(r=>r.id===raid.id);
   assert.deepEqual(saved.slots.filter(Boolean).map(x=>x.characterId).sort(),members.map(x=>x.id).sort());
+});
+
+test("a non-admin paladin reschedules and competing transfers keep the losing member's original seat", async () => {
+  const admin = await call("login", { username: "MrAirWolf", password: "test-password" });
+  async function ok(type, payload, cookie = admin.cookie) {
+    const { status, data } = await call(type, payload, cookie);
+    assert.equal(status, 200, type + ": " + data.error);
+    return data;
+  }
+  async function member(username, professionId) {
+    const credentials = { username, password: "test" };
+    await ok("user.save", credentials);
+    const { cookie, data } = await call("login", credentials);
+    assert.equal(data.me.admin, false);
+    assert.equal(data.raidOnly, true);
+    const character = await ok("character.save", { name: username, professionId }, cookie);
+    return { cookie, characterId: character.savedRecordId };
+  }
+  const a = await member("TransferA", "priest");
+  const b = await member("TransferB", "paladin");
+  const c = await member("TransferC", "priest");
+  const dungeonId = (await ok("dungeon.save", { name: "硬核", max: 1 })).savedRecordId;
+  const start = raidWeekStart(periods().week + 1);
+  const time = hour => new Date(start + hour * 3600000).toISOString();
+  const guests = [];
+  for (let i = 0; i < 6; i++) {
+    const data = await ok("raid.guestAdd", { name: "Guest" + i, professionId: i ? "hunter" : "mercenary" });
+    guests.push(data.raidGuests.at(-1).id);
+  }
+  for (const [hour, seats] of [[1, [a.characterId]], [2, [...guests, b.characterId]], [3, [c.characterId]]]) {
+    await ok("raid.save", {
+      startsAt: time(hour), dungeonId, includeAll: true, slots: seats.concat(Array(8 - seats.length).fill(null)),
+    });
+  }
+  const readRaids = async cookie => (await ok("state", {}, cookie)).raids.filter(r => r.dungeonId === dungeonId);
+  const find = (raids, player) => raids.find(r => r.slots.some(s => s?.characterId === player.characterId));
+  const target = find(await readRaids(b.cookie), b);
+  const updated = await ok("raid.reschedule", { id: target.id, revision: target.revision, startsAt: time(4) }, b.cookie);
+  const before = await readRaids(a.cookie);
+  const { id, revision, startsAt } = find(before, b);
+  assert.equal(startsAt, Date.parse(time(4)));
+  assert.deepEqual(updated.raidPatches, [find(before, b)]);
+  const candidates = [a, c];
+  const results = await Promise.all(candidates.map(player => {
+    const from = find(before, player);
+    return call("raid.transfer", {
+      id, revision, startsAt, dungeonId, characterId: player.characterId, fromId: from.id, fromRevision: from.revision,
+    }, player.cookie);
+  }));
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  for (const [i, player] of candidates.entries()) {
+    const saved = await readRaids(player.cookie);
+    assert.equal(find(saved, b).slots.filter(Boolean).length, 8);
+    const occupied = saved.filter(r => r.slots.some(s => s?.characterId === player.characterId));
+    const source = find(before, player);
+    if (results[i].status === 200) {
+      assert.deepEqual(occupied.map(r => r.id), [id]);
+      const patches = results[i].data.raidPatches;
+      assert.deepEqual(patches.find(r => r.id === id), find(saved, b));
+      assert.deepEqual(patches.find(r => r.id === source.id), saved.find(r => r.id === source.id));
+    } else assert.deepEqual(occupied, [source]);
+  }
 });
 
 test("account cleanup backs up full data, promotes existing successor and signs out removed administrator", async () => {

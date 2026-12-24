@@ -2,7 +2,7 @@ import { fullLegend } from "../shared/gear.js";
 import { createHash } from "node:crypto";
 import { splitGold } from "../shared/dividends.js";
 import { fail, id, text, reviewStatus } from "./domain.js";
-import { periods, raidAvailability, raidRoleChangeError, raidRosterError, remainingRaidRuns } from "../shared/scheduling.js";
+import { isRaidLeader, periods, raidAvailability, raidRoleChangeError, raidRosterError, remainingRaidRuns, sameRaidPeriod } from "../shared/scheduling.js";
 export function isOwner(s, u) {
   return !!u.admin && s.adminOwnerId === u.id;
 }
@@ -102,6 +102,34 @@ function dividendAction(s, u, type, p, now) {
   return true;
 }
 
+// Stage both seat changes on copies inside the same transaction. A failed
+// check on either roster leaves both originals and their RSVP keys intact.
+function transferSeat(s, u, p, now) {
+  const from = s.raids.find(r => r.id === p.fromId);
+  const to = s.raids.find(r => r.id === p.id);
+  if (!from || !to || from === to || !sameRaidPeriod(from, to))
+    fail("只能換到同一週、同一副本的其他隊伍", 409);
+  if (from.revision !== p.fromRevision || to.revision !== p.revision)
+    fail("隊伍已更新，請重新確認兩團的時間和名單", 409);
+  const index = from.slots.findIndex(slot => slot && !slot.guest &&
+    slot.ownerId === u.id && slot.characterId === p.characterId);
+  if (index < 0) fail("只能換自己已報名的角色", 403);
+
+  const source = structuredClone(from), target = structuredClone(to);
+  const staged = {...s, raids:s.raids.map(r => r === from ? source : r === to ? target : r)};
+  schedulingAction(staged, u, "raid.seat", {
+    selfService:true, id:from.id, revision:from.revision, startsAt:from.startsAt,
+    dungeonId:from.dungeonId, index, characterId:null,
+  }, now);
+  schedulingAction(staged, u, "raid.seat", {
+    selfService:true, id:to.id, revision:to.revision, startsAt:p.startsAt,
+    dungeonId:p.dungeonId, characterId:p.characterId,
+  }, now);
+  Object.assign(from, source);
+  Object.assign(to, target);
+  return true;
+}
+
 export function schedulingAction(s, u, type, p, now) {
   if (
     !["dividend.sell", "dividend.retry", "dungeon.resetRuns"].includes(type) &&
@@ -110,8 +138,10 @@ export function schedulingAction(s, u, type, p, now) {
     !["user.role", "discordSettings.save", "delivery.retry"].includes(type)
   )
     return false;
+  if (type === "raid.transfer") return transferSeat(s, u, p, now);
+  const rescheduling = type === "raid.reschedule";
   const selfSeat = type === "raid.seat" && p.selfService === true;
-  if (!u.admin && !selfSeat) {
+  if (!u.admin && !selfSeat && !rescheduling) {
     const leader = type === "raid.save" && !p.id && Array.isArray(p.slots) &&
       s.characters.find(c => c.id === p.slots[0] && c.ownerId === u.id);
     if (!leader || leader.professionId !== "paladin" || p.slots.slice(1).some(id => id !== null))
@@ -200,12 +230,23 @@ export function schedulingAction(s, u, type, p, now) {
   }
   const old = p.id ? s.raids.find((r) => r.id === p.id) : null;
   if (p.id && !old) fail("找不到出團排班", 404);
+  if (rescheduling) {
+    if (!old || !isRaidLeader(raidView(s, old).slots, u.id))
+      fail("只有本團帶隊的賢者可以修改時間", 403);
+    if (old.startsAt <= now) fail("已開團，不能再修改時間", 409);
+    // Only the timestamp comes from the leader. Revalidate the stored roster
+    // against the new week's reservations exactly as for an admin edit.
+    p = {id:old.id, revision:p.revision, startsAt:p.startsAt, dungeonId:old.dungeonId,
+      slots:old.slots.map(slot => slot?.characterId ?? null)};
+  }
   if (selfSeat) {
     if (!old || old.startsAt !== p.startsAt || old.dungeonId !== p.dungeonId || old.startsAt <= now)
       fail("出團時間或副本已變更，或已開團",409);
     if (p.characterId === null) {
-      if (!Number.isInteger(p.index) || old.slots[p.index]?.ownerId !== u.id || p.index === 0)
+      if (!Number.isInteger(p.index) || old.slots[p.index]?.ownerId !== u.id)
         fail("無法退出此席位，請聯絡管理員",403);
+      if (isRaidLeader(raidView(s, old).slots, u.id))
+        fail("帶隊賢者無法自行退出或換車，請聯絡管理員",403);
     } else {
       if (!s.characters.some(c => c.id === p.characterId && c.ownerId === u.id))
         fail("只能選擇自己的角色",403);
@@ -317,8 +358,10 @@ export function schedulingAction(s, u, type, p, now) {
     old.notification = "unsent";
     return true;
   }
-  if (type === "raid.save") {
+  if (type === "raid.save" || rescheduling) {
     const startsAt = Date.parse(p.startsAt);
+    if (rescheduling && (typeof p.startsAt !== "string" || startsAt <= now || startsAt === old.startsAt))
+      fail("請選擇新的未來出團時間");
     if (
       !Number.isFinite(startsAt) ||
       startsAt < now - 60000 ||
@@ -389,6 +432,16 @@ export function schedulingAction(s, u, type, p, now) {
       updatedAt: now,
       notification: "unsent",
     };
+    if (old && old.startsAt !== startsAt) {
+      // Ignore historical DM receipts for the old time, including legacy
+      // notifications without interactive RSVP keys. Only admins send previews.
+      old.invitedOwners = [...owners];
+      delete old.previewReport;
+      delete old.notificationEventId;
+      delete old.notifiedAt;
+      delete old.notificationAt;
+      delete old.joinNow;
+    }
     if (old?.declines) old.declines = old.declines.filter(d => !owners.has(d.ownerId));
     if (old) Object.assign(old, raid);
     else s.raids.push(raid);
@@ -568,6 +621,8 @@ export function audit(s, u, type, p, now = Date.now()) {
     "dividend.retry": "重送分紅通知",
     "raid.settle": "結算出團場次",
     "raid.seat": "調整出團成員",
+    "raid.reschedule": "修改出團時間",
+    "raid.transfer": "出團換車",
     "raid.delete": "刪除出團排班",
     "raid.notify": "發送出團通知",
     "user.role": "調整管理員權限",

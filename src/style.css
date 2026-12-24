@@ -2351,4 +2351,19 @@ dialog.member-schedule { width:min(610px,94vw); }
 .schedule-days time { font-size:18px; font-variant-numeric:tabular-nums; color:var(--accent); }
 .schedule-days button span { display:grid; gap:4px; overflow-wrap:anywhere; white-space:normal; }
 
-.raid-recruit {display:flex;justify-content:flex-end;margin:.7rem 0}
+.raids-page .raid-slots .raid-member {grid-template-columns:auto minmax(0,1fr)}
+.raids-page .raid-slots .raid-member > small {grid-column:1/-1;grid-row:2;margin:0}
+.raid-recruit {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:.7rem 22px 0}
+.raid-change-summary {color:var(--muted);font-variant-numeric:tabular-nums}
+.raid-move {display:grid;gap:8px;font-variant-numeric:tabular-nums}
+.raid-move > strong {font-size:.84rem;color:var(--muted)}
+.raid-move > strong:not(:first-child) {margin-top:8px}
+.raid-move-source,.raid-move-target {
+  display:flex;align-items:center;gap:10px;padding:12px 14px;
+  overflow-wrap:anywhere;border:1px solid var(--border);border-radius:9px
+}
+.raid-move-source:has(input:enabled) {cursor:pointer}
+.raid-move-source[data-selected=true] {border-color:var(--accent)}
+.raid-move-source input {width:16px;height:16px;flex:none;accent-color:var(--accent)}
+.raid-move-source small {display:block;margin:5px 0 0}
+.raid-move-target {background:var(--accent-soft);font-weight:600}

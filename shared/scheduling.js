@@ -20,6 +20,15 @@ export function raidCalendarDays(now = Date.now()) {
 export const mine = (raid, userId) =>
   raid.slots.some((x) => x?.ownerId === userId);
 
+// Administrators can put the tank in any seat. An empty first seat or a
+// temporary guest must never confer scheduling privileges.
+export const isRaidLeader = (slots, userId) =>
+  slots.some(slot => slot && !slot.guest && !slot.unavailable &&
+    slot.ownerId === userId && slot.professionId === "paladin");
+
+export const sameRaidPeriod = (a, b) =>
+  a.dungeonId === b.dungeonId && periods(a.startsAt).week === periods(b.startsAt).week;
+
 // Prefer the configured hardcore nest when scheduling, without changing the
 // order saved in the dungeon editor or the dungeon of an existing raid.
 export function raidDungeons(dungeons) {
