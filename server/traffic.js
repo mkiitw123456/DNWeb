@@ -8,11 +8,16 @@ const features = {
   "star.exchange":"星塵兌換", "activity.submit":"冒險與抽籤", "traffic.state":"流量分析",
   engagement:"活躍度", character:"角色資訊", raid:"排班", temporaryParty:"臨時隊伍",
   competition:"比賽", accountReviews:"帳號審核", voice:"Discord 統計", activity:"活動管理",
-  discord:"Discord", profile:"個人設定", user:"會員管理"
+  discord:"Discord", profile:"個人設定", user:"會員管理", raffle:"抽獎專區"
 };
 export function category(type, payload, bootstrap) {
   if (type === "state" && bootstrap) return "開站載入";
   if (type === "guildPanel.state") return payload?.page === "raids" ? "排班" : "角色資訊";
+  if (type === "raffle.state" && typeof payload?.revision === "string") {
+    if (payload.revision.startsWith("won:")) return "抽獎開獎後";
+    if (payload.revision.startsWith("closed:")) return "抽獎已結束";
+    return "抽獎等待";
+  }
   for (const key of [type,String(type).split(".")[0]])
     if (Object.hasOwn(features,key)) return features[key];
   return "其他操作";

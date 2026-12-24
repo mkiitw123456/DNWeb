@@ -103,7 +103,7 @@ export default function Admin({
   const editorType = tab === "users" ? "user.save" : "dungeon.save";
   const { editing, setEditing, openEditor, saveEditor } = useRecordEditor(editorType);
   useEffect(() => {
-    if (!activity && (tab === "activities" || tab === "quiz"))
+    if (!activity?.adminConfig && (tab === "activities" || tab === "quiz"))
       refreshActivity().catch((e) => {
         setActivityError(e.message);
         if (e.status === 401) onUnauthorized();

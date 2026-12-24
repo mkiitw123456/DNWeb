@@ -329,6 +329,9 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
   const tank = scene === "aquarium", sky = scene === "sky";
   const motionName = tank ? "魚群" : "星空";
   const { playing, toggle } = useSceneMotion(`ddstar-${scene}-motion`, !tank);
+  // A dialog covers the canvas without moving it outside the viewport.
+  // Suspend just the background renderer, keeping playback preferences intact.
+  const animateScene = playing && !reveal && !starGuideOpen && !guideOpen;
   const Icon = tank ? Fish : Stars;
   const catchOfDay = fishById.get(aquarium.todayFish);
   const drawing = busy || drawBusy || !!reveal;
@@ -406,7 +409,7 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
         </div>}
       </div>
       <div ref={sceneNode} className="aquarium-stage">
-        {tank ? <AquariumScene winter={winter} total={totalCheckIns} capacity={capacity} day={day} playing={playing} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={playing} constellations={sky ? constellation?.entries : null} />}
+        {tank ? <AquariumScene winter={winter} total={totalCheckIns} capacity={capacity} day={day} playing={animateScene} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={animateScene} constellations={sky ? constellation?.entries : null} />}
         {winter && !tank && <div aria-hidden="true" className="winter-snow" />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />

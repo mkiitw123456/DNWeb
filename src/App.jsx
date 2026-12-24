@@ -1,3 +1,5 @@
+import PageBoundary from "./PageBoundary.jsx";
+import { brandLogo } from "./brandAssets.js";
 import { watchRaids } from "./watchRaids.js";
 import {WinterTrim} from "./Winter.jsx";
 import { FpsBadge } from "./Performance.jsx";
@@ -43,20 +45,21 @@ const Casino = lazy(() => import("./Casino.jsx"));
 const Racecourse = lazy(() => import("./Racecourse.jsx"));
 function preloadablePage(load) {
   let ready;
-  const Fallback = lazy(load);
+  let Fallback = lazy(load);
   function Page(props) {
     const Component = ready || Fallback;
     return <Component {...props} />;
   }
+  Page.resetModule = () => { ready = undefined; Fallback = lazy(load); };
   Page.preload = async () => { ready = (await load()).default; };
   return Page;
 }
 const Characters = preloadablePage(() => import("./Characters.jsx"));
 const Admin = preloadablePage(() => import("./Admin.jsx"));
-const Dividends = lazy(() => import("./Dividends.jsx"));
+const Dividends = preloadablePage(() => import("./Dividends.jsx"));
 const Raids = preloadablePage(() => import("./Raids.jsx"));
 const Raffle = preloadablePage(() => import("./Raffle.jsx"));
-const pageModules = {raffle:Raffle.preload, characters: Characters.preload, raids: Raids.preload};
+const pages = {raffle:Raffle, characters:Characters, raids:Raids, admin:Admin, dividends:Dividends};
 import Lobby from "./Lobby.jsx";
 
 function duplicateWrite(pending, type, payload) {
@@ -123,6 +126,12 @@ export default function App() {
   const lock = useRef(false);
   const revision = useRef(0);
   const refreshShell = useRef(null);
+  const currentPage = useRef(page);
+  currentPage.current = page;
+  const latestData = useRef(null);
+  latestData.current = data;
+  const needsPanel = data?.compact && (page === "admin" ||
+    (["characters","raids"].includes(page) && !data.loadedPanels?.[page]));
   const panelScope = useRef(null);
   panelScope.current = data?.storage === "Supabase" && (page === "raids" || (!data.raidOnly && page === "characters"))
     ? {page, memberId:data.me.id, admin:!!data.me.admin} : null;
@@ -162,6 +171,7 @@ export default function App() {
     enqueueWrite,
     {
       memberCharacterSaved,
+      ask: (...args) => ask(...args),
       memberId: data?.me.id,
       isCurrent: () => authVersion.current === generation,
       onUnauthorized,
@@ -188,7 +198,7 @@ export default function App() {
   const request = apiRequest;
   useEffect(() => {
     let live = true;
-    const refresh = (initial = false, scope = panelScope.current) => {
+    const refresh = (initial = false, scope = panelScope.current, raidId = null, light = false) => {
       if (
         lock.current ||
         writes.current.length ||
@@ -198,12 +208,29 @@ export default function App() {
         return;
       const current = ++revision.current;
       const expected = authVersion.current;
-      return (initial === true ? initialSession : scope ? request("guildPanel.state",{page:scope.page}) : request("state"))
+      const oneRaid = scope?.page === "raids" && raidId &&
+        latestData.current?.raids?.some(r=>r.id === raidId) ? raidId : undefined;
+      return (initial === true ? initialSession : scope
+        ? request("guildPanel.state",{page:scope.page,raidId:oneRaid})
+        : request("state",light ? {lobby:true} : {}))
         .then((d) => {
           if (live && current === revision.current) {
+            if (d?.raidPatch) {
+              if (d.memberId !== scope.memberId || d.admin !== scope.admin ||
+                  !!d.limited !== !!latestData.current?.raidOnly) return refresh(false,null);
+              setData(previous => previous?.me.id !== d.memberId ? previous : {
+                ...previous, raids:previous.raids.map(r=>r.id === d.raidPatch.id &&
+                  r.revision <= d.raidPatch.revision ? d.raidPatch : r)
+              });
+              return;
+            }
             if (d?.panel) {
-              if (d.memberId !== scope.memberId || d.admin !== scope.admin) return refresh(false,null);
-              setData(previous => previous?.me.id === d.memberId ? {...previous,...d.panel,me:{...previous.me,...d.profilePatch}} : previous);
+              if (d.memberId !== scope.memberId || d.admin !== scope.admin ||
+                  !!d.limited !== !!latestData.current?.raidOnly) return refresh(false,null);
+              setData(previous => previous?.me.id === d.memberId ? {
+                ...previous,...d.panel,me:{...previous.me,...d.profilePatch},
+                loadedPanels:{...previous.loadedPanels,[scope.page]:true},
+              } : previous);
               return;
             }
             const memberId = d?.me?.id ?? null;
@@ -212,11 +239,12 @@ export default function App() {
               sessionMember.current = memberId;
             }
             setData(previous => previous && d && previous.me.id === d.me.id && previous.me.admin === d.me.admin && !d.raidOnly && !previous.raidOnly
-              ? { ...d, activity: d.activity ?? previous.activity } : d);
+              ? d.compact ? {...previous,me:{...previous.me,...d.me},users:previous.compact ? d.users : previous.users}
+                : { ...d, activity: d.activity ?? previous.activity } : d);
             setSessionChecked(true);
           }
         })
-        .then(() => live && current === revision.current)
+        .then(() => live && current === revision.current ? true : undefined)
         .catch((e) => {
           if (live && current === revision.current) {
             if (scope && e.status === 403) return refresh(false,null);
@@ -238,7 +266,8 @@ export default function App() {
     const poll = () => {
       if (document.hidden || Date.now() - lastPoll < 60000) return;
       lastPoll = Date.now();
-      refresh();
+      refresh(false, panelScope.current, null,
+        ["lobby","settings","raffle","dividends"].includes(currentPage.current));
     };
     const timer = setInterval(poll, 300000);
     window.addEventListener("focus", poll);
@@ -251,8 +280,19 @@ export default function App() {
   }, [request, hasPending, invalidate]);
   useEffect(() => {
     if (page !== "raids" || !data?.me.id) return;
-    return watchRaids(() => refreshShell.current?.());
+    return watchRaids(id => refreshShell.current?.(false,panelScope.current,id));
   }, [page, data?.me.id]);
+  useEffect(() => {
+    if (!data?.me.id || data.storage !== "Supabase" || data.raidOnly ||
+      !(page === "characters" || (page === "admin" && data.compact))) return;
+    let stopped = false, retry;
+    async function enter() {
+      const result = await refreshShell.current?.();
+      if (!stopped && result === undefined) retry = setTimeout(enter,300);
+    }
+    enter();
+    return () => { stopped = true; clearTimeout(retry); };
+  }, [page, data?.me.id, data?.storage, data?.raidOnly, data?.compact]);
   useFeedback(error);
   async function mutate(type, payload, message = "已儲存", precedingSeat = null) {
     if (
@@ -454,7 +494,7 @@ export default function App() {
         <div className="login-brand brand">
           <img
             className="brand-logo"
-            src="/ddstar-logo-blue-v2.png"
+            src={brandLogo}
             alt="DDStar 公會標誌"
             width="40"
             height="40"
@@ -549,7 +589,7 @@ export default function App() {
           <div className="brand">
             <img
               className="brand-logo"
-              src="/ddstar-logo-blue-v2.png"
+              src={brandLogo}
               alt="DDStar 公會標誌"
               width="40"
               height="40"
@@ -564,9 +604,7 @@ export default function App() {
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => {
                   if (page === id) return;
-                  changeView(() => setPage(id), pageModules[id]);
-                  if (id === "characters" && !data.raidOnly && data.storage === "Supabase")
-                    refreshShell.current?.(false,{page:id,memberId:data.me.id,admin:!!data.me.admin});
+                  changeView(() => setPage(id), pages[id]?.preload);
                 }}
               >
                 <Icon size={19} strokeWidth={1.7} />
@@ -642,8 +680,11 @@ export default function App() {
           )}
           <div key={`${data.me.id}/${page}`} className="view-transition">
             <RecordDraftContext.Provider value={editorDrafts}>
+              <PageBoundary resetModule={pages[page]?.resetModule}>
               <Suspense fallback={<div className="loading">正在開啟頁面…</div>}>
-                {page === "lobby" ? (
+                {needsPanel ? <div className="loading" role="status">
+                  {error ? <>{error} <Button onClick={()=>{setError("");refreshShell.current?.();}}>重試</Button></> : "正在取得分頁資料…"}
+                </div> : page === "lobby" ? (
                   <Lobby
                     data={data}
                     request={request}
@@ -694,6 +735,7 @@ export default function App() {
                   <Admin {...shared} />
                 ) : null}
               </Suspense>
+              </PageBoundary>
             </RecordDraftContext.Provider>
           </div>
         </main>

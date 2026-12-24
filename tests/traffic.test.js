@@ -8,6 +8,10 @@ test("traffic uses Taiwan midnight and a fixed set of anonymous categories",()=>
   assert.equal(category("state",{},true),"開站載入");
   assert.equal(category("activity.summary"),"魚缸動態");
   assert.equal(category("guildPanel.state",{page:"raids"}),"排班");
+  assert.equal(category("raffle.spin"),"抽獎專區");
+  assert.equal(category("raffle.state",{revision:"abc"}),"抽獎等待");
+  assert.equal(category("raffle.state",{revision:"won:abc"}),"抽獎開獎後");
+  assert.equal(category("raffle.state",{revision:"closed:abc"}),"抽獎已結束");
   assert.equal(category("private member name"),"其他操作");
   assert.equal(category("__proto__"),"其他操作");
 });

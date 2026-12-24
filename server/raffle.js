@@ -180,14 +180,23 @@ export async function raffleAction(type, p, viewer, now = Date.now()) {
         event.revision = randomUUID();
         db.set("raffle", event);
       }
-      if (!event?.active) return { active: false, now, ...(event?.announcement && {announcement:event.announcement}) };
+      // A spin's database revision stays fixed as its outcome becomes visible.
+      // Separate public versions keep the first reveal from being skipped.
+      const revealed = event?.spin && now >= event.spin.end;
+      const revision = event?.revision && (
+        !event.active ? "closed:" + event.revision : revealed ? "won:" + event.revision : event.revision
+      );
+      if (type === "raffle.state" && revision && revision === p.revision &&
+          (!event.active || (!event.delivery && (!event.spin || revealed)))) return { unchanged: true, now };
+      if (!event?.active) return { active: false, now, ...(revision && {revision}), ...(event?.announcement && {announcement:event.announcement}) };
       const { secret, spin, checkedAt, nextColor, delivery, ...view } = event;
       return {
         ...view,
+        revision,
         ...(delivery && {deliveryStatus:delivery.status==="sending" && now-delivery.at>=90000 ? "failed" : delivery.status}),
         now,
         spin: spin && { start: spin.start, end: spin.end, speed: spin.speed },
-        ...(spin && now >= spin.end ? { secret, winner: spin.winner } : {}),
+        ...(revealed ? { secret, winner: spin.winner } : {}),
       };
     },
     { authenticatedUser: viewer },

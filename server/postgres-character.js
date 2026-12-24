@@ -1,3 +1,4 @@
+import { raidChannel } from "./raid-events.js";
 import { fullLegend } from "../shared/gear.js";
 import { isDeepStrictEqual } from "node:util";
 import { action, fail } from "./domain.js";
@@ -38,6 +39,9 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
   if (selfOnly) user.admin = false;
   // Legacy migrations still use the normal path. action resets the selected character's week.
   if (!row.ready) return null;
+  // Profession changes must re-evaluate all affected teams with their current jobs.
+  if (type === "character.save" && row.person && payload.professionId != null &&
+      row.person.professionId !== payload.professionId) return null;
   const s = {
     users: row.owner ? [user,row.owner] : [user], characters: row.person ? [row.person] : [],
     professions: row.profession ? [row.profession] : [],
@@ -64,6 +68,8 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
   audit(s, user, type, payload, now);
   const jobs = claimDeliveries(s, s.deliveries.map(e => e.id));
   // Append and prune the outbox inside Postgres, without downloading its history.
+  const affectsRoster = ["name","raidOptIn","gear","note","professionId","ownerId","runs","week"]
+    .some(k => Object.hasOwn(fields,k));
   await client.query(`
     update documents set body = jsonb_set(
       jsonb_set(body, array['characters', $1::text], (body #> array['characters', $1::text]) || $2::jsonb),
@@ -76,7 +82,8 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
           (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint > $4)
       )
     ) where path='dnweb/state'
-  `, [String(row.idx), JSON.stringify(fields), JSON.stringify(s.deliveries), now - 86400000]);
+    returning case when $5::boolean then pg_notify($6, '') end
+  `, [String(row.idx), JSON.stringify(fields), JSON.stringify(s.deliveries), now - 86400000,affectsRoster,raidChannel]);
   if (type === "character.save") {
     const {hp,attack,...characterPatch} = row.person;
     return {state:{characterPatch},jobs,user};

@@ -1,6 +1,6 @@
 import {farmQueries} from "./estate-grant.js";
 import {weekSql} from "./voice-week.js";
-import { usePostgres, pgTransaction, getDoc, putDoc, getVersionedDoc } from "./postgres.js";
+import { usePostgres, pgTransaction, getDoc, putDoc, getVersionedDoc, raffleUnchangedSql } from "./postgres.js";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { assertSourceWritable, firestore, transact } from "./store.js";
 let queue = Promise.resolve();
@@ -34,6 +34,45 @@ function checkActivitySession(guild, user) {
       status: 403,
     });
 }
+
+// Keep the directory order, including people without an activity document. Never
+// download their draw history, collections or adventure state for a summary.
+async function memberSummaries(c, ids, quiz) {
+  const fields = quiz ? `body->'quizStats' as "quizStats"` : `
+    coalesce(body->'total','0'::jsonb) as total, coalesce(body->'count','0'::jsonb) as count,
+    body->'lastAt' as "lastAt"`;
+  return (await c.query(`
+    select id as "memberId", coalesce(body->>'nickname','') as nickname, ${fields}
+    from unnest($1::text[]) with ordinality as roster(id,seq)
+    left join documents on path='guild_activity/member_' || id order by seq
+  `,[ids])).rows;
+}
+
+// Only previously untracked members need this query. Rebuild the same counters
+// as ensureQuizStats, and merge just that field into existing member documents.
+async function recoverQuizStats(c, defaults, now) {
+  const {rows} = await c.query(`
+    with missing as (
+      select value as member, value->>'memberId' as id from jsonb_array_elements($1::jsonb)
+    ), history as (
+      select body->>'memberId' as id, sum((body->>'delta')::int) as points, count(*) as attempts,
+        count(*) filter (where body->'quizCorrect'='true'::jsonb or body->>'summary'='答對了！') as correct
+      from documents where parent='guild_activity/records/ledger'
+        and body->>'activityId'='quiz' and body->>'kind'='participation'
+        and body->>'memberId' in (select id from missing)
+      group by body->>'memberId'
+    )
+    insert into documents(path,body)
+      select 'guild_activity/member_' || id, member || jsonb_build_object('quizStats',jsonb_build_object(
+        'points',coalesce(points,0),'count',coalesce(attempts,0),'correct',coalesce(correct,0),
+        'trackingSince',$2::bigint,'recoveredHistory',attempts is not null))
+      from missing left join history using(id) order by id
+    on conflict(path) do update set body=jsonb_set(documents.body,'{quizStats}',excluded.body->'quizStats')
+    returning body->>'memberId' as id,body->'quizStats' as stats
+  `,[JSON.stringify(defaults),now]);
+  return new Map(rows.map(r=>[r.id,r.stats]));
+}
+
 // Independent documents keep growing activity history out of dnweb/state.
 export async function activityTransaction(
   fn,
@@ -49,11 +88,11 @@ export async function activityTransaction(
     const writes = new Map();
     const result = await fn({
       ...farmQueries(c),
+      memberSummaries: (ids,quiz) => memberSummaries(c,ids,quiz),
+      recoverQuizStats: (defaults,now) => recoverQuizStats(c,defaults,now),
       raffleSnapshot: async (revision,now) => (await c.query(`
-        select case when body->>'revision'=$1 and body->>'active'='true'
-          and (body->>'checkedAt')::bigint > $2 and body->>'spin' is null and body->>'delivery' is null
-          then null else body end as snapshot
-        from documents where path='guild_activity/raffle'`,[revision,now-60000])).rows[0],
+        select case when ${raffleUnchangedSql("$1","$2")} then null else f.body end as snapshot
+        from documents f where path='guild_activity/raffle'`,[revision,now])).rows[0],
       raffleWeek: async week => (await c.query(`
         ${weekSql} select v.body->'lastSeen' as synced,
           (select jsonb_agg(jsonb_build_object('id',u->>'id','nickname',u->>'nickname',
@@ -89,14 +128,25 @@ export async function activityTransaction(
     if (!queueAudit) return result;
     if (!writes.size || (hasNotice && !hasNotice())) return {result,jobs:[]};
     const {rows:[guild]} = await c.query(`select body->'discordWebhooks' as "discordWebhooks",
-      coalesce(body->'deliveries','[]') as deliveries,
       array(select jsonb_build_object('id',v->'id','name',v->'name') from jsonb_array_elements(body->'characters') v where v->>'id'=$1) as characters,
       array(select jsonb_build_object('id',v->'id','username',v->'username') from jsonb_array_elements(body->'users') v where v->>'id'=$1) as users,
       array(select jsonb_build_object('id',v->'id','dungeonName',v->'dungeonName') from jsonb_array_elements(body->'raids') v where v->>'id'=$1) as raids
       from documents where path='dnweb/state' and ($2::text is null or coalesce(body->'discordWebhooks'->>$2,'') <> '') for update`, [auditTargetId ?? null,queueChannel ?? null]);
     if (!guild) return {result,jobs:[]};
+    // Claim only new events. Keep older receipts and active deliveries in the
+    // database, under the same row lock and transaction as the activity itself.
+    guild.deliveries = [];
     const jobs = queueAudit(guild);
-    await c.query("update documents set body=jsonb_set(body,'{deliveries}',$1::jsonb) where path='dnweb/state'",[JSON.stringify(guild.deliveries)]);
+    if (guild.deliveries.length) await c.query(`
+      update documents set body=jsonb_set(body,'{deliveries}',(
+        select jsonb_agg(e order by i) from (
+          select e,i,count(*) over () as n
+          from jsonb_array_elements(coalesce(body->'deliveries','[]'::jsonb) || $1::jsonb)
+            with ordinality as entries(e,i)
+        ) history where i > n - 30 or
+          (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint > $2)
+      )) where path='dnweb/state'
+    `,[JSON.stringify(guild.deliveries),Date.now()-86400000]);
     return {result,jobs};
   });
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {

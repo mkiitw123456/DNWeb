@@ -293,6 +293,23 @@ async function ensureQuizStats(db, member, now) {
   db.set(`member_${member.memberId}`, member);
   return member;
 }
+
+async function reportMembers(db, users, quizTime) {
+  const quiz = quizTime !== undefined;
+  if (!db.memberSummaries) return Promise.all(users.map(async u => {
+    const member = await db.get(`member_${u.id}`) || defaultMember(u.id);
+    return quiz ? ensureQuizStats(db, member, quizTime) : member;
+  }));
+  const members = await db.memberSummaries(users.map(u => u.id), quiz);
+  if (quiz) {
+    const missing = members.filter(m => !m.quizStats);
+    if (missing.length) {
+      const stats = await db.recoverQuizStats(missing.map(m => defaultMember(m.memberId)), quizTime);
+      for (const m of missing) m.quizStats = stats.get(m.memberId);
+    }
+  }
+  return members;
+}
 function scheduledItem(config, activity, day, used) {
   if (activity.type === "event" && config.eventUnlimited && used > 0)
     return null;
@@ -514,7 +531,7 @@ async function lobbySummary(users, now, separateRank, known) {
     feeds: aquarium?.feeds ?? 0, species: aquarium?.species ?? [], owners: aquarium?.owners ?? [],
     ...(separateRank ? {} : {leaderboard:(await dailyLeaderboard(users,now)).leaderboard}) };
 }
-export async function activityView(user, users, now = Date.now(), separateRank = false) {
+export async function activityView(user, users, now = Date.now(), separateRank = false, includeAdminConfig = true) {
   const period = activityPeriods(now);
   const daily = dailyActivityPeriods(now);
   return activityTransaction(
@@ -558,7 +575,7 @@ export async function activityView(user, users, now = Date.now(), separateRank =
           ),
         discordUrl: config.discordUrl,
         ...(separateRank ? {} : {leaderboard:rankedLeaderboard(rankedRows(weekly,users),users)}),
-        adminConfig: user.admin ? { ...config, scripts: scriptCatalog(config.events) } : null,
+        adminConfig: user.admin && includeAdminConfig ? { ...config, scripts: scriptCatalog(config.events) } : null,
       };
     },
     { authenticatedUser: user },
@@ -752,30 +769,22 @@ export async function activityAction(
   }
   if (type === "activity.quizScores") {
     return activityTransaction(
-      async (db) => ({
-        members: await Promise.all(
-          users.map(async (u) => {
-            const m = await ensureQuizStats(
-              db,
-              (await db.get(`member_${u.id}`)) || defaultMember(u.id),
-              now,
-            );
-            return {
-              memberId: u.id,
-              username: u.username,
-              nickname: u.nickname || m.nickname,
-              active: u.active,
-              ...m.quizStats,
-            };
-          }),
-        ),
-      }),
+      async (db) => {
+        const members = await reportMembers(db, users, now);
+        return {members: users.map((u,i) => ({
+          memberId: u.id,
+          username: u.username,
+          nickname: u.nickname || members[i].nickname,
+          active: u.active,
+          ...members[i].quizStats,
+        }))};
+      },
       { authenticatedUser: user },
     );
   }
   if (type === "activity.leaderboard.state") return dailyLeaderboard(users,now);
   if (type === "activity.summary") return lobbySummary(users, now,p?.separateRank,p?.known);
-  if (type === "activity.state") return activityView(user, users, now,p?.separateRank);
+  if (type === "activity.state") return activityView(user, users, now, p?.separateRank, p?.lobby !== true);
   if (type === "aquarium.feed") {
     const {day} = dailyActivityPeriods(now);
     if (p.day !== day) fail("魚缸已換日，請重新開啟大廳",409);
@@ -835,13 +844,10 @@ export async function activityAction(
     const rows = await activityQuery("ledger", { from, before, limit: 5001 });
     if (rows.length > 5000) fail("紀錄超過 5,000 筆，請縮小日期範圍");
     const members = await activityTransaction(
-      async (db) => Promise.all(
-        users.map(async (u) => ({
-          ...((await db.get(`member_${u.id}`)) || defaultMember(u.id)),
-          username: u.username,
-          active: u.active,
-        })),
-      ),
+      async (db) => (await reportMembers(db, users)).map((m,i) => ({
+        memberId:m.memberId, nickname:m.nickname, total:m.total, count:m.count, lastAt:m.lastAt,
+        username: users[i].username, active: users[i].active,
+      })),
       { authenticatedUser: user },
     );
     return { rows, members };

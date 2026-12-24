@@ -1,3 +1,5 @@
+import { loadingLogo } from "./brandAssets.js";
+
 export default function StarLoading({
   message = "正在恢復登入，準備今天的小冒險…",
   overlay = false,
@@ -12,7 +14,7 @@ export default function StarLoading({
       <div className="star-stage" aria-hidden="true">
         <div className="star-energy" />
         <img
-          src="/ddstar-logo-blue-v2.png"
+          src={loadingLogo}
           alt=""
           width="220"
           height="220"

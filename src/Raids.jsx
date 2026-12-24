@@ -12,6 +12,10 @@ import {
   mine,
   searchRoster,
   raidAvailability,
+  raidComposition,
+  raidDungeons,
+  raidRoleChangeError,
+  raidRosterError,
   remainingRaidRuns,
 } from "../shared/scheduling.js";
 import { fullLegend, gearSlots } from "../shared/gear.js";
@@ -26,6 +30,19 @@ const statusLabel = {
   unconfigured: "尚未設定出團 Webhook",
 };
 const gradeColors = { A: "#d8751f", S: "#9353d6", L: "#a82348" };
+function RoleHint({slots}) {
+  const {missing, error} = raidComposition(slots);
+  if (error) return <small className="error">{error}</small>;
+  if (missing.length) return <small>待補職業 · {missing.join("、")}</small>;
+  return null;
+}
+function seatAvailability(character, slots, index, runs) {
+  if (!runs.remaining) return runs;
+  if (fullLegend(character) && slots.filter((s,i) => i !== index && fullLegend(s)).length >= 3)
+    return {remaining:0, reservedBy:"全身 L 名額已滿"};
+  const reason = raidRoleChangeError(slots,index,character);
+  return reason ? {remaining:0,reservedBy:reason} : runs;
+}
 function memberHint(member, scheduleHint) {
   const note = member?.note?.trim();
   return [note && `角色備註：${note}`, scheduleHint].filter(Boolean).join("\n") || undefined;
@@ -135,13 +152,14 @@ export function CharacterPicker({
         {unscheduled ? "同一帳號每團限選一位角色。第一席為帶隊坦。" : onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "顯示本週此副本已用 0 場、已開啟公會安排的角色。已排班的角色也會列出。"}
       </p>
       <div className="roster-search-results">
-        {guests.map(c => (
-          <button key={c.id} className="member-choice" disabled={chosenOwners.has(c.id) || (unscheduled && !availability(c).remaining)} onClick={() => onPick(c.id)}>
+        {guests.map(c => {
+          const {remaining, reservedBy} = availability(c);
+          return <button key={c.id} className="member-choice" disabled={chosenOwners.has(c.id) || !remaining} onClick={() => onPick(c.id)}>
             <MemberCard member={c} professions={professions} guildOwners={guildOwners} />
             {chosenOwners.has(c.id) && <small>已在團內</small>}
-            {unscheduled && availability(c).reservedBy && <small>{availability(c).reservedBy}</small>}
-          </button>
-        ))}
+            {reservedBy && <small>{reservedBy}</small>}
+          </button>;
+        })}
         {groups.flatMap((u) => {
           const schedule = !unscheduled && playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
@@ -189,7 +207,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const [includeAll,setIncludeAll] = useState(false);
   const [joining,setJoining] = useState(null);
   const own = (state.selfRoster ?? state.characters ?? []).filter(c => c.ownerId === state.me.id);
-  const data = {...state, roster:[...(state.me.admin ? state.roster || [] : own),
+  const data = {...state, dungeons:raidDungeons(state.dungeons), roster:[...(state.me.admin ? state.roster || [] : own),
     ...(state.me.admin && includeAll ? state.otherRoster || [] : []), ...(state.raidGuests || []).map(g => ({...g, guest:true, ownerId:g.id}))]};
   const [searchOpen, setSearchOpen] = useState(false);
   const [visitId, setVisitId] = useState(null);
@@ -233,16 +251,8 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const [quick, setQuick] = useState(null);
   const quickDungeon =
     quick && data.dungeons.find((d) => d.id === quick.raid.dungeonId);
-  const capped = (c,others) => fullLegend(c) && others.filter(fullLegend).length >= 3;
-  const capReason = {remaining:0,reservedBy:"全身 L 名額已滿"};
-  const quickAvailability = (c) =>
-    capped(c,quick.raid.slots.filter((_,i)=>i!==quick.index)) ? capReason : raidAvailability(
-      c,
-      quickDungeon,
-      quick.raid.startsAt,
-      raids,
-      quick.raid.id,
-    );
+  const quickRuns = (c) => raidAvailability(c,quickDungeon,quick.raid.startsAt,raids,quick.raid.id);
+  const quickAvailability = (c) => seatAvailability(c,quick.raid.slots,quick.index,quickRuns(c));
   const [unplayedId, setUnplayedId] = useState(null);
   const unplayedDungeon = data.dungeons.find(d => d.id === unplayedId);
   const users = data.raidUsers ?? data.users;
@@ -272,7 +282,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
     raidDialog.open({
       submissionId: crypto.randomUUID(),
       startsAt: selectedDay && selectedDay > taipeiDay() ? selectedDay + "T20:00" : dateInput(Date.now() + 3600000),
-      dungeonId: data.dungeons.find(d => d.name === "硬核")?.id || data.dungeons[0]?.id || "",
+      dungeonId: data.dungeons[0]?.id || "",
       slots: Array(8).fill(null),
     });
     setStep(1);
@@ -297,6 +307,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const originalSeats = raids.find(r => r.id === draft?.id)?.slots || [];
   const retainedSeat = (id, index) => originalSeats[index]?.characterId === id &&
     !originalSeats[index].unavailable && !data.roster.some(c => c.id === id);
+  const draftMembers = draft?.slots.map((id,i) => id &&
+    (data.roster.find(c => c.id === id) || (retainedSeat(id,i) ? originalSeats[i] : null))) || [];
+  const invalidRoles = draft && raidRosterError(draftMembers,originalSeats);
   const invalidSlots =
     draft?.slots.filter((id, index) => id && !eligibleIds.has(id) && !retainedSeat(id, index)).length || 0;
   const close = () => {
@@ -307,7 +320,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
     <div className="raids-page">
       <Heading
         title="出團排班"
-        description="台灣時間 · 賢者可開團，同帳號每團限一角，全身 L 最多 3 位"
+        description="台灣時間 · 每團賢者 1 位、傭兵或劍聖合計 1–2 位、祭司 1–2 位。同帳號限一角，全身 L 最多 3 位。"
         onAdd={add}
         addLabel="新增出團"
       />
@@ -391,7 +404,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       {data.me.admin && data.raidTemplates?.length > 0 && (
         <section className="raid-templates" aria-label="常用出團名單">
           <h2>常用出團名單</h2>
-          <p className="hint">套用已存的副本與成員，再選擇這次的出團時間。</p>
+          <p className="hint">套用成員後優先選擇硬核，可再調整副本與時間。</p>
           <div className="template-list">
             {data.raidTemplates.map((t) => (
               <div key={t.id}>
@@ -406,7 +419,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                     raidDialog.open({
                       submissionId: crypto.randomUUID(),
                       startsAt: dateInput(Date.now() + 3600000),
-                      dungeonId: t.dungeonId,
+                      dungeonId: data.dungeons.find(d => d.name.includes("硬核"))?.id || t.dungeonId,
                       slots: [...t.slots],
                       fromTemplate: true,
                     });
@@ -479,6 +492,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   {r.slots.filter(Boolean).length} / 8 人 · 全身 L {r.slots.filter(fullLegend).length} / 3
                   {mine(r, data.me.id) ? " · 你在這一團" : ""}
                 </small>
+                {!r.settledAt && <RoleHint slots={r.slots} />}
               </header>
               {!r.settledAt && r.startsAt > today && r.slots[0]?.ownerId !== data.me.id && <div className="raid-recruit">
                 {!mine(r,data.me.id) ? <Button primary disabled={!r.slots.includes(null) || !!r.savingSeats}
@@ -676,13 +690,14 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       )}
       {joinRaid && <Modal title={"加入隊伍 · "+joinRaid.dungeonName} onClose={()=>setJoining(null)}>
         <p>{taipeiDay(joinRaid.startsAt)} · {taipeiTime(joinRaid.startsAt)}　選擇自己的角色</p>
+        <RoleHint slots={joinRaid.slots} />
         <div className="roster-search-results">
           {!own.length && <p>請先到角色資訊新增角色。</p>}
           {own.map(c=>{
-            const runs = raidAvailability(c,data.dungeons.find(d=>d.id===joinRaid.dungeonId),joinRaid.startsAt,raids,joinRaid.id);
+            const runs = seatAvailability(c,joinRaid.slots,joinRaid.slots.indexOf(null),
+              raidAvailability(c,data.dungeons.find(d=>d.id===joinRaid.dungeonId),joinRaid.startsAt,raids,joinRaid.id));
             const reason = mine(joinRaid,data.me.id) ? "你已在這一團" : joinRaid.startsAt !== joining.startsAt || joinRaid.dungeonId !== joining.dungeonId ? "排班已變更，請重新選擇"
-              : !joinRaid.slots.includes(null) ? "已滿團" : !runs.remaining ? runs.reservedBy || "場次已用完"
-              : fullLegend(c) && joinRaid.slots.filter(fullLegend).length >= 3 ? "全身 L 名額已滿" : "";
+              : !joinRaid.slots.includes(null) ? "已滿團" : !runs.remaining ? runs.reservedBy || "場次已用完" : "";
             return <button key={c.id} className="member-choice" disabled={!!reason || busy} onClick={()=>{
               setJoining(null);
               changeSeat(joinRaid,c.id,joinRaid.slots.indexOf(null));
@@ -700,10 +715,10 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
         <CharacterPicker
           guildOwners={guildOwners}
           data={data}
-          available={data.roster.filter(
-            (c) =>
-              (quickAvailability(c).remaining > 0 || quickAvailability(c).reservedBy),
-          )}
+          available={data.roster.filter(c => {
+            const runs = quickRuns(c);
+            return runs.remaining > 0 || runs.reservedBy;
+          })}
           startsAt={quick.raid.startsAt}
           availability={quickAvailability}
           slots={quick.raid.slots.map((s) => s?.characterId)}
@@ -723,7 +738,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
               quick.raid.precedingSeat,
             );
           }}
-        />
+        >
+          <RoleHint slots={quick.raid.slots} />
+        </CharacterPicker>
       )}
       {settlement.draft && (
         <Modal title={"結算 · " + settlement.draft.raid.dungeonName} onClose={settlement.close}>
@@ -792,7 +809,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
               onChange={(e) => setTemplateName(e.target.value)}
             />
             <p className="hint">
-              儲存此團的副本與八個位置，下次套用時重新選擇日期與時間。
+              儲存此團的八個位置。下次套用時優先選擇硬核，可自行調整。
             </p>
             <div className="form-actions">
               <Button primary disabled={busy}>
@@ -832,6 +849,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 setStep(2);
                 return;
               }
+              if (invalidSlots || invalidRoles) return;
               const savedDay = selectedTime.slice(0,10);
               await raidDialog.submit(async () => {
                 const saved = await mutate(
@@ -901,8 +919,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             {step === 2 && (
               <>
                 <p className="hint">
-                  可先保留空位；儲存後可隨時編輯。修改已通知的名單後，請重新按「預告通知」。
+                  可先保留空位，系統會為缺少的職業預留名額。修改已通知的名單後，請重新按「預告通知」。
                 </p>
+                <RoleHint slots={draftMembers} />
                 {draft.skipped > 0 && (
                   <p role="status">
                     常用名單有 {draft.skipped}{" "}
@@ -914,7 +933,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 )}
                 <div className="raid-editor-slots">
                   {draft.slots.map((id, i) => {
-                    const c = data.roster.find((c) => c.id === id) || (id && retainedSeat(id, i) ? originalSeats[i] : null);
+                    const c = draftMembers[i];
                     return (
                       <div key={i}>
                         <button
@@ -968,7 +987,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
               </Button>
               <Button
                 primary
-                disabled={busy || !dungeon || (!data.me.admin && (!draft.slots[0] || invalidSlots > 0)) || (step === 2 && invalidSlots > 0)}
+                disabled={busy || !dungeon || (!data.me.admin && (!draft.slots[0] || invalidSlots > 0)) || (step === 2 && (invalidSlots > 0 || !!invalidRoles))}
               >
                 {!data.me.admin ? "開團招募" : step === 1 ? "建立並安排成員" : "儲存出團"}
               </Button>
@@ -982,8 +1001,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           data={data}
           available={available}
           startsAt={startsAt}
-          availability={c=>capped(c,draft.slots.map((id,i)=>i!==picker && id &&
-            (data.roster.find(x=>x.id===id) || originalSeats[i]))) ? capReason : availability(c)}
+          availability={c => seatAvailability(c,draftMembers,picker,availability(c))}
           slots={draft.slots}
           index={picker}
           onClose={() => setPicker(null)}
@@ -994,7 +1012,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             });
             setPicker(null);
           }}
-        />
+        >
+          <RoleHint slots={draftMembers} />
+        </CharacterPicker>
       )}
     </div>
   );

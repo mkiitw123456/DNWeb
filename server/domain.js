@@ -98,7 +98,7 @@ function raidCheckedGear(s,c,changes,now) {
   return gear;
 }
 export { periods } from "../shared/scheduling.js";
-import { periods } from "../shared/scheduling.js";
+import { periods, raidRoleChangeError } from "../shared/scheduling.js";
 export function reset(state, now = Date.now()) {
   state.raids ??= [];
   state.raidTemplates ??= [];
@@ -629,6 +629,15 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     const professionId = p.professionId ?? old?.professionId ?? "";
     if (professionId && !s.professions.some((x) => x.id === professionId))
       fail("職業不存在，請重新選擇");
+    if (old && professionId !== old.professionId) {
+      for (const raid of s.raids) {
+        if (raid.settledAt || raid.startsAt <= now) continue;
+        const index = raid.slots.findIndex(seat => seat?.characterId === old.id);
+        if (index < 0) continue;
+        const reason = raidRoleChangeError(raidView(s, raid).slots, index, { professionId });
+        if (reason) fail("已報名的隊伍" + reason + "，請先調整排班", 409);
+      }
+    }
     const item = {
       id: old?.id || id(),
       ownerId,
@@ -667,7 +676,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
     );
     const changes = {};
     for (const [field, edits] of Object.entries(p)) {
-      if (field === "id") continue;
+      if (field === "id" || field === "runGuards") continue;
       if (field === "details") {
         if (!edits || typeof edits !== "object" || !Object.keys(edits).length) fail("角色更新內容無效");
         for (const [key, value] of Object.entries(edits)) {
@@ -695,6 +704,18 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
       }
       const counts = { ...c[field] };
       for (const [key, value] of Object.entries(edits)) {
+        if (field === "runs" && p.runGuards !== undefined) {
+          const actual = { week:c.week, used:c.runs?.[key] ?? 0,
+            reset:s.dungeons.find(d=>d.id===key)?.runsResetAt ?? 0 };
+          const guard = p.runGuards?.[key];
+          const wanted = dungeonCount(s, key, value, value === "complete");
+          if (guard?.week !== actual.week || guard.reset !== actual.reset ||
+              (guard.used !== actual.used && actual.used !== wanted)) {
+            throw Object.assign(new Error("場次已變更或重置，請核對後再重試"), {
+              status:409, runConflict:{key,actual}
+            });
+          }
+        }
         counts[key] =
           field === "runs"
             ? dungeonCount(s, key, value, value === "complete")

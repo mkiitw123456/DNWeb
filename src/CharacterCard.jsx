@@ -114,6 +114,7 @@ export default function CharacterCard({
           const run = pending?.runs?.[d.id] ?? failed?.runs?.[d.id] ?? c.runs[d.id] ?? 0;
           const count = run === "complete" ? d.max : run;
           const done = count >= d.max;
+          const guard = {week:c.week, used:c.runs[d.id] ?? 0, reset:d.runsResetAt ?? 0};
           return (
             <div
               key={d.id}
@@ -127,14 +128,14 @@ export default function CharacterCard({
                   max={d.max}
                   readOnly={!canEdit}
                   disabled={busy}
-                  onCommit={(n) => change(c.id, "runs", d.id, n)}
+                  onCommit={(n) => change(c.id, "runs", d.id, n, guard)}
                 />
                 <small>/ {d.max}</small>{status("runs",d.id)}
                 {canEdit && (
                   <Button
                     aria-label={`${c.name} ${d.name} 全部完成`}
                     disabled={busy || done}
-                    onClick={() => change(c.id, "runs", d.id, "complete")}
+                    onClick={() => change(c.id, "runs", d.id, "complete", guard)}
                   >
                     {done ? "已完成" : "全完成"}
                   </Button>

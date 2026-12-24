@@ -26,12 +26,17 @@ export function createReelPainter(c) {
     dial.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
     dial.lineTo(Math.cos(angle) * 98, Math.sin(angle) * 98);
   }
+  const glows = new Map();
   function illuminatedDial(clock, color, rank, active) {
     c.save();
-    const glow = c.createRadialGradient(0, 0, 18, 0, 0, 151);
-    glow.addColorStop(0, color + "78");
-    glow.addColorStop(0.62, color + "56");
-    glow.addColorStop(1, color + "00");
+    let glow = glows.get(color);
+    if (!glow) {
+      glow = c.createRadialGradient(0, 0, 18, 0, 0, 151);
+      glow.addColorStop(0, color + "78");
+      glow.addColorStop(0.62, color + "56");
+      glow.addColorStop(1, color + "00");
+      glows.set(color, glow);
+    }
     c.globalAlpha = active ? 1 : 0.25;
     c.fillStyle = glow;
     c.fillRect(-114, -106, 228, 212);
@@ -107,43 +112,93 @@ export function createReelPainter(c) {
       c.stroke();
     }
   }
-  function label(str, x, y, size, color, align = "left") {
-    c.textAlign = align;
-    c.fillStyle = color;
-    c.font = size + 'px "Microsoft JhengHei", sans-serif';
-    c.fillText(str, x, y);
+  function label(str, x, y, size, color, align = "left", ctx = c) {
+    ctx.textAlign = align;
+    ctx.fillStyle = color;
+    ctx.font = size + 'px "Microsoft JhengHei", sans-serif';
+    ctx.fillText(str, x, y);
   }
+  // Cache vector paths rather than scaled bitmaps so the flipping edge stays sharp.
+  const maps = new Map();
+  const cardGradient = c.createLinearGradient(-65, -90, 65, 90);
+  cardGradient.addColorStop(0, "#24334a");
+  cardGradient.addColorStop(0.48, "#101a30");
+  cardGradient.addColorStop(1, "#26364c");
+  const engraving = new Path2D();
+  engraving.ellipse(0, 0, 43, 55, -0.28, 0, 2 * Math.PI);
+  engraving.moveTo(38, 0);
+  engraving.arc(0, 0, 38, 0, 2 * Math.PI);
   function back(x, y, entry, tier) {
     const col = colors[tier];
     c.save();
     c.translate(x, y);
-    const g = c.createLinearGradient(-65, -90, 65, 90);
-    g.addColorStop(0, "#24334a");
-    g.addColorStop(0.48, "#101a30");
-    g.addColorStop(1, "#26364c");
-    rect(-61, -83, 122, 166, 7, g, col);
+    rect(-61, -83, 122, 166, 7, cardGradient, col);
     rect(-56, -78, 112, 156, 5, null, col + "88");
     c.strokeStyle = col + "80";
-    c.beginPath();
-    c.ellipse(0, 0, 43, 55, -0.28, 0, 2 * Math.PI);
-    c.stroke();
-    c.beginPath();
-    c.arc(0, 0, 38, 0, 2 * Math.PI);
-    c.stroke();
-    const pts = entry.starMap.map(([a, b]) => [(a - 0.5) * 78, (b - 0.5) * 88]);
-    c.beginPath();
-    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.strokeStyle = col;
-    c.stroke();
-    for (const [x, y] of pts) {
-      c.fillStyle = col;
-      c.beginPath();
-      c.arc(x, y, 2.8, 0, 7);
-      c.fill();
+    c.stroke(engraving);
+    let map = maps.get(entry);
+    if (!map) {
+      const links = new Path2D(), stars = new Path2D();
+      entry.starMap.forEach(([a, b], i) => {
+        const x = (a - 0.5) * 78, y = (b - 0.5) * 88;
+        if (i) links.lineTo(x, y);
+        else links.moveTo(x, y);
+        stars.moveTo(x + 2.8, y);
+        stars.arc(x, y, 2.8, 0, 7);
+      });
+      map = {links, stars};
+      maps.set(entry, map);
     }
+    c.strokeStyle = col;
+    c.stroke(map.links);
+    c.fillStyle = col;
+    c.fill(map.stars);
     label("✦", 0, -60, 10, col, "center");
     label("✧", 0, 72, 12, col, "center");
     c.restore();
+  }
+  function paintBackdrop(ctx, width, height) {
+    const bg = ctx.createRadialGradient(630, 340, 20, 630, 340, 780);
+    bg.addColorStop(0, "#1b3049");
+    bg.addColorStop(1, "#080d1a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+    const sky = ctx.createLinearGradient(0,0,width,height);
+    sky.addColorStop(0, "#715ac328");
+    sky.addColorStop(.5,"#16274500");
+    sky.addColorStop(1,"#23959238");
+    ctx.fillStyle=sky;
+    ctx.fillRect(0,0,width,height);
+    for (let k = 1; k < 170; k++) {
+      const x = (k * 793) % width,
+        y = (k * k * 53) % height;
+      ctx.fillStyle = k % 5 ? "#899bb459" : "#d5dbfc9a";
+      ctx.fillRect(x, y, 1.4, 1.4);
+    }
+    label("DDStar  /  觀星台", 36, 37, 16, "#a8b8cf", "left", ctx);
+    label("星卡十連抽", 34, 80, 32, "#f2eee5", "left", ctx);
+  }
+  // One backing layer per live ten-draw dialog. Bound its memory on large displays.
+  let backdrop;
+  function background(width, height) {
+    const {width: w, height: h} = c.canvas;
+    if (backdrop?.width !== w || backdrop?.height !== h || backdrop?.layout !== width) {
+      backdrop = null;
+      if (w * h > 0 && w * h <= 4_194_304 && c.canvas.ownerDocument) {
+        const layer = c.canvas.ownerDocument.createElement("canvas");
+        layer.width = w;
+        layer.height = h;
+        const ctx = layer.getContext("2d");
+        if (ctx) {
+          ctx.scale(w / width, h / height);
+          paintBackdrop(ctx, width, height);
+          backdrop = {layer, width: w, height: h, layout: width};
+        }
+      }
+    }
+    if (backdrop) c.drawImage(backdrop.layer, 0, 0);
+    c.scale(w / width, h / height);
+    if (!backdrop) paintBackdrop(c, width, height);
   }
   const previousTimes = Array(10).fill(-Infinity);
   const revealSounds = ["reelBlue", "reelGold", "reelRed", "reelAncient"];
@@ -151,26 +206,7 @@ export function createReelPainter(c) {
     const width = portrait ? 516 : 1280,
       height = portrait ? 1540 : 720;
     c.save();
-    c.scale(c.canvas.width / width, c.canvas.height / height);
-    const bg = c.createRadialGradient(630, 340, 20, 630, 340, 780);
-    bg.addColorStop(0, "#1b3049");
-    bg.addColorStop(1, "#080d1a");
-    c.fillStyle = bg;
-    c.fillRect(0, 0, width, height);
-    const sky = c.createLinearGradient(0,0,width,height);
-    sky.addColorStop(0, "#715ac328");
-    sky.addColorStop(.5,"#16274500");
-    sky.addColorStop(1,"#23959238");
-    c.fillStyle=sky;
-    c.fillRect(0,0,width,height);
-    for (let k = 1; k < 170; k++) {
-      const x = (k * 793) % width,
-        y = (k * k * 53) % height;
-      c.fillStyle = k % 5 ? "#899bb459" : "#d5dbfc9a";
-      c.fillRect(x, y, 1.4, 1.4);
-    }
-    label("DDStar  /  觀星台", 36, 37, 16, "#a8b8cf");
-    label("星卡十連抽", 34, 80, 32, "#f2eee5");
+    background(width, height);
     let opened = 0;
     for (let i = 0; i < 10; i++) {
       const result = results?.[i];
@@ -246,7 +282,8 @@ export function createReelPainter(c) {
         center = Math.floor(distance);
       for (let j = center - 1; j <= center + 2; j++) {
         let d = j - distance;
-        if (Math.abs(d) > 1.65) continue;
+        // The clip extends 113px either side. Skip fully clipped or faded decoys.
+        if (Math.abs(d) > 1.2 || (flip === 1 && j !== stop.landing)) continue;
         c.save();
         c.translate(d * 150, 0);
         c.scale(

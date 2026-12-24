@@ -1,4 +1,5 @@
 import { playSound } from "./sounds.js";
+import { walletStar, rewardStar } from "./brandAssets.js";
 import { animateStarTransfer } from "./star-motion.js";
 import {
   createContext,
@@ -13,7 +14,7 @@ import "./star-rewards.css";
 
 const Context = createContext(null);
 export const useStarRewards = () => useContext(Context);
-export const STAR_ASSET = "/ddstar-reward-star.png";
+export const STAR_ASSET = rewardStar;
 
 export default function StarRewardsProvider({ children }) {
   const [wallet, setWallet] = useState({
@@ -216,7 +217,7 @@ export default function StarRewardsProvider({ children }) {
         <div ref={layer} popover="manual" className="star-reward-layer">
           <div className="guild-top-tools">
             {wallet.showStars && <div className="star-wallet" aria-label={`累積星星 ${wallet.shown}`}>
-              <img ref={target} src={STAR_ASSET} width="34" height="34" alt="" />
+              <img ref={target} src={walletStar} width="34" height="34" alt="" />
               <div>
                 <small>累積星星</small>
                 <strong title={wallet.shown.toLocaleString("zh-TW")}>{wallet.shown.toLocaleString("zh-TW")}</strong>

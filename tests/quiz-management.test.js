@@ -16,6 +16,34 @@ before(async () => {
   process.env.FIREBASE_SERVICE_ACCOUNT_JSON = "";
 });
 after(() => rm(folder, { recursive: true, force: true }));
+test("lobby requests omit the admin editor but dedicated admin reads retain it", async () => {
+  const lobby = await activityAction(admin,users,"activity.state",{lobby:true,separateRank:true},now);
+  const full = await activityAction(admin,users,"activity.state",{separateRank:true},now);
+  assert.equal(lobby.adminConfig,null);
+  assert.ok(full.adminConfig.questions.length);
+  assert.deepEqual(lobby.activities,full.activities);
+  assert.deepEqual(lobby.member,full.member);
+  assert.equal((await activityAction(member,users,"activity.state",{lobby:false},now)).adminConfig,null);
+});
+test("reports recover legacy quiz scores while keeping member order and existing fields", async () => {
+  const roster = ["legacy2","blank","tracked"].map(id => ({id,username:id,active:true}));
+  await activityTransaction(async db => {
+    db.set("member_legacy2",{memberId:"legacy2",nickname:"Old",total:80,count:4,fish:["kept"]});
+    db.set("member_tracked",{memberId:"tracked",quizStats:{points:30,count:7,correct:5}});
+    for (const [index,row] of [{summary:"答對了！"},{quizCorrect:true},{activityId:"fortune"}].entries())
+      db.set("records/ledger/recover"+index,{memberId:"legacy2",kind:"participation",activityId:"quiz",delta:4,...row});
+  });
+  const quiz = () => activityAction(admin,roster,"activity.quizScores",{},now);
+  const first = await quiz();
+  assert.deepEqual(first.members.map(m=>[m.memberId,m.points,m.correct]),[
+    ["legacy2",8,2],["blank",0,0],["tracked",30,5],
+  ]);
+  assert.deepEqual(await quiz(),first);
+  const {members} = await activityAction(admin,roster,"activity.report",{from:"2026-11-01",to:"2026-11-30"},now);
+  assert.equal(members[0].total,80);
+  assert.equal(members[0].fish,undefined);
+  assert.deepEqual((await activityTransaction(db=>db.get("member_legacy2"))).fish,["kept"]);
+});
 test("fortune editing validates results and changes actual published introduction and draw", async () => {
   const v = await activityView(admin, users, now),
     c = structuredClone(v.adminConfig);

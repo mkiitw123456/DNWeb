@@ -44,6 +44,36 @@ export default function useCharacterSaves(
   const [pending, setPending] = useState({});
   const receipts = useRef(new WeakMap());
   const failures = useRef(new Map());
+  const conflicts = useRef(new Map());
+  const failedReceipts = useRef(new Map());
+  function guardsFor(id, patch, owner) {
+    if (!patch.runs) return {};
+    const keys = receipts.current.get(patch);
+    const runGuards = {};
+    for (const key of Object.keys(patch.runs)) {
+      const receipt = keys?.get(fieldKey(owner.memberId, id, "runs", key));
+      runGuards[key] = receipt ? JSON.parse(receipt).guard ?? null : null;
+    }
+    return {runGuards};
+  }
+  // Rebase only drafts queued behind our own successful write in this same week.
+  function rebasePending(id, patch, saved, owner) {
+    const next = drafts.current.get(id);
+    if (!patch.runs || !next?.runs) return;
+    const keys = receipts.current.get(next);
+    const guards = guardsFor(id, patch, owner).runGuards;
+    for (const key of Object.keys(patch.runs)) {
+      const k = fieldKey(owner.memberId, id, "runs", key);
+      const prev = keys?.get(k);
+      if (!prev) continue;
+      const entry = JSON.parse(prev);
+      if (!entry.guard || entry.guard.week !== saved.week || entry.guard.reset !== guards[key]?.reset) continue;
+      entry.guard.used = saved.runs[key] ?? 0;
+      const updated = JSON.stringify(entry);
+      keys.set(k, updated);
+      localDrafts(store => { if (store.getItem(k) === prev) store.setItem(k, updated); });
+    }
+  }
   const [failed, setFailed] = useState({});
   const saving = Object.keys(pending).length > 0 || Object.keys(failed).length > 0;
 
@@ -58,7 +88,12 @@ export default function useCharacterSaves(
     if (failures.current.delete(id)) publishFailures();
   }
   function clearField(id, field, key, clearLocal = true) {
-    if (clearLocal && session.memberId) localDrafts(store => store.removeItem(fieldKey(session.memberId, id, field, key)));
+    const k = fieldKey(session.memberId, id, field, key);
+    if (clearLocal && session.memberId) localDrafts(store => {
+      if (store.getItem(k) === failedReceipts.current.get(k)) store.removeItem(k);
+    });
+    failedReceipts.current.delete(k);
+    conflicts.current.delete(k);
     const item = failures.current.get(id);
     if (!item || !Object.hasOwn(item.patch[field] || {}, key)) return;
     const edits = { ...item.patch[field] };
@@ -119,16 +154,20 @@ export default function useCharacterSaves(
   useEffect(() => {
     if (!session.memberId) return;
     const prefix = namespace(session.memberId);
+    failedReceipts.current.clear();
+    conflicts.current.clear();
     localDrafts(store => {
       for (const k of Object.keys(store)) {
         if (!k.startsWith(prefix)) continue;
         try {
           const [id, field, key] = k.slice(prefix.length).split("/").map(decodeURIComponent);
           if (!id || !key || !["details", "gear", "quantities", "runs"].includes(field)) continue;
-          const { value } = JSON.parse(store.getItem(k));
+          const receipt = store.getItem(k);
+          const { value } = JSON.parse(receipt);
           const isToggle = field === "details" && key === "raidOptIn" && typeof value === "boolean";
           if (!isToggle && typeof value !== "number" && typeof value !== "string") continue;
           const patch = mergeChanges(failures.current.get(id)?.patch, { [field]: { [key]: value } });
+          failedReceipts.current.set(k, receipt);
           failures.current.set(id, { owner: session, patch });
         } catch { /* Ignore damaged individual entries. */ }
       }
@@ -145,13 +184,14 @@ export default function useCharacterSaves(
       try {
         const saved = await apiRequest(
           gearOnly ? "character.gear" : "character.quickSave",
-          { id, ...patch },
+          { id, ...patch, ...guardsFor(id,patch,owner) },
         );
         if (!owner.isCurrent()) return discardExpired();
         localDrafts(store => {
           for (const [k, receipt] of receipts.current.get(patch) || [])
             if (store.getItem(k) === receipt) store.removeItem(k);
         });
+        rebasePending(id,patch,saved,owner);
         revision.current++;
         owner.memberCharacterSaved.current?.(saved);
         setData(state => {
@@ -176,10 +216,16 @@ export default function useCharacterSaves(
         let retained = {};
         for (const [field, edits] of Object.entries(patch)) {
           for (const [key, value] of Object.entries(edits)) {
-            if (!Object.hasOwn(latest[field] || {}, key))
+            if (!Object.hasOwn(latest[field] || {}, key)) {
               retained = mergeChanges(retained, { [field]: { [key]: value } });
+              const k = fieldKey(owner.memberId,id,field,key);
+              failedReceipts.current.set(k, receipts.current.get(patch)?.get(k));
+            }
           }
         }
+        const conflict = error.runConflict;
+        if (conflict && Object.hasOwn(retained.runs || {}, conflict.key))
+          conflicts.current.set(fieldKey(owner.memberId,id,"runs",conflict.key),conflict.actual);
         if (Object.keys(retained).length) {
           failures.current.set(id, { owner, patch: mergeChanges(failures.current.get(id)?.patch, retained) });
           publishFailures();
@@ -215,7 +261,7 @@ export default function useCharacterSaves(
     return lastSave.current;
   }
 
-  function change(id, field, key, value) {
+  function change(id, field, key, value, guard) {
     if (!session.isCurrent()) return;
     discardExpired();
     clearField(id, field, key, false);
@@ -224,7 +270,7 @@ export default function useCharacterSaves(
     const previous = drafts.current.get(id);
     const patch = mergeChanges(previous, { [field]: { [key]: value } });
     const k = fieldKey(session.memberId, id, field, key);
-    const receipt = JSON.stringify({ value, token: crypto.randomUUID() });
+    const receipt = JSON.stringify({ value, guard, token: crypto.randomUUID() });
     localDrafts(store => store.setItem(k, receipt));
     const keys = new Map(receipts.current.get(previous));
     keys.set(k, receipt);
@@ -242,10 +288,31 @@ export default function useCharacterSaves(
     );
   }
 
-  function retry(id, field, key) {
+  async function retry(id, field, key) {
     const item = failures.current.get(id);
     if (!item?.owner.isCurrent() || !Object.hasOwn(item.patch[field] || {}, key)) return;
-    change(id, field, key, item.patch[field][key]);
+    const k = fieldKey(session.memberId,id,field,key);
+    const receipt = failedReceipts.current.get(k);
+    let guard;
+    if (field === "runs") {
+      try { guard = JSON.parse(receipt)?.guard; } catch { /* The server will require confirmation. */ }
+      const current = conflicts.current.get(k);
+      if (current) {
+        const target = item.patch.runs[key];
+        const ok = await session.ask(
+          "目前雲端已打 " + current.used + " 場。要把這份草稿套用到本週，改成" +
+          (target === "complete" ? "全部完成" : "已打 " + target + " 場") + "嗎？",
+          {yes:"套用到本週",no:"保留草稿"});
+        if (!ok || !session.isCurrent() || failures.current.get(id) !== item) return;
+        guard = current;
+      }
+    }
+    const local = localDrafts(store => store.getItem(k));
+    if (local != null && local !== receipt) {
+      notify("其他分頁已更新這份草稿，請重新整理後再核對", "error");
+      return;
+    }
+    change(id, field, key, item.patch[field][key], guard);
     flush();
   }
 

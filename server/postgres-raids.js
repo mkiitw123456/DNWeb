@@ -26,6 +26,7 @@ export async function savePlayTimes(client, token, days, ownerId = token.id) {
       and exists (select 1 from jsonb_array_elements(body->'users') target where target->>'id'=$4) returning 1`,
     [token.id,String(token.version),JSON.stringify(days),ownerId]);
   if (!rows.length && ownerId !== token.id) fail("無權修改或找不到這位成員",403);
+  await notifyRaids(client);
   if (ownerId !== token.id) return {memberPlayTimesPatch:{ownerId,playTimes:days}};
   if (!rows.length) fail("登入已過期，請重新登入",401);
   return {profilePatch:{playTimes:days}};
@@ -90,7 +91,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now(), restricte
       (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint>$6)))
     where path='dnweb/state'`, [String(row.idx),String(p.index),JSON.stringify(raid.slots[p.index]),JSON.stringify(meta),
     JSON.stringify(state.deliveries),now-86400000]);
-  await notifyRaids(client);
+  await notifyRaids(client,raid.id);
   if (p.selfService === true) return {user,jobs,state:{raidPatch:raidView(state,raid,user.admin)}};
   return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid,user.admin).slots[p.index],...meta}}};
 }

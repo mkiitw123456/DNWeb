@@ -19,6 +19,7 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   let event;
   const run = async (action,params={},actor=admin) =>
     event = await raffleAction("raffle."+action,{id:event?.id,...params},actor,now);
+  const poll = revision => raffleAction("raffle.state",{revision},users[1],now);
   async function sync(times) {
     const path=join(folder,"activities.json");
     const state=JSON.parse(await readFile(path,"utf8"));
@@ -35,6 +36,7 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   await run("remove",{index:0,prize:"remove me"});
   assert.deepEqual(event.prizes,["first"]);
   await run("add",{name:"second"});
+  assert.deepEqual(await poll(event.revision),{unchanged:true,now});
   await assert.rejects(run("spin",{prize:"first"}),/尚無符合資格/);
   await sync({a:72000001,b:72000000});
   now+=61000;
@@ -49,20 +51,32 @@ test("raffle opens empty, follows weekly sync and freezes only the live draw", a
   await run("spin",{prize:"first"});
   assert.equal(event.entries.length,1);
   assert.equal(event.players.length,2);
+  const spinning = event.revision;
+  const early = await poll("won:"+spinning);
+  assert.equal(early.winner,undefined);
+  assert.equal(early.secret,undefined);
+  assert.equal(early.unchanged,undefined);
   await sync({a:75000000,b:74000000,c:73000000});
   now+=65000;
   await run("state");
+  const announced = event.revision;
+  assert.equal((await poll(spinning)).winner.id,event.winner.id);
+  assert.deepEqual(await poll(announced),{unchanged:true,now});
   assert.equal(event.players.length,2);
   await assert.rejects(run("remove",{index:0,prize:"first"}),/已開獎/);
   const winner=event.winner.id;
   await run("next");
+  assert.equal((await poll(announced)).id,event.id);
   now+=61000;
   await run("state");
   assert.equal(event.players.length,2);
   assert.ok(event.players.some(m=>m.id==="c"));
   assert.ok(!event.players.some(m=>m.id===winner));
   await run("close");
+  const closed=event.revision;
+  assert.deepEqual(await poll(closed),{unchanged:true,now});
   await run("open",{previous:true});
+  assert.equal((await poll(closed)).id,event.id);
   assert.deepEqual(event.players.map(p=>p.id),["c"]);
 });
 

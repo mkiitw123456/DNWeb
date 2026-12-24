@@ -1,3 +1,5 @@
+import { lobbyState } from "./lobby-state.js";
+import { raidProjection } from "./raid-projection.js";
 import {voiceWeek,weekSql} from "./voice-week.js";
 import { raffleAction } from "./raffle.js";
 import { activateLicense, manageLicenses } from "./licenses.js";
@@ -15,6 +17,7 @@ import {
 } from "./activity-maintenance.js";
 import {
   searchDiscordMembers,
+  hasMemberVip as hasVip,
   raidGuildOwners,
   verifyDiscordMember,
 } from "./discord-members.js";
@@ -178,11 +181,6 @@ function auditJobs(s, user, type, payload) {
     s.deliveries.filter((e) => !previous.has(e.id)).map((e) => e.id),
   );
 }
-async function hasVip(user) {
-  try { return (await raidGuildOwners([user])).includes(user.id); }
-  catch { return false; }
-}
-
 function discordLinkCode(userId, discordId, at) {
   return signature(JSON.stringify(["discord-link", userId, discordId, at])).slice(0,12);
 }
@@ -204,8 +202,8 @@ function limitedMemberShell(state) {
     quantityTypes:state.quantityTypes || [], ...(state.savedRecordId ? {savedRecordId:state.savedRecordId,savedCreateAttempt:state.savedCreateAttempt,savedCredentialInput:state.savedCredentialInput} : {})};
 }
 
-async function accessUser(token, raffleRevision = null) {
-  const user = usePostgres() ? await pgTransaction(c => guildActor(c, token.id, raffleRevision))
+async function accessUser(token, raffleRevision = null, lobby = false) {
+  const user = usePostgres() ? await pgTransaction(c => guildActor(c, token.id, raffleRevision, lobby))
     : await readState(s=>s.users.find(u=>u.id===token.id));
   if (!user?.active || user.version !== token.version || reviewStatus(user) !== "approved")
     fail("登入已過期，請重新登入",401);
@@ -330,8 +328,22 @@ async function dispatch(req,res,meter) {
     const token = session(req);
     if (!token) fail("請先登入", 401);
     const fastPoll = type==="raffle.state" && usePostgres() && typeof payload.revision==="string";
-    const viewer = await accessUser(token, fastPoll ? payload.revision : null);
+    const light = type === "state" && usePostgres() &&
+      (payload.lobby === true || req.url?.includes("lobby=1"));
+    const viewer = await accessUser(token, fastPoll ? payload.revision : null,light);
     const restricted = !(await hasVip(viewer));
+    if (light && !restricted && viewer.lobbyReady) {
+      if (Date.now() - (viewer.maintenanceAt || 0) >= 3600000) background(compactActivityHistory());
+      const shell = lobbyState(viewer);
+      if (req.url?.includes("bootstrap=1"))
+        shell.activity = await activityView(viewer, [viewer], Date.now(), true, false);
+      cookie(res,viewer);
+      return res.status(200).json(shell);
+    }
+    if (usePostgres() && type === "guildPanel.state" && payload.page === "raids" && payload.raidId) {
+      const result = await pgTransaction(c=>raidProjection(c,token,payload.raidId,restricted));
+      if (result) return res.status(200).json(result);
+    }
     if (type === "dungeon.resetPreview.state") {
       if (restricted || !viewer.admin) fail("僅管理員可操作",403);
       if (typeof payload.id !== "string") fail("請指定副本");
@@ -362,7 +374,7 @@ async function dispatch(req,res,meter) {
         return res.status(200).json({owners:await raidGuildOwners(owners)});
       }
       if (type === "guildPanel.state" && payload.page === "raids" && usePostgres())
-        return res.status(200).json(await pgTransaction(c => guildPanel(c,token,"raids",true)));
+        return res.status(200).json({...await pgTransaction(c => guildPanel(c,token,"raids",true)),limited:true});
       if (type === "state" || (type === "guildPanel.state" && ["raids","characters"].includes(payload.page))) {
         cookie(res,viewer);
         if (usePostgres()) {
@@ -668,6 +680,12 @@ async function dispatch(req,res,meter) {
         const jobs = claimDeliveries(s, eventIds);
         if (!s.users.some((x) => x.id === u.id))
           return { state: null, user: null, jobs };
+        // Full transactions (including profession changes) must acknowledge
+        // the same row as the narrow path when an admin edits another member.
+        if (type === "character.save" && payload.partial === true && payload.id) {
+          const {hp,attack,...characterPatch} = s.characters.find(c => c.id === payload.id);
+          return {state:{characterPatch}, user:{...u}, jobs};
+        }
         const state =
           type === "character.quickSave" ||
           (type === "character.gear" && result)
@@ -726,7 +744,7 @@ async function dispatch(req,res,meter) {
       });
     }
     if (type === "state" && req.url?.includes("bootstrap=1"))
-      if (await hasVip(result.user)) result.state.activity = await activityView(result.user, result.members, Date.now(), payload.separateRank === true || req.url?.includes("separateRank=1"));
+      if (!restricted) result.state.activity = await activityView(result.user, result.members, Date.now(), payload.separateRank === true || req.url?.includes("separateRank=1"), !light);
       else result.state = limitedMemberShell(result.state);
     if (restricted && result.state?.me &&
         !(type === "profile.discordRequest" && await hasVip(result.user)))
@@ -742,6 +760,6 @@ async function dispatch(req,res,meter) {
     if (!e.status) console.error(e);
     return res
       .status(e.status || 500)
-      .json({ ...(e.raidSettlementReview ? {raidSettlementReview:e.raidSettlementReview} : {}), error: e.status ? e.message : "伺服器發生錯誤，請稍後再試" });
+      .json({ ...(e.runConflict ? {runConflict:e.runConflict} : {}), ...(e.raidSettlementReview ? {raidSettlementReview:e.raidSettlementReview} : {}), error: e.status ? e.message : "伺服器發生錯誤，請稍後再試" });
   }
 }

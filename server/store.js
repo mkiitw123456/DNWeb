@@ -77,7 +77,8 @@ export async function transact(fn, { backup = false } = {}) {
     if (removed.length || Object.keys(changed).length) {
       await c.query("update documents set body = (body - $1::text[]) || $2::jsonb where path='dnweb/state'",
         [removed, JSON.stringify(changed)]);
-      if (Object.hasOwn(changed, "raids")) await notifyRaids(c);
+      if (["raids","characters","users","raidGuests","raidTemplates","dungeons","professions"]
+        .some(key=>Object.hasOwn(changed,key))) await notifyRaids(c);
     }
     return result;
   });

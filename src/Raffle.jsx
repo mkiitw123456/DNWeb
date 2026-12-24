@@ -181,9 +181,12 @@ export default function Raffle({ me, users = [], ask }) {
     if (action !== "state") setBusy(true);
     if (action === "spin") setStarting(true);
     try {
+      const previous = current.current;
+      // Never acknowledge a spinning round before this tab has received its result.
+      const canCheckVersion = !previous?.spin || previous.winner;
       const data = await performRequest("raffle." + action, {
         id: current.current?.id,
-        revision: action === "state" && !current.current?.spin ? current.current?.revision : undefined,
+        revision: action === "state" && canCheckVersion ? previous?.revision : undefined,
         ...params,
       });
       if (seq !== request.current || data.unchanged) return;
@@ -221,14 +224,14 @@ export default function Raffle({ me, users = [], ask }) {
           !busy &&
           (!current.current?.spin ||
             current.current.winner ||
-            Date.now() >= current.current.spin.end)
+            Date.now() + (event?.offset ?? 0) >= current.current.spin.end)
         )
           load();
       },
       event?.active ? (event.prizes.length && !event.spin ? 800 : 2000) : 15000,
     );
     return () => clearInterval(timer);
-  }, [event?.active, event?.prizes?.length, !!event?.spin, busy]);
+  }, [event?.active, event?.prizes?.length, !!event?.spin, event?.offset, busy]);
   const spin = event?.spin;
   const stage = useRef(null);
   const previous = useRef(null);

@@ -2,7 +2,7 @@ import { fullLegend } from "../shared/gear.js";
 import { createHash } from "node:crypto";
 import { splitGold } from "../shared/dividends.js";
 import { fail, id, text, reviewStatus } from "./domain.js";
-import { periods, raidAvailability, remainingRaidRuns } from "../shared/scheduling.js";
+import { periods, raidAvailability, raidRoleChangeError, raidRosterError, remainingRaidRuns } from "../shared/scheduling.js";
 export function isOwner(s, u) {
   return !!u.admin && s.adminOwnerId === u.id;
 }
@@ -120,6 +120,7 @@ export function schedulingAction(s, u, type, p, now) {
   if (type === "dungeon.resetRuns") {
     const preview = resetRunPreview(s, p.id, now);
     if (preview.stamp !== p.stamp) fail("場次已變動，請重新確認歸零範圍", 409);
+    s.dungeons.find(d => d.id === p.id).runsResetAt = now;
     for (const c of s.characters) {
       if (c.runs?.[p.id]) c.runs[p.id] = 0;
     }
@@ -301,6 +302,12 @@ export function schedulingAction(s, u, type, p, now) {
         fail("全身 L 名額已滿（每團最多 3 人）",409);
       slot = {usedAtBooking:dungeon.max - remainingRaidRuns(c,dungeon,old.startsAt),characterId:c.id, ownerId:owner.id, username:owner.username, name:c.name, professionId:c.professionId};
     }
+    // Check the actual locked roster, including guests and any previous join
+    // that took another seat since this member opened the picker.
+    if (slot) {
+      const reason = raidRoleChangeError(raidView(s, old).slots, p.index, slot);
+      if (reason) fail(reason, 409);
+    }
     if (slot && slot.characterId === old.slots[p.index]?.characterId && old.slots[p.index].rsvp)
       slot.rsvp = old.slots[p.index].rsvp;
     if (slot && old.declines) old.declines = old.declines.filter(d => d.ownerId !== slot.ownerId);
@@ -367,6 +374,8 @@ export function schedulingAction(s, u, type, p, now) {
         professionId: c.professionId || "",
       };
     });
+    const roleError = raidRosterError(slots, old?.slots);
+    if (roleError) fail(roleError, 409);
     const raid = {
       id: old?.id || id(),
       ...(!old && p.submissionId ? { submissionId: p.submissionId } : {}),

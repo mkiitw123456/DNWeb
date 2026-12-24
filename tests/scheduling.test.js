@@ -595,7 +595,10 @@ test("resetting one dungeon covers unlisted characters and preserves bookings an
   assert.throws(()=>action(s,a,"dungeon.resetRuns",payload,now),{status:403});
   s.characters[1].runs[id]++;
   assert.throws(()=>action(s,owner,"dungeon.resetRuns",payload,now),{status:409});
+  assert.equal(s.dungeons[0].runsResetAt,undefined);
   action(s,owner,"dungeon.resetRuns",{id,stamp:resetRunPreview(s,id,now).stamp},now);
+  assert.equal(s.dungeons[0].runsResetAt,now);
+  assert.equal(s.dungeons[1].runsResetAt,undefined);
   assert.ok(s.characters.every(c => c.runs[id]===0 && c.runs.other===2));
   assert.deepEqual(finished,history);
   assert.equal(raid.slots[0].characterId,draft.slots[0]);
@@ -637,7 +640,7 @@ test("same snapshot joins fill separate seats, last seat cannot be stolen",()=>{
   for(let i=2;i<=8;i++){
     const u={...b,id:"user"+i};
     s.users.push(u);
-    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i});
+    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i,professionId:i===2?"priest":"hunter"});
     if(i===8) assert.throws(()=>join(u,"hero8"),/已滿/);
     else join(u,"hero"+i);
   }
@@ -652,7 +655,7 @@ test("fourth full L blocked on join, admin assignment, full roster save and late
   for(let i=1;i<=3;i++){
     const u={...b,id:"user"+i};
     s.users.push(u);
-    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i,gear});
+    s.characters.push({...s.characters[2],ownerId:u.id,id:"hero"+i,gear,professionId:i===1?"priest":"hunter"});
     if(i!==3) join(u,"hero"+i);
     else {
       assert.throws(()=>join(u,"hero3"),/全身 L/);

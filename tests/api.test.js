@@ -575,9 +575,9 @@ test("editor create retries are scoped to actor and type and replay neither writ
 });
 test("concurrent self-service joins allocate different seats and notify other viewers",async(t)=>{
   const members=[];
-  for(const username of ["LeadTank","JoinA","JoinB"]) {
+  for(const [username,professionId] of [["LeadTank","paladin"],["JoinA","priest"],["JoinB","mercenary"]]) {
     const {cookie}=await approved({username,password:"test"});
-    const created=await call("character.save",{name:username,professionId:"paladin"},cookie);
+    const created=await call("character.save",{name:username,professionId},cookie);
     assert.equal(created.status,200);
     members.push({cookie,id:created.data.savedRecordId});
   }

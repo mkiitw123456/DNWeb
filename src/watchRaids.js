@@ -1,9 +1,11 @@
 // Subscribe before refreshing so a seat changed during connection cannot be missed.
 export function watchRaids(refresh) {
   let socket, retry, fallback, timer, stopped = false, loading = false, dirty = false;
-  let delay = 1000, initial;
-  function requestUpdate(ms = 100) {
+  let delay = 1000, initial, pendingId = null;
+  function requestUpdate(ms = 100, raidId = null) {
     if (stopped || document.hidden) return;
+    // Coalesce repeated updates for one party. Different parties require a full refresh.
+    if (!dirty || pendingId !== raidId) pendingId = dirty ? null : raidId;
     dirty = true;
     if (loading || timer) return;
     timer = setTimeout(async () => {
@@ -11,10 +13,10 @@ export function watchRaids(refresh) {
       if (stopped || document.hidden) return;
       dirty = false;
       loading = true;
-      const ok = await refresh();
+      const ok = await refresh(pendingId);
       loading = false;
       // Local writes temporarily block refresh. Keep any change received meanwhile.
-      if (dirty || !ok) requestUpdate(dirty ? 100 : ok === false ? 4000 : 500);
+      if (dirty || !ok) requestUpdate(dirty ? 100 : ok === false ? 4000 : 500, ok ? pendingId : null);
     }, ms);
   }
   function connect() {
@@ -29,13 +31,13 @@ export function watchRaids(refresh) {
       // A browser policy may block WebSockets. Keep the HTTP fallback active.
       return;
     }
-    ws.onmessage = () => {
+    ws.onmessage = ({data}) => {
       if (ws !== socket) return;
       clearTimeout(initial);
       delay = 1000;
       clearInterval(fallback);
       fallback = null;
-      requestUpdate();
+      requestUpdate(100, typeof data === "string" && data.startsWith("raid:") ? data.slice(5) : null);
     };
     ws.onclose = () => {
       if (ws !== socket) return;

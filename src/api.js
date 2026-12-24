@@ -29,7 +29,7 @@ export async function trackWrite(type, work) {
 }
 export async function performRequest(type, payload) {
   const response = await fetch(
-    type ? "/api/app" : "/api/app?bootstrap=1&separateRank=1",
+    type ? "/api/app" : "/api/app?bootstrap=1&separateRank=1&lobby=1",
     type
       ? {
           method: "POST",
@@ -48,6 +48,7 @@ export async function performRequest(type, payload) {
     throw Object.assign(new Error(result.error || "連線失敗，請稍後重試"), {
       status: response.status,
       raidSettlementReview: result.raidSettlementReview,
+      runConflict: result.runConflict,
     });
   return result;
 }

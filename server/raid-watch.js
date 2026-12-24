@@ -6,8 +6,9 @@ import { raidChannel, raidEvents } from "./raid-events.js";
 export function mountRaidWatch(server) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 });
   let db, ready, heartbeat;
-  function broadcast() {
-    for (const ws of sockets.clients) if (ws.readyState === 1) ws.send("changed");
+  function broadcast(event) {
+    const message = /^[a-f0-9-]{36}$/i.test(event?.payload || "") ? "raid:" + event.payload : "changed";
+    for (const ws of sockets.clients) if (ws.readyState === 1) ws.send(message);
   }
   function disconnect() {
     const old = db;

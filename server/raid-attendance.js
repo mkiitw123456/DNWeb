@@ -37,7 +37,7 @@ export async function recordRaidReply({customId, discordId, interactionId}, now 
     const result = apply(row?.raid,row?.users || []);
     if (row && before !== JSON.stringify(row.raid)) {
       await c.query("update documents set body=jsonb_set(body,array['raids',$1::text],$2::jsonb) where path='dnweb/state'",[String(row.idx),JSON.stringify(row.raid)]);
-      await notifyRaids(c);
+      await notifyRaids(c,row.raid.id);
     }
     const jobs=[];
     if (choice==="no" && row && before!==JSON.stringify(row.raid)) {

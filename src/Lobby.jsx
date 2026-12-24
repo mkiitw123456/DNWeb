@@ -59,6 +59,8 @@ export default function Lobby({
     [result, setResult] = useState(null),
     [starBusy, setStarBusy] = useState(false);
   const [tankVisible,setTankVisible] = useState(false);
+  const drawRefresh = useRef(null);
+  useEffect(() => () => clearTimeout(drawRefresh.current), []);
   const profile = useSubmitDialog();
   const { hold, collect, release } = useStarRewards();
   const rewardEmblem = useRef(null);
@@ -94,7 +96,7 @@ export default function Lobby({
   );
   const refresh = useCallback(async () => {
     const sequence = ++viewRequest.current;
-    const v = await request("activity.state");
+    const v = await request("activity.state",{lobby:true});
     if (sequence === viewRequest.current) {
       lastPrivateRefresh.current = Date.now();
       setView(v);
@@ -122,7 +124,7 @@ export default function Lobby({
     let last = 0;
     const focus = async (event) => {
       const interval = tankVisible ? 15000 : 120000;
-      if (pending || lock.current || document.hidden || !data.activity || Date.now() - last < (event ? 1000 : interval - 100)) return;
+      if (pending || lock.current || starLock.current || document.hidden || !data.activity || Date.now() - last < (event ? 1000 : interval - 100)) return;
       pending = true;
       last = Date.now();
       const version = viewRequest.current;
@@ -264,6 +266,8 @@ export default function Lobby({
   const performStar = async (type, payload) => {
     if (starLock.current) return null;
     starLock.current = true;
+    clearTimeout(drawRefresh.current);
+    viewRequest.current++;
     setStarBusy(true);
     setError("");
     const day = view.aquarium.day;
@@ -290,7 +294,12 @@ export default function Lobby({
           constellation: { ...guide, entries, litCount: entries.filter(entry => entry.lit).length,
             dust: result.dust, pity: result.pity, ...(result.free ? { freeUsed: true, freeAvailable: false } : {}) } };
       });
-      if (mounted.current) refresh().catch(handleError);
+      // The server already returned the balance, pity, dust and card fragments.
+      // A burst of draws needs one final reconciliation, not one per click.
+      clearTimeout(drawRefresh.current);
+      drawRefresh.current = setTimeout(() => {
+        if (mounted.current && !lock.current) refresh().catch(handleError);
+      }, 3000);
       if (type === "star.exchange") {
         notify(`${result.summary}${result.bonusStars ? ` · 回饋 ${result.bonusStars} 顆星星` : ""}`);
       }

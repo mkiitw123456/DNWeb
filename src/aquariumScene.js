@@ -19,16 +19,15 @@ const layoutSpacing = tankHalfLength / 146;
 const driftwoodOffset = -54;
 const focalDistance = 900;
 
-function viewPoint(camera, x, y, z) {
+function viewPoint(camera, x, y, z, out = []) {
   const horizontal = camera.sy * x + camera.cy * z;
   const elevation = y - 62;
   const depth = camera.cp * horizontal + camera.sp * elevation;
   const perspective = focalDistance / (focalDistance - depth);
-  return [
-    (camera.cy * x - camera.sy * z) * perspective,
-    (camera.sp * horizontal - camera.cp * elevation) * perspective,
-    depth * perspective,
-  ];
+  out[0] = (camera.cy * x - camera.sy * z) * perspective;
+  out[1] = (camera.sp * horizontal - camera.cp * elevation) * perspective;
+  out[2] = depth * perspective;
+  return out;
 }
 
 export function tankCamera(yaw = -0.53, pitch = 0.23, width = tankWidth, height = tankHeight,
@@ -79,13 +78,15 @@ export function zoomTank(camera, factor, focusX = 0.5, focusY = 0.5) {
     { zoom, offsetX: withinTank(offsetX), offsetY: withinTank(offsetY) });
 }
 
+function projectInto(camera, x, y, z, out) {
+  const p = viewPoint(camera, x, y, z, out);
+  p[0] = (camera.width ?? tankWidth) / 2 + camera.scale * (p[0] - camera.centerX);
+  p[1] = (camera.height ?? tankHeight) / 2 + camera.scale * (p[1] - camera.centerY);
+  return p;
+}
+
 export function project(camera, [x, y, z]) {
-  const [vx, vy, depth] = viewPoint(camera, x, y, z);
-  return [
-    (camera.width ?? tankWidth) / 2 + camera.scale * (vx - camera.centerX),
-    (camera.height ?? tankHeight) / 2 + camera.scale * (vy - camera.centerY),
-    depth,
-  ];
+  return projectInto(camera, x, y, z);
 }
 
 function surfaceBuffer(width = tankWidth, height = tankHeight) {
@@ -143,13 +144,15 @@ function triangle(buf, a, b, c, ink) {
 
 function rasterFace(buf, vertices, ink) {
   const points = vertices.map((p) => project(buf.camera, p));
+  fillFace(buf, points, ink);
+}
+
+function fillFace(buf, points, ink) {
   for (let i = 2; i < points.length; i++)
     triangle(buf, points[0], points[i - 1], points[i], ink);
 }
 
-function rasterLine(buf, from, to, ink, depthBias = 0.3) {
-  const a = project(buf.camera, from),
-    b = project(buf.camera, to);
+function rasterLine(buf, a, b, ink, depthBias = 0.3) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const steep = Math.abs(dy) > Math.abs(dx);
   const major = steep ? 1 : 0, minor = 1 - major;
@@ -184,7 +187,7 @@ function face(buf, rgb, vertices, light = 1) {
 function line(buf, rgb, from, to, depthBias = 0.3) {
   const ink = color(rgb);
   if (buf.geometry) buf.geometry.push({ vertices: [from, to], ink, depthBias });
-  else rasterLine(buf, from, to, ink, depthBias);
+  else rasterLine(buf, project(buf.camera, from), project(buf.camera, to), ink, depthBias);
 }
 
 function rock(buf, x, y, z, size, h, rgb, rng) {
@@ -678,7 +681,21 @@ export function makeSeabed(winter=false) {
     [tankHalfLength - 1, 99, -42],
     0.8,
   );
-  return buf.geometry;
+  // Adjacent faces share corners. Link them to the same screen-space point
+  // once. Pack [screenX, screenY, depth, worldX, worldY, worldZ] together
+  // so camera changes need no intermediate arrays per vertex.
+  const corners = new Map();
+  for (const face of buf.geometry) {
+    face.vertices = face.vertices.map(point => {
+      let screen = corners.get(point);
+      if (!screen) {
+        screen = [0, 0, 0, point[0], point[1], point[2]];
+        corners.set(point, screen);
+      }
+      return screen;
+    });
+  }
+  return { corners: [...corners.values()], faces: buf.geometry };
 }
 
 export function renderSeabed(frame, geometry, camera, light = 0x8b7cf8) {
@@ -718,9 +735,10 @@ export function renderSeabed(frame, geometry, camera, light = 0x8b7cf8) {
       (color(water, 0.74) & 0xffffff) | 0xe2000000,
     );
   }
-  for (const { vertices, ink, depthBias } of geometry) {
+  for (const p of geometry.corners) projectInto(camera, p[3], p[4], p[5], p);
+  for (const { vertices, ink, depthBias } of geometry.faces) {
     if (vertices.length === 2) rasterLine(frame, vertices[0], vertices[1], ink, depthBias);
-    else rasterFace(frame, vertices, ink);
+    else fillFace(frame, vertices, ink);
   }
 }
 

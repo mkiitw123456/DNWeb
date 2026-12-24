@@ -27,10 +27,18 @@ export default function VersionNotice() {
         checking = false;
       }
     }
-    check();
-    const timer = setInterval(check, 60000);
+    let timer;
+    function sync() {
+      clearInterval(timer);
+      if (document.hidden) return;
+      check();
+      timer = setInterval(check, 60000);
+    }
+    document.addEventListener("visibilitychange", sync);
+    sync();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", sync);
       clearInterval(timer);
       controller?.abort();
     };
