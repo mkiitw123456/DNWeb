@@ -186,7 +186,7 @@ function discordLinkCode(userId, discordId, at) {
 }
 
 const limitedMemberActions = new Set([
-  "raid.save", "raid.seat", "raid.transfer", "raid.reschedule",
+  "raid.save", "raid.seat", "raid.transfer", "raid.reschedule", "raid.notify", "raid.settle",
   "temporaryParty.schedule.state", "temporaryParty.schedule",
   "character.save", "character.delete", "character.quickSave", "character.gear",
   "character.quantity", "character.run", "character.complete", "profile.playTimes", "onboarding.complete",

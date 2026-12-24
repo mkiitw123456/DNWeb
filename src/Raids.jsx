@@ -72,7 +72,7 @@ function TimeDialog({ raid, current, onClose, onSave }) {
         min={dateInput(Date.now()+60000)} value={value} onChange={e => setValue(e.target.value)} />
       <RaidWeekHint startsAt={next} now={Date.now()} />
       {stale ? <p className="error">排班已更新，請關閉後重新確認。</p> :
-        <p className="hint">保留副本和名單，原出席確認會失效。請管理員重新發送預告，讓團員確認新時間。</p>}
+        <p className="hint">保留副本和名單，原出席確認會失效。儲存後請重新發送預告，讓團員確認新時間。</p>}
       <div className="form-actions">
         <Button type="button" onClick={onClose}>取消</Button>
         <Button primary disabled={stale || !(next > Date.now()) || next === raid.startsAt}>儲存時間</Button>
@@ -347,7 +347,7 @@ function UnplayedPlayers({data, guildOwners, raids, today, selectedDay, onClose}
     </label>
   </CharacterPicker>;
 }
-export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
+export default function Raids({ data: state, mutate, busy, isSaving, ask, pendingSeats = [] }) {
   const [includeAll,setIncludeAll] = useState(false);
   const [joining,setJoining] = useState(null);
   const [timeEdit, setTimeEdit] = useState(null);
@@ -405,12 +405,15 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const nicknames = new Map(users.map(u => [u.id, u.nickname || u.username]));
   const today = Date.now();
   const currentWeek = periods(today).week;
-  const [, setWeekTick] = useState(0);
+  const [, setTimeTick] = useState(0);
+  const nextBoundary = (data.raids || []).reduce((next, raid) =>
+    !raid.settledAt && raid.startsAt > today ? Math.min(next, raid.startsAt) : next,
+    raidWeekStart(currentWeek+1));
   useEffect(() => {
-    // Re-evaluate open pickers at reset even if no guild data changed.
-    const timer = setTimeout(() => setWeekTick(n=>n+1), Math.max(0,raidWeekStart(currentWeek+1)-Date.now())+50);
+    // Enable settlement at departure even when the roster hasn't changed.
+    const timer = setTimeout(() => setTimeTick(n=>n+1), Math.max(0,nextBoundary-Date.now())+50);
     return () => clearTimeout(timer);
-  }, [currentWeek]);
+  }, [nextBoundary]);
   const days = raidCalendarDays(today);
   const raids = (data.raids || [])
     .filter(r => !r.settledAt || today - r.settledAt < 3 * 86400000)
@@ -473,7 +476,9 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const eligibleIds = new Set(
     available.filter((c) => remaining(c) > 0).map((c) => c.id),
   );
-  const originalSeats = raids.find(r => r.id === draft?.id)?.slots || [];
+  const originalRaid = draft?.id && raids.find(r => r.id === draft.id);
+  const originalSeats = originalRaid?.slots || [];
+  const draftStale = draft?.id && originalRaid?.revision !== draft.revision;
   const retainedSeat = (id, index) => originalSeats[index]?.characterId === id &&
     !originalSeats[index].unavailable && !data.roster.some(c => c.id === id);
   const draftMembers = draft?.slots.map((id,i) => id &&
@@ -736,10 +741,10 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 >
                   {statusLabel[r.notification] || "尚未通知"}
                 </span>
-                {data.me.admin && Array.isArray(r.previewReport?.members) && r.previewReport.revision === r.revision && (
+                {r.previewSummary && r.previewSummary.revision === r.revision && (
                   <div className="raid-preview-report" role="status">
-                    <strong>預告私訊已送達 {r.previewReport.members.filter(m => !m.reason).length} / {r.previewReport.members.length} 人</strong>
-                    {r.previewReport.members.filter(m => m.reason).map(m => (
+                    <strong>預告私訊已送達 {r.previewSummary.delivered} / {r.previewSummary.total} 人</strong>
+                    {data.me.admin && r.previewReport?.members?.filter(m => m.reason).map(m => (
                       <div key={m.ownerId}>{m.name}（{m.character}） · {m.reason}</div>
                     ))}
                   </div>
@@ -748,15 +753,15 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   <small>已請假：{r.declines.map(d => d.name).join("、")}</small>
                 )}
                 {r.settledAt && <strong> · 已結算</strong>}
-                {data.me.admin && (
+                {(!r.settledAt || data.me.admin) && (
                   <div className="raid-actions">
                     {!r.settledAt && (
                       <Button
                         primary
                         disabled={
-                          busy ||
+                          isSaving("raid.settle", {id:r.id}) ||
                           r.savingSeats?.length ||
-                          r.startsAt > Date.now() ||
+                          r.startsAt > today ||
                           !r.slots.some(Boolean)
                         }
                         onClick={() => settlement.open({raid:r, hasDrops:null, names:""})}
@@ -764,7 +769,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                         結算
                       </Button>
                     )}
-                    <Button
+                    {data.me.admin && <Button
                       disabled={busy || r.savingSeats?.length}
                       onClick={() => {
                         templateDialog.open(r);
@@ -772,7 +777,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                       }}
                     >
                       存為常用團
-                    </Button>
+                    </Button>}
                     {!r.settledAt && (
                       <>
                         <Button
@@ -792,16 +797,17 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                           <Button
                             key={String(joinNow)}
                             disabled={
-                              busy ||
+                              isSaving("raid.notify", {id:r.id}) ||
                               r.savingSeats?.length ||
-                              (!joinNow && r.startsAt < Date.now()) ||
+                              (!joinNow && r.startsAt < today) ||
                               (["pending", "sending"].includes(r.notification) &&
                                 Date.now() - (r.notificationAt || 0) < 60000)
                             }
                             onClick={async () => {
+                              const team = `${raidTime(r)}「${r.dungeonName}」`;
                               const prompt = joinNow
-                                ? `通知「${r.dungeonName}」的團員直接進隊？Discord 將顯示「直接進隊」及名單。`
-                                : `將「${r.dungeonName}」出團時間與名單由 Bot 個別私訊團員？只會傳給這一團尚未成功收到預告的成員。`;
+                                ? `通知 ${team} 的團員直接進隊？Discord 出團頻道會顯示名單並標記已綁定的團員。`
+                                : `由 Bot 私訊 ${team} 的時間與名單？只會傳給尚未收到這次預告的團員。`;
                               if (await ask(prompt))
                                 await mutate(
                                   "raid.notify",
@@ -815,7 +821,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                               : "預告通知"}
                           </Button>
                         ))}
-                        <Button
+                        {data.me.admin && <Button
                           disabled={busy || r.savingSeats?.length}
                           onClick={async () => {
                             if (
@@ -832,7 +838,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                           }}
                         >
                           刪除
-                        </Button>
+                        </Button>}
                       </>
                     )}
                   </div>
@@ -928,6 +934,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
               {id:raid.id, revision:raid.revision, drops},
               drops.length ? "已結算，掉落物已登記到分紅區" : "已完成出團結算"));
           }}>
+            <p className="raid-change-summary">{raidTime(settlement.draft.raid)}（台灣時間）</p>
             <p className="hint">{settlement.draft.raid.slots.filter(Boolean).map(s => s.name).join("、")}</p>
             <strong>這團有掉落要分紅的物品嗎？</strong>
             <div className="drop-choices">
@@ -997,7 +1004,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       {draft && (
         <Modal
           title={
-            step === 1
+            draft.id && !data.me.admin ? "編輯出團 · 日期與副本" : step === 1
               ? "新增出團 · 日期與副本"
               : `${draft.id ? "編輯" : "安排"}出團 · 八人名單`
           }
@@ -1024,7 +1031,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 setStep(2);
                 return;
               }
-              if (invalidSlots || invalidRoles) return;
+              if (draftStale || invalidSlots || invalidRoles) return;
               const savedDay = selectedTime.slice(0,10);
               await raidDialog.submit(async () => {
                 const saved = await mutate(
@@ -1034,7 +1041,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                     revision: draft.revision,
                     submissionId: draft.id ? undefined : draft.submissionId,
                     dungeonId: draft.dungeonId,
-                    includeAll, slots: draft.slots,
+                    ...(draft.id && !data.me.admin ? {} : {includeAll, slots: draft.slots}),
                     startsAt: new Date(
                       selectedTime + ":00+08:00",
                     ).toISOString(),
@@ -1083,7 +1090,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
               </Field>
             </div>
             <RaidWeekHint startsAt={startsAt} now={today} />
-            {!data.me.admin && <Field label="帶隊賢者">
+            {!data.me.admin && !draft.id && <Field label="帶隊賢者">
               <select required value={draft.slots[0] || ""} onChange={e=>setDraft({...draft,slots:[e.target.value,...Array(7).fill(null)]})}>
                 <option value="">{tanks.length ? "選擇自己的賢者" : "請先到角色資訊新增賢者"}</option>
                 {tanks.map(c=><option key={c.id} disabled={!remaining(c)} value={c.id}>{c.name} · {availability(c).reservedBy || "剩 "+remaining(c)+" 場"}</option>)}
@@ -1092,7 +1099,16 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             {!data.dungeons.length && (
               <p className="hint">請先到管理後台建立副本。</p>
             )}
-            {step === 2 && (
+            {draft.id && !data.me.admin && (
+              <>
+                {originalRaid && <p className="raid-change-summary">原定 {raidTime(originalRaid)} · {originalRaid.dungeonName}</p>}
+                <p>{draftMembers.filter(Boolean).map(c => c.name).join("、") || "目前尚無成員"}</p>
+                <p className="hint">名單會保留。修改時間或副本後，原出席確認會失效，請重新發送預告。</p>
+                {invalidSlots > 0 && <p role="alert">有成員無法參加這個場次，請重新選擇時間或副本。</p>}
+                {invalidRoles && <p role="alert">{invalidRoles}</p>}
+              </>
+            )}
+            {step === 2 && data.me.admin && (
               <>
                 <p className="hint">
                   可先保留空位，系統會為缺少的職業預留名額。修改已通知的名單後，請重新按「預告通知」。
@@ -1157,15 +1173,16 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 </div>
               </>
             )}
+            {draftStale && <p role="alert" className="error">排班已更新，請取消後重新開啟編輯。</p>}
             <div className="form-actions">
               <Button type="button" onClick={close}>
                 取消
               </Button>
               <Button
                 primary
-                disabled={busy || !dungeon || (!data.me.admin && (!draft.slots[0] || invalidSlots > 0)) || (step === 2 && (invalidSlots > 0 || !!invalidRoles))}
+                disabled={busy || draftStale || !dungeon || (!data.me.admin && !draft.id && (!draft.slots[0] || invalidSlots > 0)) || (step === 2 && (invalidSlots > 0 || !!invalidRoles))}
               >
-                {!data.me.admin ? "開團招募" : step === 1 ? "建立並安排成員" : "儲存出團"}
+                {step === 2 ? "儲存出團" : data.me.admin ? "建立並安排成員" : "開團招募"}
               </Button>
             </div>
           </form>

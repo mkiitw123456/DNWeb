@@ -19,8 +19,12 @@ function guestSlot(state, characterId) {
 }
 export function raidView(s, r, admin = false) {
   const { previewReport, ...raid } = r;
+  const recipients = previewReport && previewReport.revision === r.revision ? previewReport.members : null;
   return {
     ...raid,
+    ...(Array.isArray(recipients) && {previewSummary:{
+      delivered:recipients.filter(m => !m.reason).length, total:recipients.length, revision:r.revision,
+    }}),
     ...(admin && previewReport && previewReport.revision === r.revision ? {previewReport:{revision:previewReport.revision, members:previewReport.members}} : {}),
     slots: r.slots.map((slot) => {
       if (!slot || slot.guest) return slot;
@@ -141,7 +145,9 @@ export function schedulingAction(s, u, type, p, now) {
   if (type === "raid.transfer") return transferSeat(s, u, p, now);
   const rescheduling = type === "raid.reschedule";
   const selfSeat = type === "raid.seat" && p.selfService === true;
-  if (!u.admin && !selfSeat && !rescheduling) {
+  const memberEdit = !u.admin && type === "raid.save" && !!p.id;
+  const memberAction = type === "raid.notify" || type === "raid.settle" || memberEdit;
+  if (!u.admin && !selfSeat && !rescheduling && !memberAction) {
     const leader = type === "raid.save" && !p.id && Array.isArray(p.slots) &&
       s.characters.find(c => c.id === p.slots[0] && c.ownerId === u.id);
     if (!leader || leader.professionId !== "paladin" || p.slots.slice(1).some(id => id !== null))
@@ -269,6 +275,15 @@ export function schedulingAction(s, u, type, p, now) {
   )
     fail("通知傳送中，請稍後再修改", 409);
   if (old?.settledAt) fail("此團已結算", 409);
+  if (memberEdit) {
+    // Members edit the departure and dungeon only. Seat changes still go
+    // through self-service or the administrator's roster editor.
+    const slots = old.slots.map(slot => slot?.characterId ?? null);
+    if (p.slots !== undefined && (!Array.isArray(p.slots) || p.slots.length !== slots.length ||
+        slots.some((id,index) => p.slots[index] !== id)))
+      fail("調整其他成員的座位需要管理員權限", 403);
+    p = {...p, slots};
+  }
   if (type === "raid.settle") {
     if (!old) fail("找不到出團排班", 404);
     if (now < old.startsAt) fail("尚未到出團時間");
@@ -432,9 +447,9 @@ export function schedulingAction(s, u, type, p, now) {
       updatedAt: now,
       notification: "unsent",
     };
-    if (old && old.startsAt !== startsAt) {
+    if (old && (old.startsAt !== startsAt || old.dungeonId !== dungeon.id)) {
       // Ignore historical DM receipts for the old time, including legacy
-      // notifications without interactive RSVP keys. Only admins send previews.
+      // notifications without interactive RSVP keys.
       old.invitedOwners = [...owners];
       delete old.previewReport;
       delete old.notificationEventId;

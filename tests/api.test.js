@@ -43,6 +43,7 @@ before(async () => {
       DOTENV_CONFIG_PATH:join(folder,"unused"), DISCORD_GUILD_ID:"810000000000000000", DISCORD_BOT_TOKEN:"test", INITIAL_ADMIN_DISCORD_ID:"810000000000000000",
       INITIAL_ADMIN_PASSWORD: "test-password",
       SESSION_SECRET: "isolated-test-secret",
+      DDSTAR_DATABASE_URL: "",
       FIREBASE_SERVICE_ACCOUNT_JSON: "",
       DISCORD_WEBHOOK_URL: "",
     },
@@ -664,6 +665,79 @@ test("a non-admin paladin reschedules and competing transfers keep the losing me
       assert.deepEqual(patches.find(r => r.id === source.id), saved.find(r => r.id === source.id));
     } else assert.deepEqual(occupied, [source]);
   }
+});
+
+test("a non-VIP outside the raid can edit, notify and settle without gaining roster or admin privileges", async () => {
+  const admin = await call("login", { username:"MrAirWolf", password:"test-password" });
+  const credentials = { username:"RaidHelper", password:"test" };
+  assert.equal((await call("user.save", credentials, admin.cookie)).status, 200);
+  const helper = await call("login", credentials);
+  assert.equal(helper.data.raidOnly, true);
+  assert.equal(helper.data.me.admin, false);
+  async function ok(type, payload, cookie = helper.cookie) {
+    const {status, data} = await call(type, payload, cookie);
+    assert.equal(status, 200, type + ": " + data.error);
+    return data;
+  }
+  const tank = await ok("character.save", {name:"HelperTank", professionId:"paladin"}, admin.cookie);
+  const slots = [tank.savedRecordId, ...Array(7).fill(null)];
+  const [first, second] = admin.data.dungeons;
+  const create = async (dungeonId, startsAt) => {
+    const data = await ok("raid.save", {
+      dungeonId, startsAt:new Date(startsAt).toISOString(), slots, includeAll:true,
+    }, admin.cookie);
+    return data.raids.find(r => r.startsAt === startsAt && r.slots[0]?.characterId === slots[0]);
+  };
+  const raid = await create(first.id, Date.now() + 3600000);
+  const read = async id => (await ok("state", {})).raids.find(r => r.id === id);
+  const edit = {id:raid.id, revision:raid.revision, dungeonId:first.id,
+    startsAt:new Date(raid.startsAt + 3600000).toISOString()};
+  await ok("raid.save", edit);
+  const timed = await read(raid.id);
+  assert.equal(timed.startsAt, Date.parse(edit.startsAt));
+  assert.deepEqual(timed.slots.map(s => s?.characterId ?? null), slots);
+  await ok("raid.save", {...edit, revision:timed.revision, slots, dungeonId:second.id});
+  const changed = await read(raid.id);
+  assert.equal(changed.dungeonId, second.id);
+  assert.deepEqual(changed.slots.map(s => s?.characterId ?? null), slots);
+  const ref = {id:raid.id, revision:changed.revision};
+  for (const [type, payload] of [
+    ["raid.delete", ref],
+    ["raidTemplate.save", {raidId:raid.id, revision:ref.revision, name:"Forbidden"}],
+    ["raid.seat", {...ref, index:0, characterId:null}],
+  ]) assert.equal((await call(type, payload, helper.cookie)).status, 403, type);
+  const ownerId = (await ok("user.save", {username:"OtherOwner", password:"test"}, admin.cookie)).savedRecordId;
+  const other = await ok("character.save", {ownerId, name:"OffRoster", professionId:"hunter"}, admin.cookie);
+  for (const forged of [Array(8).fill(null), [other.savedRecordId, ...slots.slice(1)], [slots[0], other.savedRecordId, ...slots.slice(2)]]) {
+    const result = await call("raid.save", {...edit, ...ref, slots:forged, includeAll:true}, helper.cookie);
+    assert.equal(result.status, 403);
+    assert.deepEqual(await read(raid.id), changed);
+  }
+  assert.equal((await call("raid.settle", ref, helper.cookie)).status, 400);
+  // The Discord fixture denies DMs and no webhook is configured. Verify both
+  // delivery routes were reached without sending messages to real members.
+  await ok("raid.notify", {...ref, joinNow:false});
+  const preview = await read(raid.id);
+  assert.equal(preview.notification, "failed");
+  assert.deepEqual(preview.previewSummary, {delivered:0, total:1, revision:ref.revision});
+  assert.equal(preview.previewReport, undefined);
+  await ok("raid.notify", {...ref, joinNow:true});
+  const notified = await read(raid.id);
+  assert.equal(notified.joinNow, true);
+  assert.equal(notified.notification, "unconfigured");
+
+  const started = await create(first.id, Date.now());
+  const settle = {id:started.id, revision:started.revision, drops:["Test drop"]};
+  await ok("raid.settle", settle);
+  assert.equal((await read(started.id)).settledBy, helper.data.me.id);
+  assert.equal((await call("raid.settle", settle, helper.cookie)).status, 409);
+  const owner = await ok("state", {}, admin.cookie);
+  assert.equal(owner.characters.find(c => c.id === slots[0]).runs[first.id], 1);
+  const {groups} = await ok("dividend.state", {}, admin.cookie);
+  const group = groups.find(g => g.id === started.id);
+  assert.deepEqual(group.members, ["HelperTank"]);
+  assert.deepEqual(group.items.map(i => i.name), settle.drops);
+  assert.ok(!(await ok("dividend.state", {})).groups.some(g => g.id === started.id));
 });
 
 test("account cleanup backs up full data, promotes existing successor and signs out removed administrator", async () => {

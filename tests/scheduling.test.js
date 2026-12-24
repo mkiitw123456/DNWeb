@@ -69,12 +69,12 @@ test("only owner delegates roles; delegates cannot change owner or other adminis
   owner.username = "RenamedOwner";
   assert.equal(publicState(s, owner).canDelegate, true);
 });
-test("eight slots validate members, duplicate owners, dates and revisions; readers cannot mutate", () => {
+test("eight slots validate members, duplicate owners, dates and revisions; management tools remain restricted", () => {
   const { s, owner, a, b, draft } = fixture();
   for (const type of [
     "raid.save",
     "raid.delete",
-    "raid.notify",
+    "raidTemplate.save",
     "discordSettings.save",
     "delivery.retry",
   ])
@@ -385,13 +385,14 @@ test("raid settlement debits only final seats, validates the whole roster and re
   action(s, owner, "raid.save", draft, now);
   const raid = s.raids[0], dungeon = s.dungeons[0];
   const payload = () => ({id:raid.id,revision:raid.revision});
-  assert.throws(() => action(s,a,"raid.settle",payload(),now),{status:403});
+  assert.throws(() => action(s,a,"raid.settle",payload(),now-1),/尚未到出團時間/);
   s.characters[2].runs[dungeon.id] = dungeon.max;
   assert.throws(() => action(s,owner,"raid.settle",payload(),now),{status:409});
   assert.equal(s.characters[0].runs[dungeon.id] || 0,0);
   action(s,owner,"raid.seat",{...payload(),index:1,characterId:null},now);
   action(s,owner,"raid.seat",{...payload(),index:0,characterId:s.characters[1].id},now);
-  action(s,owner,"raid.settle",payload(),now);
+  action(s,a,"raid.settle",payload(),now);
+  assert.equal(raid.settledBy,a.id);
   assert.throws(() => action(s,owner,"raid.settle",payload(),now),{status:409});
   assert.throws(() => action(s,owner,"raid.seat",{...payload(),index:0,characterId:null},now),{status:409});
   assert.equal(s.characters[1].runs[dungeon.id],1);
