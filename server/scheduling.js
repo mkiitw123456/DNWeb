@@ -575,6 +575,7 @@ export function audit(s, u, type, p, now = Date.now()) {
     "dungeon.resetRuns": "全員副本場次歸零",
     "dungeon.save": "修改副本",
     "discordSettings.save": "更新通知設定",
+    "season.save": "更新公會節慶設定",
     "listing.sell": "物品售出",
     "settlement.claim": "確認領取",
     "settlement.claimAll": "一次領取",

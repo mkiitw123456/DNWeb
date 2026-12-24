@@ -98,7 +98,7 @@ function Pine({ x, y, scale, festive }) {
   );
 }
 
-export const SnowCorners = memo(function SnowCorners() {
+export const SnowCorners = memo(function SnowCorners({ festive = true }) {
   return (
     <div aria-hidden="true" className="rf-scenery">
       {[0, 1].map((side) => (
@@ -123,13 +123,17 @@ export const SnowCorners = memo(function SnowCorners() {
                     rx="2"
                     fill="#e6be6d"
                   />
-                  <circle
+                  {festive ? <circle
                     cy="18"
                     r="16"
                     fill={i === 1 ? "#b32741" : "#cca05b"}
                     stroke="#ffe09c"
-                  />
-                  <path
+                  /> : <g transform="translate(0 18)" stroke="#dbfaff" strokeWidth="2.4" fill="none">
+                    {[0, 60, 120, 180, 240, 300].map(a =>
+                      <path key={a} transform={`rotate(${a})`} d="M0 0V-18M-5-14 0-8 5-14"/>
+                    )}
+                  </g>}
+                  {festive && <><path
                     d="M-15 14Q0 21 15 14M-15 21Q0 28 15 21"
                     stroke="#ffebbb"
                     fill="none"
@@ -139,7 +143,7 @@ export const SnowCorners = memo(function SnowCorners() {
                     stroke="#fffc"
                     strokeWidth="3"
                     strokeLinecap="round"
-                  />
+                  /></>}
                 </g>
               </g>
             ))}
@@ -152,7 +156,7 @@ export const SnowCorners = memo(function SnowCorners() {
             <path d="M0 144Q48 109 136 178H0Z" fill="#83b7c6" />
             <Pine x={12} y={148} scale={side ? 1.45 : 1.15} />
             <Pine x={80} y={160} scale={0.8} />
-            <Pine x={44} y={157} scale={side ? 1.06 : 1.4} festive />
+            <Pine x={44} y={157} scale={side ? 1.06 : 1.4} festive={festive} />
             <path d="M0 151C70 133 91 169 180 180H0Z" fill="#def2f3" />
             <path d="M0 166Q43 145 128 180H0Z" fill="#fff" />
           </svg>

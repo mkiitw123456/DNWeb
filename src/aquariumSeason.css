@@ -1,0 +1,17 @@
+.scenery-aquarium .aquarium-stage[data-tank-season]:not([data-tank-season="none"]) {
+  background:
+    radial-gradient(ellipse at 25% 18%, color-mix(in srgb, var(--tank-key) 37%, transparent), transparent 54%),
+    radial-gradient(ellipse at 82% 47%, color-mix(in srgb, var(--tank-fill) 29%, transparent), transparent 49%),
+    linear-gradient(168deg, color-mix(in srgb, var(--tank-deep) 59%, #0c1725), #070f1b);
+}
+.scenery-aquarium.tank-preview .aquarium-stage {
+  width: 100%;
+  aspect-ratio: 448 / 182;
+  padding: 0;
+  min-height: 0;
+}
+.scenery-aquarium.tank-preview .aquarium-stage canvas {
+  width: 100%;
+  touch-action: auto;
+  cursor: auto;
+}

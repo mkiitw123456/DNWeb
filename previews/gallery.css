@@ -1,0 +1,294 @@
+body {
+  background: #080c17;
+}
+.gallery-reduce {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gallery-reduce {
+    display: block;
+    margin: 16px 0 0;
+    color: #c5d0e2;
+    font-size: 13px;
+  }
+}
+.gallery {
+  min-height: 100svh;
+  color: #edf1fb;
+  background:
+    radial-gradient(ellipse 62% 80% at 73% 16%, var(--season-deep), transparent),
+    radial-gradient(
+      ellipse 43% 53% at 14% 52%,
+      color-mix(in srgb, var(--season-key) 10%, transparent),
+      transparent
+    ),
+    #080c17;
+  --accent: var(--season-key);
+  --hover: #ffffff0e;
+}
+.gallery main {
+  width: min(1280px, 91vw, 162vh);
+  margin: auto;
+  padding: clamp(14px, 2.5vh, 34px) 0 24px;
+}
+.gallery header,
+.gallery-title,
+.gallery nav > div,
+.gallery aside {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gallery header {
+  padding-bottom: clamp(12px, 1.9vh, 26px);
+  border-bottom: 1px solid #bbc8ff24;
+}
+.gallery header b {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.gallery-sub {
+  padding-left: 14px;
+  border-left: 1px solid #ffffff30;
+  margin-left: 5px;
+  font-size: 13px;
+  letter-spacing: 0.13em;
+  color: #c3c8d9;
+}
+.gallery button {
+  color: #edf1fb;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    background-color 0.2s;
+  box-shadow: none;
+  letter-spacing: 0.02em;
+  border-radius: 10px;
+  border: 1px solid #d7d7fd40;
+  min-height: 32px;
+}
+.gallery button:hover {
+  color: #fff;
+  border-color: #e4edff60;
+  background: #fff1;
+}
+.gallery header button:first-of-type {
+  margin-left: auto;
+}
+.gallery header .gallery-tour {
+  color: var(--season-key);
+  border-color: color-mix(in srgb, var(--season-key) 40%, transparent);
+}
+.gallery-title {
+  gap: 14px;
+  color: var(--season-key);
+  padding: clamp(12px, 2.5vh, 30px) 0 0;
+}
+.gallery-title strong {
+  font-size: clamp(17px, 1.65vw, 24px);
+  letter-spacing: 0.13em;
+}
+.gallery-title h1 {
+  border-left: 1px solid #ffffff42;
+  padding-left: 18px;
+  font-size: clamp(19px, 2.05vw, 32px);
+  line-height: 1.28;
+  margin: 0;
+  letter-spacing: 0.17em;
+  color: #fff;
+  font-weight: 600;
+}
+.gallery-count {
+  margin-left: auto;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.gallery-count span {
+  color: #c0c9df99;
+  font-size: 14px;
+}
+.gallery-title button {
+  border-radius: 100%;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+}
+.gallery-title button + button {
+  margin-left: -6px;
+}
+.gallery-preview {
+  padding: clamp(12px, 1.9vh, 22px) 0 clamp(12px, 2.5vh, 26px);
+}
+.gallery .season-pair {
+  grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr);
+  gap: clamp(15px, 2.8vw, 50px);
+}
+.gallery .season-caption {
+  color: #cdd5ec;
+  font-size: 14px;
+}
+.gallery aside {
+  padding: 12px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+  border-bottom: 1px solid #fff2;
+}
+.gallery aside select {
+  padding: 6px 8px;
+  background: #161c30;
+  color: #fff;
+  border: 1px solid #fff3;
+  border-radius: 8px;
+  font-size: 13px;
+  width: auto;
+}
+.gallery aside label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gallery aside input[type="checkbox"] {
+  width: 34px;
+  height: 20px;
+  accent-color: var(--season-key);
+  margin: 0;
+}
+.gallery-timeline {
+  height: 2px;
+  overflow: hidden;
+  background: #d9e1ff24;
+  margin-bottom: clamp(12px, 2vh, 24px);
+}
+.gallery-timeline div {
+  height: 100%;
+  background: var(--season-key);
+  transform-origin: left;
+  animation: gallery-time 8.1s linear both;
+}
+@keyframes gallery-time {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.gallery nav {
+  display: grid;
+  grid-template-columns: minmax(172px, 1fr) 4fr;
+  gap: clamp(16px, 2.5vw, 35px);
+}
+.gallery nav > div {
+  align-items: flex-start;
+  gap: 14px;
+}
+.gallery nav small {
+  color: #a0aabe;
+  padding: 8px 0;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.gallery nav > div > div {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.gallery nav button {
+  padding: 7px 11px;
+  color: #c0cadf;
+  font-size: 13px;
+  border-color: #d7d7fd22;
+  gap: 6px;
+}
+.gallery nav button svg {
+  color: var(--season-key);
+}
+.gallery nav button[aria-pressed="true"] {
+  color: white;
+  background: color-mix(in srgb, var(--season-key) 15%, #080c17);
+  border-color: var(--season-key);
+}
+@media (max-width: 1150px) {
+  .gallery nav {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .gallery main {
+    width: 93vw;
+  }
+  .gallery nav button {
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 700px) {
+  .gallery main {
+    width: 92vw;
+  }
+  .gallery .season-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery-title {
+    padding-bottom: 16px;
+    gap: 7px;
+  }
+  .gallery-title h1 {
+    padding-left: 9px;
+    letter-spacing: 0.04em;
+    font-size: 17px;
+  }
+  .gallery-title strong {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  .gallery-title svg {
+    width: 17px;
+  }
+  .gallery-title button {
+    width: 30px;
+    height: 30px;
+  }
+  .gallery-title button + button {
+    margin-left: 0;
+  }
+  .gallery-count {
+    font-size: 14px;
+  }
+  .gallery-count span {
+    font-size: 12px;
+  }
+  .gallery-sub {
+    display: none;
+  }
+  .gallery header {
+    gap: 6px;
+  }
+  .gallery header button {
+    font-size: 12px;
+    gap: 5px;
+    padding: 7px;
+  }
+  .gallery header img {
+    width: 27px;
+    height: auto;
+  }
+  .gallery header b {
+    font-size: 16px;
+  }
+  .gallery nav > div {
+    gap: 8px;
+  }
+  .gallery nav > div > div {
+    gap: 5px;
+  }
+  .gallery nav button {
+    padding: 5px 8px;
+  }
+}
+@media (max-width: 380px) {
+  .gallery-title > svg {
+    display: none;
+  }
+}

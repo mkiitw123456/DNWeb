@@ -1,3 +1,4 @@
+import SeasonSettings from "./SeasonSettings.jsx";
 import Traffic from "./Traffic.jsx";
 import Engagement from "./Engagement.jsx";
 import StarBalances from "./StarBalances.jsx";
@@ -126,6 +127,7 @@ export default function Admin({
           ["reviews", `人工審核（${pending.length}）`],
           ["stars", "星星管理"],
           ["activities", "活動管理"],
+          ["season", "季節與節慶"],
           ["quiz", "快問快答"],
           ["dungeons", "副本設定"],
           ["professions", "職業清單"],
@@ -148,7 +150,7 @@ export default function Admin({
           </button>
         ))}
       </div>
-      {tab === "traffic" ? <Traffic request={request}/> : tab === "engagement" ? <Engagement request={request} onUnauthorized={onUnauthorized}/> : tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "activities" || tab === "quiz" ? (
+      {tab === "season" ? <SeasonSettings settings={data.season} mutate={mutate} isSaving={isSaving}/> : tab === "traffic" ? <Traffic request={request}/> : tab === "engagement" ? <Engagement request={request} onUnauthorized={onUnauthorized}/> : tab === "stars" ? <StarBalances users={data.users} request={request} onSelfChange={refreshActivity} selfId={data.me.id}/> : tab === "reviews" ? <AccountReviews pending={pending} error={queue?.source === data.users && queue.error} request={request} mutate={mutate} ask={ask}/> : tab === "licenses" ? <OverlayLicenses /> : tab === "activities" || tab === "quiz" ? (
         configEditor.draft ? (
           <ActivityAdmin
             key={tab}

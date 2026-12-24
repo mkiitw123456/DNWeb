@@ -28,29 +28,17 @@ export function PerformanceSettings() {
         </span>
         <input
           type="checkbox"
-          style={{
-            width: 20,
-            height: 20,
-            flexShrink: 0,
-            accentColor: "var(--accent)",
-          }}
           checked={show}
           onChange={(e) => setPrefs({ show: e.target.checked })}
         />
       </label>
       <label className="settings-option">
         <span>
-          <strong>聖誕佈景</strong>
-          <small>魚兒聖誕帽、雪景和聖誕樹，僅套用於這台瀏覽器</small>
+          <strong>公會季節與節慶佈景</strong>
+          <small>顯示公會選用的頁面裝飾、水族箱造景與抽獎動效。關閉只影響這台瀏覽器。</small>
         </span>
         <input
           type="checkbox"
-          style={{
-            width: 20,
-            height: 20,
-            flexShrink: 0,
-            accentColor: "var(--accent)",
-          }}
           checked={christmas}
           onChange={(e) => setPrefs({ christmas: e.target.checked })}
         />

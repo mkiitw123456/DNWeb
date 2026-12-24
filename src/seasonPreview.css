@@ -1,0 +1,59 @@
+.season-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.68fr) minmax(0, 1fr);
+  gap: clamp(12px, 1.6vw, 26px);
+  align-items: center;
+  min-width: 0;
+  color: #f6f7ff;
+  container-type: inline-size;
+}
+.season-pair > section {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.season-pair .season-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.09em;
+  margin: 0 0 8px;
+  min-height: 30px;
+}
+.season-caption > svg {
+  color: var(--season-key);
+}
+.season-caption button {
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #ffffff30;
+  background: #12162380;
+  color: #e4e9f2;
+  margin-left: auto;
+  font-size: 12px;
+  min-height: 29px;
+  border-radius: 20px;
+}
+.season-caption button:hover {
+  background: #ffffff18;
+}
+.season-pair .tank-preview .aquarium-stage {
+  border: 1px solid color-mix(in srgb, var(--season-key) 41%, #21243a);
+  box-shadow: 0 8px 36px #0003;
+  border-radius: 14px;
+  overflow: hidden;
+}
+@media (max-width: 700px) {
+  .season-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .season-pair .season-draw {
+    width: min(100%, 420px);
+    margin: auto;
+  }
+}

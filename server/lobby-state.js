@@ -16,6 +16,7 @@ export const lobbyProjection = ` || jsonb_build_object(
     and not exists(select from jsonb_array_elements(body->'characters') ch
       where ch->>'week' is distinct from $2::text or ch ?| array['fatigue','day']),false),
   'maintenanceAt',body->'activityMaintenanceAt',
+  'season',body->'season',
   'directory',case when u->'admin'='true'::jsonb then
     (select jsonb_agg(jsonb_build_object('id',m->'id','active',m->'active','username',m->'username',
       'nickname',m->'nickname','discordId',m->'discordId')) from jsonb_array_elements(body->'users') m)
@@ -26,9 +27,9 @@ export function lobbyArgs(id) {
 }
 
 export function lobbyState(viewer) {
-  const {directory,lobbyReady,maintenanceAt,...profile} = viewer;
+  const {directory,lobbyReady,maintenanceAt,season,...profile} = viewer;
   const state = publicState({
-    users:[profile],characters:[],bounties:[],dungeons:[],listings:[],settlements:[]
+    season,users:[profile],characters:[],bounties:[],dungeons:[],listings:[],settlements:[]
   },profile);
   if (viewer.admin) state.users = directory || [];
   state.compact = true;

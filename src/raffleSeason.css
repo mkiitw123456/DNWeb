@@ -1,0 +1,462 @@
+.raffle.rf-wheel-preview {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.rf-wheel-preview .rf-stage {
+  height: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 0;
+}
+.rf-wheel-preview .rf-orbit {
+  width: 80%;
+  margin: 0;
+}
+.rf-wheel-preview .rf-axis {
+  font-size: min(11vw, 52px);
+}
+
+.raffle.rf-themed {
+  --rf-light: color-mix(in srgb, var(--rf-secondary) 78%, white);
+  --rf-ink: color-mix(in srgb, var(--rf-deep) 48%, #05081b);
+  --rf-rim: color-mix(in srgb, var(--rf-secondary) 71%, #ffe59c);
+  --rf-glow: color-mix(in srgb, var(--rf-primary) 34%, transparent);
+  --rf-muted: color-mix(in srgb, var(--rf-primary) 20%, var(--rf-deep));
+  --gold: var(--rf-light);
+  --edge: color-mix(in srgb, var(--rf-secondary) 38%, transparent);
+}
+.rf-themed header .rf-holiday {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  margin-left: 14px;
+  border-radius: 20px;
+  padding: 4px 11px;
+  color: var(--rf-light);
+  background: var(--rf-deep);
+  border: 1px solid var(--edge);
+  letter-spacing: 0.08em;
+}
+.rf-themed .rf-time div {
+  --rf-bar: var(--rf-primary);
+  background: linear-gradient(105deg, var(--rf-muted), color-mix(in srgb, var(--rf-bar) 37%, var(--rf-ink)));
+}
+.rf-themed .rf-time div:nth-child(2) {
+  --rf-bar: var(--rf-secondary);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--rf-bar) 27%, var(--rf-ink)), var(--rf-deep));
+}
+.rf-themed .rf-time div:nth-child(3) {
+  --rf-bar: #f0b860;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--rf-bar) 42%, var(--rf-ink)), var(--rf-muted));
+}
+.rf-themed :is(.rf-stage, .rf-empty) {
+  background:
+    radial-gradient(ellipse at 50% 48%, var(--rf-muted), transparent 67%),
+    radial-gradient(ellipse at 5% 100%, var(--rf-glow), transparent 44%),
+    radial-gradient(ellipse at 100% 0, var(--rf-glow), transparent 46%),
+    linear-gradient(145deg, var(--rf-deep), var(--rf-ink) 55%, var(--rf-deep));
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 0 0 4px var(--rf-ink),
+    inset 0 0 0 5px var(--edge);
+}
+.rf-themed .rf-empty {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--rf-light);
+  border-radius: 18px;
+  padding: 30px 0;
+}
+.rf-themed .rf-empty a {
+  color: var(--rf-light);
+}
+.rf-themed .rf-title {
+  max-width: 63%;
+  text-shadow:
+    0 1px 9px var(--rf-ink),
+    0 0 21px var(--rf-glow);
+}
+.rf-themed .rf-controls {
+  position: relative;
+  max-width: 100%;
+  padding: 5px 9px;
+  background: color-mix(in srgb, var(--rf-ink) 90%, transparent);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.rf-themed .rf-controls:empty {
+  visibility: hidden;
+}
+.rf-themed .rf-layout button.primary {
+  background: linear-gradient(
+    110deg,
+    var(--rf-muted),
+    color-mix(in srgb, var(--rf-primary) 41%, var(--rf-ink))
+  );
+  border-color: var(--rf-primary);
+  box-shadow: 0 0 16px var(--rf-glow);
+}
+.rf-themed .rf-layout aside section {
+  background: linear-gradient(125deg, var(--rf-deep), var(--rf-ink));
+}
+.rf-themed .rf-prize > button:first-child.current,
+.rf-themed .rf-layout .current {
+  background: color-mix(in srgb, var(--rf-primary) 10%, transparent);
+  color: var(--rf-light);
+}
+
+/* The sector canvas remains the only moving layer used to determine a winner. */
+.rf-themed .rf-orbit::before,
+.rf-themed .rf-orbit::after {
+  border-color: var(--edge);
+  box-shadow: 0 0 19px var(--rf-glow);
+}
+.rf-themed .rf-disc {
+  background: repeating-conic-gradient(var(--rf-rim) 0 0.32deg, transparent 0.32deg 3.75deg), var(--rf-deep);
+  border-color: var(--rf-light);
+  box-shadow:
+    0 0 0 4px var(--rf-ink),
+    0 0 0 5px var(--rf-rim),
+    0 0 0 9px color-mix(in srgb, var(--rf-primary) 21%, transparent),
+    0 0 52px var(--rf-glow);
+}
+.rf-themed .rf-disc canvas {
+  background: var(--rf-ink);
+  outline-color: var(--rf-rim);
+}
+.rf-themed .rf-disc i::before {
+  animation-delay: inherit;
+  background: var(--rf-light);
+  box-shadow:
+    0 0 6px 2px var(--rf-secondary),
+    0 0 15px var(--rf-secondary);
+}
+.rf-themed .rf-disc i:nth-of-type(2n)::before {
+  background: color-mix(in srgb, var(--rf-primary) 63%, white);
+  box-shadow:
+    0 0 6px 2px var(--rf-primary),
+    0 0 14px var(--rf-primary);
+}
+.rf-themed .rf-disc i:nth-of-type(4n + 1)::before {
+  border-radius: 1px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+.rf-themed .rf-tip {
+  height: 10.5%;
+  filter: drop-shadow(0 3px 4px #0c0e22b0) drop-shadow(0 0 6px var(--rf-secondary));
+}
+.rf-themed .rf-tip:after {
+  background: linear-gradient(110deg, var(--rf-light) 50%, var(--rf-primary) 50%);
+}
+.rf-themed .rf-axis {
+  background: radial-gradient(circle at 50% 40%, var(--rf-muted), var(--rf-ink) 73%);
+  box-shadow:
+    0 0 0 3px var(--rf-ink),
+    0 0 0 5px var(--rf-rim),
+    0 0 20px var(--rf-glow);
+}
+.rf-medallion {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 50%;
+  pointer-events: none;
+  --rf-pace: 3s;
+  --rf-turn: 18s;
+}
+.rf-axis .rf-medallion {
+  position: absolute;
+  inset: 0;
+}
+.rf-empty .rf-medallion {
+  width: clamp(96px, 23vw, 164px);
+  background: var(--rf-ink);
+  box-shadow:
+    0 0 0 1px var(--rf-rim),
+    0 0 32px var(--rf-glow);
+}
+.rf-medallion::before,
+.rf-medallion::after {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.rf-medallion::before {
+  background: repeating-conic-gradient(var(--rf-light) 0 2deg, transparent 2deg 10deg);
+  mask-image: radial-gradient(closest-side, transparent 89%, black 91%);
+}
+.rf-medallion::after {
+  inset: -4%;
+  background: conic-gradient(
+    transparent 10%,
+    var(--rf-primary) 21%,
+    white 24%,
+    transparent 25% 60%,
+    var(--rf-primary) 71%,
+    white 74%,
+    transparent 75%
+  );
+  mask-image: radial-gradient(closest-side, transparent 92%, black 94%);
+}
+.rf-emblem,
+.rf-medallion .rf-glisten {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rf-emblem > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 2px #06021980);
+}
+.rf-emblem .rf-wreath {
+  width: 90%;
+  height: 90%;
+  margin: 5%;
+}
+.rf-scenery,
+.rf-scenery > div,
+.rf-drift {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.rf-scenery > div:last-child {
+  transform: scaleX(-1);
+}
+.rf-ornaments,
+.rf-pines {
+  position: absolute;
+  left: 0;
+}
+.rf-ornaments {
+  top: 0;
+  width: min(20%, 152px);
+}
+.rf-pines {
+  bottom: 0;
+  width: min(29%, 230px);
+}
+[data-rf-season="winter"] .rf-pines,
+[data-rf-season="christmas"] .rf-pines {
+  width: min(23%, 184px);
+}
+.rf-drift,
+.rf-comets {
+  display: none;
+}
+.rf-drift span {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  color: var(--rf-primary);
+}
+.rf-drift span:nth-child(3n) {
+  color: var(--rf-light);
+}
+.rf-themed .rf-sparks i:nth-child(4n + 1) {
+  background: var(--rf-primary);
+}
+.rf-themed .rf-sparks i:nth-child(4n + 2) {
+  background: var(--rf-light);
+}
+.rf-themed[data-rf-motion="off"] .rf-disc i::before,
+.rf-themed[data-rf-motion="off"] .rf-title,
+.rf-themed[data-rf-center="off"] .rf-axis {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rf-themed[data-rf-motion="full"] .rf-ornaments {
+    transform-origin: 50% 0;
+    animation: rf-sway 4s ease-in-out infinite alternate;
+  }
+  .rf-themed[data-rf-motion="full"] .rf-scenery > div:last-child .rf-ornaments {
+    animation-delay: -3s;
+  }
+  .rf-themed[data-rf-motion="full"] .rf-rosette {
+    animation: rf-blossom 3.4s ease-out infinite;
+  }
+  .rf-themed[data-rf-motion="full"] .rf-scenery > div:last-child .rf-rosette {
+    animation-delay: -1.8s;
+  }
+  .rf-drift {
+    display: block;
+  }
+  .rf-drift span {
+    animation: rf-flurry linear infinite;
+  }
+  .rf-themed .running .rf-comets {
+    display: block;
+    pointer-events: none;
+    position: absolute;
+    inset: -4%;
+    border-radius: 50%;
+    background: conic-gradient(
+      transparent 0deg,
+      var(--rf-rim) 76deg,
+      #fffbe1 82deg,
+      transparent 84deg,
+      transparent 120deg,
+      var(--rf-primary) 196deg,
+      #f0fffb 202deg,
+      transparent 204deg,
+      transparent 240deg,
+      var(--rf-secondary) 316deg,
+      #fff5d8 322deg,
+      transparent 324deg
+    );
+    mask-image: radial-gradient(
+      closest-side,
+      transparent 90%,
+      #0004 93%,
+      black 94%,
+      #0004 96%,
+      transparent 100%
+    );
+  }
+  .rf-themed[data-rf-motion="full"] .won .rf-orbit::before,
+  .rf-themed[data-rf-motion="full"] .won .rf-orbit::after {
+    inset: 0;
+    border: 2px solid var(--rf-light);
+    box-shadow:
+      0 0 18px var(--rf-primary),
+      inset 0 0 14px var(--rf-primary);
+    animation: rf-halo 1.25s cubic-bezier(0.15, 0.6, 0.2, 1) both;
+    pointer-events: none;
+  }
+  .rf-themed[data-rf-motion="full"] .won .rf-orbit::after {
+    animation-delay: 0.22s;
+    border-color: var(--rf-secondary);
+    box-shadow: 0 0 16px var(--rf-secondary);
+  }
+
+  /* Independent motion layers keep the motif readable when the wheel accelerates. */
+  .rf-themed[data-rf-center="on"] {
+    .rf-medallion::before {
+      animation: rf-revolve var(--rf-turn) linear infinite reverse;
+    }
+    .rf-medallion::after {
+      animation: rf-revolve calc(var(--rf-pace) * 1.55) linear infinite;
+    }
+    .rf-glisten {
+      animation: rf-glint var(--rf-pace) ease-in-out infinite;
+    }
+    [data-rf-move="spin"] .rf-emblem {
+      animation: rf-revolve var(--rf-turn) linear infinite;
+    }
+    [data-rf-move="pulse"] .rf-emblem {
+      animation: rf-pulse var(--rf-pace) ease-in-out infinite;
+    }
+    [data-rf-move="float"] .rf-emblem {
+      animation: rf-hover var(--rf-pace) ease-in-out infinite;
+    }
+  }
+  .rf-themed[data-rf-motion="soft"] {
+    .rf-medallion {
+      --rf-pace: 6s;
+      --rf-turn: 35s;
+    }
+    .rf-disc i::before {
+      animation-duration: 5s;
+    }
+  }
+}
+@keyframes rf-revolve {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes rf-pulse {
+  0%,
+  100% {
+    transform: scale(0.94);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+@keyframes rf-hover {
+  0%,
+  100% {
+    transform: translateY(3%) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-3%) rotate(4deg);
+  }
+}
+@keyframes rf-glint {
+  0%,
+  100% {
+    opacity: 0.33;
+    transform: scale(0.89);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+@keyframes rf-sway {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+@keyframes rf-blossom {
+  0% {
+    opacity: 0.1;
+    transform: scale(0.23);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+@keyframes rf-halo {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.37);
+  }
+}
+@keyframes rf-flurry {
+  0% {
+    opacity: 0;
+    transform: translate(-5px, -6%);
+  }
+  22% {
+    opacity: 0.85;
+  }
+  52% {
+    transform: translate(10px, 49%);
+  }
+  76% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-8px, 100%);
+  }
+}

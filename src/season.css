@@ -1,0 +1,140 @@
+.app[data-season]:not([data-season="none"]),
+.login[data-season]:not([data-season="none"]) {
+  background-image: radial-gradient(
+    ellipse 67vw 360px at 83% -100px,
+    color-mix(in srgb, var(--season-key) 14%, transparent),
+    transparent
+  );
+}
+.app[data-season]:not([data-season="none"]) .sidebar {
+  background-image: radial-gradient(
+    ellipse at 0 0,
+    color-mix(in srgb, var(--season-key) 13%, transparent),
+    transparent 230px
+  );
+}
+.app[data-season]:not([data-season="none"]) .sidebar button.active {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--season-key) 12%, transparent),
+    transparent
+  );
+  box-shadow: inset 2px 0 var(--season-key);
+}
+.app[data-season]:not([data-season="none"]) .sidebar .brand {
+  border-color: color-mix(in srgb, var(--season-key) 27%, var(--border));
+}
+.season-badge {
+  display: inline-flex;
+  margin-left: auto;
+  color: color-mix(in srgb, var(--season-key) 72%, var(--text));
+  filter: drop-shadow(0 1px 6px color-mix(in srgb, var(--season-key) 47%, transparent));
+}
+[data-season="christmas"] .brand {
+  position: relative;
+}
+[data-season="christmas"] .brand::after {
+  content: "";
+  position: absolute;
+  top: -14px;
+  left: -2px;
+  width: 35px;
+  height: 27px;
+  pointer-events: none;
+  background: url(/winter-cap.svg) center/contain no-repeat;
+  transform: rotate(-25deg);
+}
+.season-drift,
+.season-drift > div {
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+.season-drift {
+  position: fixed;
+  z-index: 11;
+}
+.season-drift > div {
+  position: absolute;
+  width: clamp(24px, 5vw, 78px);
+}
+.season-drift > div + div {
+  right: 0;
+  left: auto;
+}
+.season-drift i {
+  display: flex;
+  position: absolute;
+  top: -25px;
+  color: var(--season-key);
+  animation: season-fall linear infinite;
+}
+.season-drift i:nth-child(3n) {
+  color: var(--season-light);
+}
+.season-drift:is([data-air="rain"], [data-air="lantern"], [data-air="ember"]) i {
+  animation-name: season-stream;
+}
+.season-drift:is([data-air="star"], [data-air="spark"], [data-air="lantern"]) i {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+@keyframes season-fall {
+  0% {
+    transform: translate(0, 0) rotate(-15deg);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(-9px, 26vh) rotate(55deg);
+    opacity: 0.6;
+  }
+  52% {
+    transform: translate(11px, 54vh) rotate(160deg);
+    opacity: 0.28;
+  }
+  78% {
+    transform: translate(-8px, 80vh) rotate(260deg);
+    opacity: 0.54;
+  }
+  100% {
+    transform: translate(0, calc(100vh + 38px)) rotate(330deg);
+    opacity: 0;
+  }
+}
+@keyframes season-stream {
+  0% {
+    transform: translate(0, 0) rotate(6deg);
+    opacity: 0;
+  }
+  25%,
+  80% {
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate(-22px, calc(100vh + 38px)) rotate(1deg);
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) {
+  .season-drift i:nth-child(n + 4) {
+    display: none;
+  }
+  .season-drift {
+    opacity: 0.6;
+  }
+  [data-season="christmas"] .brand::after {
+    width: 27px;
+    top: -12px;
+    left: -4px;
+  }
+}
+@media (max-width: 500px) {
+  .app .season-badge {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .season-drift {
+    display: none;
+  }
+}

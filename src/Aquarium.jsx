@@ -1,4 +1,5 @@
-import {useWinter} from "./Winter.jsx";
+import "./winter.css";
+import { useSeasonTheme } from "./SeasonTheme.jsx";
 import { frameGate, rendered } from "./frameRate.js";
 import { dailyCheckInStars } from "../shared/check-in.js";
 import { constellations } from "../shared/constellation-catalog.js";
@@ -15,6 +16,7 @@ import { Button } from "./ui.jsx";
 import { paintPearlLight, evolutionFocus, feedDuration, reconcileSchool, makeSeabed, renderSeabed, makeFrame, paintTank, tankCamera, tankHeight, tankWidth, zoomTank } from "./aquariumScene.js";
 import { observeAquariumCanvas } from "./aquariumCanvas.js";
 import "./aquarium.css";
+import "./aquariumSeason.css";
 
 function useSceneMotion(key, respectReducedMotion = false) {
   const media = "(prefers-reduced-motion: reduce)";
@@ -45,7 +47,29 @@ function useSceneMotion(key, respectReducedMotion = false) {
   return { playing, toggle };
 }
 
-function AquariumScene({ winter,total, capacity, day, playing, species, owners, meal, finishMeal }) {
+function tankBackdrop({id, primary, secondary, deep}) {
+  if (id === "none") return undefined;
+  return {"--tank-key": primary, "--tank-fill": secondary, "--tank-deep": deep};
+}
+
+// A repeatable seed and a mix of all four tiers keep comparisons independent
+// of the guild's live catch and distribute the fish across the opening view.
+const previewSchool = [
+  "mint", "pennant", "honey", "orchid", "cobalt", "tux", "aurora", "cherry", "rice", "tiger",
+  "coral-clown", "pea-puffer", "sand-cory", "glass-glider", "maple", "plume", "mint", "honey", "cherry", "frost-marlin",
+];
+
+export function ThemeTankPreview() {
+  const season = useSeasonTheme();
+  return <div className="scenery-aquarium tank-preview">
+    <div className="aquarium-stage" data-tank-season={season.id} style={tankBackdrop(season)}>
+      <AquariumScene preview season={season} total={previewSchool.length} capacity={previewSchool.length}
+        day="preview-28" playing species={previewSchool} />
+    </div>
+  </div>;
+}
+
+function AquariumScene({ season, preview = false, total, capacity, day, playing, species, owners, meal, finishMeal }) {
   const canvas = useRef(null);
   const school = useRef(null);
   const tooltip = useRef(null);
@@ -68,6 +92,11 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
   const repaint = useRef(null);
   const enabled = useRef(playing);
   const resetView = useRef(null);
+  const theme = useRef(season);
+  useEffect(() => {
+    theme.current = season;
+    repaint.current?.();
+  }, [season]);
 
   useEffect(() => {
     fishOwners.current = owners;
@@ -81,7 +110,7 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
     const stage = node.parentElement;
     const display = node.getContext("2d");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const geometry = makeSeabed(winter);
+    let geometry, geometryTheme;
     let bed, buffer, present;
     let camera = tankCamera(), drag = null;
     let lamp;
@@ -112,6 +141,12 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
       tip.hidden = true;
     }
     function paint() {
+      const {id, primary, secondary} = theme.current;
+      if (!geometryTheme || geometryTheme.id !== id || geometryTheme.primary !== primary || geometryTheme.secondary !== secondary) {
+        geometry = makeSeabed(theme.current);
+        geometryTheme = theme.current;
+        bed.camera = null;
+      }
       if (bed.camera !== camera) renderSeabed(bed, geometry, camera, lamp);
       const { fish, arrivals } = school.current;
       if (pointer && !buffer.fishIds) buffer.fishIds = new Uint8Array(buffer.pixels.length);
@@ -120,9 +155,9 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
         feed.current = null;
         finish(null);
       }
-      paintTank(bed, buffer, fish, elapsed.current, arrivals,feed.current);
+      paintTank(bed, buffer, fish, elapsed.current, arrivals, feed.current, theme.current);
       present(buffer.image);
-      rendered("魚缸");
+      if (!preview) rendered("魚缸");
       const activeFeed = feed.current;
       if (activeFeed?.plans) paintPearlLight(display, camera, activeFeed, elapsed.current-activeFeed.start-(activeFeed.evolutionDelay || 0));
       const focus = activeFeed && !reducedMotion.matches &&
@@ -216,7 +251,6 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
     const stopResizing = observeAquariumCanvas(node, tankWidth / tankHeight, 768, (width, height, resolve) => {
       bed = makeFrame(width, height);
       buffer = makeFrame(width, height);
-      buffer.winter = winter;
       present = resolve;
       camera = tankCamera(camera.yaw, camera.pitch, width, height, camera);
       resume();
@@ -234,9 +268,9 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
       resume();
     });
     themeObserver.observe(document.documentElement, {attributes:true, attributeFilter:["style","class"]});
-    const controls = {pointerleave: leave, pointerdown: startDrag, pointermove: moveDrag, pointerup: endDrag, pointercancel: endDrag, lostpointercapture: endDrag, keydown: keyDown};
+    const controls = preview ? {} : {pointerleave: leave, pointerdown: startDrag, pointermove: moveDrag, pointerup: endDrag, pointercancel: endDrag, lostpointercapture: endDrag, keydown: keyDown};
     for (const [name, handler] of Object.entries(controls)) node.addEventListener(name, handler);
-    stage.addEventListener("wheel", wheel, { passive: false });
+    if (!preview) stage.addEventListener("wheel", wheel, { passive: false });
     document.addEventListener("visibilitychange", resume);
     repaint.current = resume;
     return () => {
@@ -250,7 +284,9 @@ function AquariumScene({ winter,total, capacity, day, playing, species, owners, 
       document.removeEventListener("visibilitychange", resume);
       repaint.current = null;
     };
-  }, [winter]);
+  }, [preview]);
+  if (preview) return <canvas ref={canvas} width={tankWidth} height={tankHeight} role="img"
+    aria-label={`${season.label}水族箱預覽`} />;
   return <>
     <canvas ref={canvas} width={tankWidth} height={tankHeight} tabIndex={0} role="img"
       aria-label="立體水族箱，拖曳或使用方向鍵旋轉，滾輪或加減鍵縮放，Home 鍵重設視角和倍率" />
@@ -267,7 +303,8 @@ export default function Aquarium({ aquarium, constellation, stars, onCheckIn, on
 }
 
 function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw, onExchange, busy, memberId, scene, chooseScene,onTankVisible }) {
-  const winter=useWinter();
+  const season = useSeasonTheme();
+  const winter = season.id === "christmas";
   const sceneNode=useRef(null);
   useEffect(()=>{
     if (scene !== "aquarium" || !onTankVisible) return;
@@ -408,8 +445,8 @@ function SceneryCard({ aquarium, constellation, stars, onCheckIn, onFeed, onDraw
           <span><small>今日星象 · 星座收集</small><strong>已點亮 {constellation?.litCount ?? 0} / {constellation?.total ?? constellations.length} 座 · 星塵 {constellation?.dust ?? 0}</strong></span>
         </div>}
       </div>
-      <div ref={sceneNode} className="aquarium-stage">
-        {tank ? <AquariumScene winter={winter} total={totalCheckIns} capacity={capacity} day={day} playing={animateScene} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={animateScene} constellations={sky ? constellation?.entries : null} />}
+      <div ref={sceneNode} className="aquarium-stage" data-tank-season={tank ? season.id : undefined} style={tank ? tankBackdrop(season) : undefined}>
+        {tank ? <AquariumScene season={season} total={totalCheckIns} capacity={capacity} day={day} playing={animateScene} species={aquarium.species} owners={aquarium.owners} meal={meal} finishMeal={finishMeal} /> : <Observatory winter={winter} count={fishCount} playing={animateScene} constellations={sky ? constellation?.entries : null} />}
         {winter && !tank && <div aria-hidden="true" className="winter-snow" />}
         <span className="aquarium-population" aria-label={population}>
           <Icon size={13} aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { fishCatalog, fishById } from "../shared/fish-catalog.js";
 import { fishModels } from "./aquariumFishModels.js";
+import { makeTankSeason, paintSeasonLights } from "./aquariumSeason.js";
 // The glass, scenery and swimming paths share a perspective camera.
 export const tankWidth = 448;
 export const tankHeight = 182;
@@ -453,12 +454,7 @@ function snowBed(buf) {
   }
 }
 
-function winterReef(buf) {
-  snowBed(buf);
-  for (const side of [-1, 1]) {
-    snowRim(buf, tankHalfLength * 2, side, false);
-    snowRim(buf, 84, side, true);
-  }
+function christmasTree(buf) {
   const x=-113,z=5
   branch(buf,[x,1,z],[x,22,z],4,3)
   const colors=[0xff5166,0xffd365,0x92e9ff,0xfff6cc]
@@ -495,7 +491,10 @@ function winterReef(buf) {
   }
 }
 
-export function makeSeabed(winter=false) {
+export function makeSeabed(theme = false) {
+  // Boolean calls retain the original plain and Christmas models.
+  const id = theme === true ? "christmas" : theme?.id ?? "none";
+  const decorated = id !== "none";
   const buf = { geometry: [] },
     rng = noise(845234);
   const plane = (y) => [
@@ -556,7 +555,7 @@ export function makeSeabed(winter=false) {
     stemPlant(buf, x * layoutSpacing, z, 19 + 37 * flora(), flora);
   }
   const limb = (points) => {
-    if (winter) return;
+    if (decorated) return;
     for (const point of points) point[0] += driftwoodOffset;
     for (let i = 1; i < points.length; i++)
       branch(buf, points[i - 1], points[i], points[i - 1][3], points[i][3]);
@@ -590,7 +589,7 @@ export function makeSeabed(winter=false) {
   const green = [0x397052, 0x63944f, 0x234d44, 0x86ae65],
     olive = [0x697840, 0x8f9a55, 0x445a37, 0xb3b666];
   for (const [x, y, z, h] of [
-    ...(winter ? [] : [
+    ...(decorated ? [] : [
       [-85, 32, 1, 17],
       [-67, 51, -5, 13],
       [-116, 31, -2, 14],
@@ -631,7 +630,7 @@ export function makeSeabed(winter=false) {
     [-57, -29, 34, 5, greenStem], [98, -29, 48, 7, greenStem],
     [164, -27, 62, 7, copperStem], [199, -24, 45, 5, greenStem],
   ]) {
-    if (winter && x === -112) continue;
+    if (decorated && x === -112) continue;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       stemPlant(buf, x + (t - 0.5) * 27, z + (planting() - 0.5) * 10,
@@ -651,11 +650,24 @@ export function makeSeabed(winter=false) {
       rosette(buf, px, 2, pz, 3.5 + planting() * 4.5, planting, carpet);
     }
   }
-  if(winter)winterReef(buf);
+  if (id === "winter" || id === "christmas") {
+    snowBed(buf);
+    for (const side of [-1, 1]) {
+      snowRim(buf, tankHalfLength * 2, side, false);
+      snowRim(buf, 84, side, true);
+    }
+    if (id === "christmas") christmasTree(buf);
+  }
+  const season = decorated && theme !== true ? makeTankSeason(theme, {
+    face: (rgb, vertices, light) => face(buf, rgb, vertices, light),
+    line: (rgb, a, b) => line(buf, rgb, a, b),
+    branch: (a, b, r1, r2) => branch(buf, a, b, r1, r2),
+    rng: noise(2027),
+  }) : null;
   // The depth buffer keeps the near and far glass edges at their proper depths.
   for (const [h, rgb] of [
     [surface, 0x213436],
-    [99, 0x405858],
+    [99, season?.primary ?? 0x405858],
   ]) {
     const p = plane(h);
     for (let i = 0; i < 4; i++) line(buf, rgb, p[i], p[(i + 1) % 4]);
@@ -695,11 +707,13 @@ export function makeSeabed(winter=false) {
       return screen;
     });
   }
-  return { corners: [...corners.values()], faces: buf.geometry };
+  return { corners: [...corners.values()], faces: buf.geometry, season };
 }
 
 export function renderSeabed(frame, geometry, camera, light = 0x8b7cf8) {
   frame.camera = camera;
+  frame.season = geometry.season;
+  if (frame.season) light = frame.season.primary;
   frame.pixels.fill(0); // Let the theme's pool of light show through around the glass.
   frame.depth.fill(-Infinity);
   // Tint only the two far panes so that even a rear view stays transparent.
@@ -739,6 +753,10 @@ export function renderSeabed(frame, geometry, camera, light = 0x8b7cf8) {
   for (const { vertices, ink, depthBias } of geometry.faces) {
     if (vertices.length === 2) rasterLine(frame, vertices[0], vertices[1], ink, depthBias);
     else fillFace(frame, vertices, ink);
+  }
+  if (frame.season) {
+    for (const {at, radius, rgb} of frame.season.lights)
+      waterGlint(frame, at, radius * camera.scale, rgb, .36, false);
   }
 }
 
@@ -829,6 +847,20 @@ function santaCap(f, point, buf) {
   }
 }
 
+function lunarCap(f, point, buf) {
+  const h = capHeight[f.species.form] ?? 1.9;
+  const ring = (dy, r) => Array.from({length: 6}, (_, i) =>
+    point([3 + Math.cos(tau*i/6)*r, h+dy, Math.sin(tau*i/6)*r]));
+  const base = ring(0,3.1), trim = ring(.98,3.2), dome = ring(3.2,1.65);
+  const tip = point([3,h+4.8,0]);
+  for (let i=0; i<6; i++) {
+    const j = (i+1)%6;
+    face(buf, 0xffc435, [base[i],base[j],trim[j],trim[i]]);
+    face(buf, i%2 ? 0xf22224 : 0xb31231, [trim[i],trim[j],dome[j],dome[i]]);
+    face(buf, 0xffdb5b, [dome[i],dome[j],tip]);
+  }
+}
+
 function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
   const {
     form,
@@ -868,7 +900,8 @@ function drawBody(buf, f, t, { x, y, z, heading, tilt }) {
       z + sin * dx + cos * w,
     ];
   };
-  if (buf.winter) santaCap(f, point, buf);
+  if (buf.winter || buf.season?.id === "christmas") santaCap(f, point, buf);
+  else if (buf.season?.id === "lunar") lunarCap(f, point, buf);
   const facet = (rgb, ...vertices) => face(buf, rgb, vertices.map(point));
   const stroke = (rgb, a, b) => line(buf, rgb, point(a), point(b));
   if (model) {
@@ -1535,11 +1568,13 @@ function feedingMeal(buf,fish,t,arrivals,feed) {
   });
 }
 
-export function paintTank(bed, frame, school, seconds, arrivals, feed) {
+export function paintTank(bed, frame, school, seconds, arrivals, feed, theme) {
   frame.camera = bed.camera;
+  frame.season = bed.season;
   frame.pixels.set(bed.pixels);
   frame.depth.set(bed.depth);
   frame.fishIds?.fill(0);
+  if (frame.season) paintSeasonLights(frame, theme, seconds, waterGlint, line, projectInto);
   if (feed && seconds-feed.start < feedDuration + (feed.evolutionDelay || 0)) {
     feedingMeal(frame,school,seconds,arrivals,feed);
   } else {

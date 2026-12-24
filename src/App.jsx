@@ -1,7 +1,7 @@
 import PageBoundary from "./PageBoundary.jsx";
 import { brandLogo } from "./brandAssets.js";
 import { watchRaids } from "./watchRaids.js";
-import {WinterTrim} from "./Winter.jsx";
+import { SeasonBadge, SeasonProvider, SeasonTrim, seasonStyle, useGuildSeason } from "./SeasonTheme.jsx";
 import { FpsBadge } from "./Performance.jsx";
 import {changeView} from "./changeView.js";
 import { applySeatPatch, applyCharacterPatch } from "./guildPatches.js";
@@ -115,6 +115,7 @@ export default function App() {
     }
     return preview;
   }, [confirmed, pendingWrites]);
+  const season = useGuildSeason(data?.season);
   const page = data?.raidOnly
     ? (["settings","raids","dividends"].includes(requestedPage) ? requestedPage : "characters")
     : hiddenPages.has(requestedPage) ? "lobby" : requestedPage;
@@ -219,7 +220,7 @@ export default function App() {
               if (d.memberId !== scope.memberId || d.admin !== scope.admin ||
                   !!d.limited !== !!latestData.current?.raidOnly) return refresh(false,null);
               setData(previous => previous?.me.id !== d.memberId ? previous : {
-                ...previous, raids:previous.raids.map(r=>r.id === d.raidPatch.id &&
+                ...previous, season:d.season ?? previous.season, raids:previous.raids.map(r=>r.id === d.raidPatch.id &&
                   r.revision <= d.raidPatch.revision ? d.raidPatch : r)
               });
               return;
@@ -239,7 +240,7 @@ export default function App() {
               sessionMember.current = memberId;
             }
             setData(previous => previous && d && previous.me.id === d.me.id && previous.me.admin === d.me.admin && !d.raidOnly && !previous.raidOnly
-              ? d.compact ? {...previous,me:{...previous.me,...d.me},users:previous.compact ? d.users : previous.users}
+              ? d.compact ? {...previous,season:d.season ?? previous.season,me:{...previous.me,...d.me},users:previous.compact ? d.users : previous.users}
                 : { ...d, activity: d.activity ?? previous.activity } : d);
             setSessionChecked(true);
           }
@@ -479,8 +480,8 @@ export default function App() {
     );
   if (!data)
     return (
-      <main className="login session-enter" aria-busy={busy}>
-        <WinterTrim />
+      <main className="login session-enter" aria-busy={busy} data-season={season.id} style={seasonStyle(season)}>
+        <SeasonTrim theme={season} />
         {busy && (
           <StarLoading
             overlay
@@ -500,6 +501,7 @@ export default function App() {
             height="40"
           />
           <strong>DDStar</strong>
+          <SeasonBadge theme={season} />
         </div>
         <section>
           <h1>{registering ? "建立帳號" : "歡迎回來"}</h1>
@@ -582,8 +584,9 @@ export default function App() {
   ];
   return (
     <FormErrorContext.Provider value={error}>
-      <div className="app">
-        <WinterTrim />
+      <SeasonProvider value={season}>
+      <div className="app" data-season={season.id} style={seasonStyle(season)}>
+        <SeasonTrim theme={season} />
         <FpsBadge />
         <aside className="sidebar">
           <div className="brand">
@@ -595,6 +598,7 @@ export default function App() {
               height="40"
             />
             <strong>DDStar</strong>
+            <SeasonBadge theme={season} />
           </div>
           <nav aria-label="主要導覽">
             {nav.filter(([id]) => !hiddenPages.has(id) && (!data.raidOnly || ["characters","raids","dividends"].includes(id))).map(([id, label, Icon]) => (
@@ -770,6 +774,7 @@ export default function App() {
           </Modal>
         )}
       </div>
+      </SeasonProvider>
     </FormErrorContext.Provider>
   );
 }

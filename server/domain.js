@@ -1,4 +1,5 @@
 import { validatePlayTimes } from "../shared/play-times.js";
+import { normalizeSeasonSettings, validSeasonSettings } from "../shared/season-themes.js";
 import { removeUser } from "./user-deletion.js";
 import { emojiNamePattern } from "./emojis.js";
 import {
@@ -239,6 +240,7 @@ export function publicState(s, u) {
     return user?.nickname || user?.username || "已刪除帳號";
   };
   return {
+    season: normalizeSeasonSettings(s.season),
     users: s.users.filter((x) => u.admin || x.id === u.id).map(safeUser),
     characters: s.characters
       .filter((c) => c.ownerId === u.id)
@@ -398,6 +400,12 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
   const admin = () => {
     if (!u.admin) fail("僅管理員可操作", 403);
   };
+  if (type === "season.save") {
+    admin();
+    if (!validSeasonSettings(p.settings)) fail("節慶設定格式不正確");
+    s.season = normalizeSeasonSettings(p.settings);
+    return;
+  }
   if (type === "maintenance.promoteOwner") {
     if (!isOwner(s, u)) fail("只有主要管理員可以操作", 403);
     const owner = s.users.find(

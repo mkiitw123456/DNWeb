@@ -1,5 +1,6 @@
 import { notifyRaids } from "./raid-events.js";
 import { validatePlayTimes } from "../shared/play-times.js";
+import { normalizeSeasonSettings } from "../shared/season-themes.js";
 import { fail } from "./domain.js";
 import { audit, raidView, schedulingAction } from "./scheduling.js";
 import { claimDeliveries } from "./deliveries.js";
@@ -122,7 +123,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
   const params=page==="characters"?[token.id,ownerId]:[token.id];
   const known="$"+(params.length+1)+"::jsonb";
   const {rows:[snapshot]} = await client.query(`with projection as materialized (
-    select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,
+    select a.actor, body->'professions' as professions,body->'dungeons' as dungeons,body->'season' as season,
     ${fields} from documents cross join lateral (select ${actorProjection} ${readOnly ? "|| jsonb_build_object('admin',false)" : ""} as actor) a where path='dnweb/state'
     ), parts as (
       select k as name,v as item from projection p,
@@ -152,7 +153,7 @@ export async function guildPanel(client, token, page, readOnly = false, ownerId 
   }
   const week = periods().week;
   const characters = (row.characters || []).map(c => c.week === week ? c : {...c,week,runs:{}});
-  const panel = {professions:row.professions || [],dungeons:row.dungeons || []};
+  const panel = {professions:row.professions || [],dungeons:row.dungeons || [],season:normalizeSeasonSettings(row.season)};
   if (page === "characters") Object.assign(panel,{characters,quantityTypes:row.quantities || []});
   else {
     const users = row.users || [];

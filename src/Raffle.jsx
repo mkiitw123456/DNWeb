@@ -1,5 +1,5 @@
-import { useWinter } from "./Winter.jsx";
-import { SnowCorners, Wreath } from "./RaffleWinter.jsx";
+import { useSeasonTheme } from "./SeasonTheme.jsx";
+import { SeasonHub, SeasonScenery, raffleThemeProps } from "./RaffleSeason.jsx";
 import { wheelSound, wheelLatency } from "./sounds.js";
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
 import { Trash2, Plus, Trophy, Users, Sparkles, Gift, ScrollText } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   drawInput,
 } from "../shared/raffle.js";
 import "./raffle.css";
+import "./raffleSeason.css";
 
 const colors = [
   "#7474ef",
@@ -30,11 +31,15 @@ const colors = [
   "#8ddbc4",
 ];
 const tau = 2 * Math.PI;
-function Wheel({ winter, players, wheel, winner, endedAt }) {
+function Wheel({ theme, players, wheel, running, winner, endedAt }) {
   const canvas = useRef(null);
+  const { id, primary, secondary, deep } = theme;
+  const themed = id !== "none";
   useLayoutEffect(() => {
     const c = canvas.current.getContext("2d");
     c.setTransform(2, 0, 0, 2, 600, 600);
+    const rimGem = themed && new Path2D("M0 -294 4 -285 0 -279 -4 -285Z");
+    const spoke = themed && new Path2D("M0 -113 3 -105 0 -88 -3 -105Z");
     const removed = players.findIndex((m) => m.id === winner?.id);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame, timer;
@@ -59,15 +64,30 @@ function Wheel({ winter, players, wheel, winner, endedAt }) {
         c.arc(0, 0, 298, -Math.PI / 2 - width / 2, -Math.PI / 2 + width / 2);
         c.closePath();
         const gradient = c.createRadialGradient(0, 0, 15, 0, 0, 305);
-        gradient.addColorStop(0, "#0d122c");
-        gradient.addColorStop(0.7, color + "76");
-        gradient.addColorStop(1, "#101632");
+        gradient.addColorStop(0, themed ? deep + "99" : "#0d122c");
+        if (themed) gradient.addColorStop(0.35, (i % 2 ? primary : secondary) + "38");
+        gradient.addColorStop(0.7, color + (themed ? "86" : "76"));
+        gradient.addColorStop(1, themed ? deep + "88" : "#101632");
         c.fillStyle = gradient;
         c.fill();
-        c.strokeStyle = "#f4d08bba";
+        c.strokeStyle = themed ? secondary + "ae" : "#f4d08bba";
         c.lineWidth = 1.1;
         c.stroke();
         c.clip();
+        if (themed) {
+          // Mirror the member's color on the rim without changing sector angles.
+          c.beginPath();
+          c.arc(0, 0, 291, -Math.PI / 2 - width / 2, -Math.PI / 2 + width / 2);
+          c.lineWidth = 5;
+          c.strokeStyle = color;
+          c.stroke();
+          if (width > 0.07) {
+            c.fillStyle = "#fff4d2";
+            c.fill(rimGem);
+            c.fillStyle = (i % 2 ? primary : secondary) + "cd";
+            c.fill(spoke);
+          }
+        }
         for (let k = 0; k < 90; k++) {
           c.fillStyle = k % 8 ? "#c2e8ff45" : "#fff9";
           c.fillRect(
@@ -114,10 +134,10 @@ function Wheel({ winter, players, wheel, winner, endedAt }) {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, [players, winner, endedAt]);
+  }, [players, winner, endedAt, themed, primary, secondary, deep]);
   return (
     <div className="rf-orbit">
-      {winter && <div className="rf-comets" aria-hidden="true" />}
+      {themed && theme.motion === "full" && <div className="rf-comets" aria-hidden="true" />}
       <div className="rf-disc">
         <canvas
           ref={(node) => {
@@ -136,12 +156,110 @@ function Wheel({ winter, players, wheel, winner, endedAt }) {
             }}
           />
         ))}
-        <div className="rf-axis">{winter ? <Wreath /> : "✵"}</div>
+        <div className="rf-axis">
+          {themed ? <SeasonHub theme={theme} running={running} won={!!winner} /> : "✵"}
+        </div>
         <div className="rf-tip" />
       </div>
     </div>
   );
 }
+function Celebration({ theme }) {
+  const themed = theme.id !== "none";
+  if (themed && (theme.motion === "off" || !theme.particles)) return null;
+  const count = themed && theme.motion === "soft" ? 12 : 48;
+  return (
+    <div className="rf-sparks" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} style={{
+          "--a": i * 137.5 + "deg",
+          "--r": 130 + ((i * 31) % 210) + "px",
+          animationDelay: (i % 5) * 0.06 + "s",
+        }} />
+      ))}
+    </div>
+  );
+}
+
+const previewPlayers = ["小星", "可可", "阿澄", "月光", "冬冬", "小葵", "米粒", "藍莓"]
+  .map((name, id) => ({ name, id }));
+const demoTimes = timings([]).map(seconds => seconds * .4);
+const demoSeconds = demoTimes.reduce((a,b) => a + b, 0);
+const demoDistance = travel(Infinity, demoTimes);
+const demoTurns = 4; // Whole turns land the first name under the pointer.
+const demoFrames = Array.from({ length: 101 }, (_, i) =>
+  demoTurns * travel(i / 100 * demoSeconds, demoTimes) / demoDistance,
+);
+
+// This demo only drives the visible wheel. It never starts a draw, polls or plays sounds.
+export function ThemeWheelPreview() {
+  const theme = useSeasonTheme();
+  const wheel = useRef(null);
+  const [stage, setStage] = useState("idle");
+  const [endedAt, setEndedAt] = useState(0);
+  useEffect(() => {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const canvas = wheel.current;
+    const trails = canvas.closest(".rf-orbit").querySelector(".rf-comets");
+    const pointer = canvas.parentNode.querySelector(".rf-tip");
+    const ticks = demoTurns * previewPlayers.length;
+    const recoil = Array.from({length: ticks}, (_,i) => {
+      const hit = crossingTime((i + .5) * demoDistance / ticks, demoTimes);
+      return [
+        { offset: (hit - .01) / demoSeconds, transform: "rotate(0deg)" },
+        { offset: hit / demoSeconds, transform: "rotate(-6deg)" },
+        { offset: (hit + .06) / demoSeconds, transform: "rotate(0deg)" },
+      ];
+    }).flat();
+    let timer, roll, trail, tip;
+    function stop() {
+      clearTimeout(timer);
+      if (roll) roll.onfinish = null;
+      roll?.cancel();
+      trail?.cancel();
+      tip?.cancel();
+    }
+    function reset() {
+      stop();
+      setStage("idle");
+      if (reduced.matches || document.hidden) return;
+      timer = setTimeout(() => {
+        setStage("running");
+        const spin = (node, speed) => node?.animate(
+          demoFrames.map(t => ({ transform: "rotate(" + t * speed + "turn)" })), demoSeconds * 1000,
+        );
+        roll = spin(canvas, 1);
+        trail = spin(trails, .35);
+        tip = pointer.animate(recoil, demoSeconds * 1000);
+        roll.onfinish = () => {
+          setEndedAt(Date.now());
+          setStage("won");
+          timer = setTimeout(reset, 2300);
+        };
+      }, 1500);
+    }
+    reset();
+    reduced.addEventListener("change", reset);
+    document.addEventListener("visibilitychange", reset);
+    return () => {
+      stop();
+      reduced.removeEventListener("change", reset);
+      document.removeEventListener("visibilitychange", reset);
+    };
+  }, [theme.id, theme.motion]);
+  const winner = stage === "won" ? previewPlayers[0] : null;
+  return (
+    <div {...raffleThemeProps(theme, " rf-wheel-preview")} aria-hidden="true">
+      <div className={"rf-stage " + stage}>
+        <SeasonScenery theme={theme} />
+        {winner && <Celebration theme={theme} />}
+        <Wheel theme={theme} running={stage === "running"} players={previewPlayers} wheel={wheel}
+          winner={winner} endedAt={endedAt} />
+      </div>
+    </div>
+  );
+}
+
 async function digest(input) {
   const hash = await crypto.subtle.digest(
     "SHA-256",
@@ -153,7 +271,8 @@ async function digest(input) {
 }
 
 export default function Raffle({ me, users = [], ask }) {
-  const winter = useWinter();
+  const theme = useSeasonTheme();
+  const themed = theme.id !== "none";
   const [event, setEvent] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -422,9 +541,9 @@ export default function Raffle({ me, users = [], ask }) {
     load(action, action === "add" ? { name, sponsorId } : { value: Number(value) });
   };
   return (
-    <div className={winter ? "raffle rf-christmas" : "raffle"} ref={stage}>
+    <div {...raffleThemeProps(theme)} ref={stage}>
       <header>
-        <h1>抽獎專區{winter && <span className="rf-holiday"><Gift size={15}/>聖誕限定</span>}</h1>
+        <h1>抽獎專區{themed && <span className="rf-holiday"><Gift size={15}/>{theme.label}限定</span>}</h1>
         {active && (
           <>
             <span>{event.week} 起 · 語音超過 20 小時</span>
@@ -460,7 +579,7 @@ export default function Raffle({ me, users = [], ask }) {
         <p>讀取中…</p>
       ) : !active ? (
         <div className="rf-empty">
-          {winter ? <><SnowCorners /><Wreath /></> : <Gift size={50} />}
+          {themed ? <><SeasonScenery theme={theme} /><SeasonHub theme={theme} /></> : <Gift size={50} />}
           <h2>{event.announcement ? "抽獎已結算" : "尚未有活動"}</h2>
           {event.announcement && <a href={event.announcement} target="_blank" rel="noreferrer">查看 Discord 領獎公告 ↗</a>}
           {me.admin && (
@@ -518,40 +637,17 @@ export default function Raffle({ me, users = [], ask }) {
                 (winner ? " won" : "")
               }
             >
-              {winter && <SnowCorners />}
+              <SeasonScenery theme={theme} />
               <div className="rf-title">
                 {winner
                   ? "恭喜 " + winner.name
                   : event.prizes[0] || "等待新增獎項"}
               </div>
-              {winter && winner && (
-                <div className="rf-snowfall" aria-hidden="true">
-                  {Array.from({length: 24}, (_, i) => (
-                    <span key={i} style={{
-                      left: (i % 2 ? 82 : 2) + (i * 7 % 16) + "%",
-                      animationDelay: (i * 113 % 1250) + "ms",
-                      animationDuration: (1800 + i * 131 % 900) + "ms"
-                    }}>{i % 3 ? "✦" : "❄"}</span>
-                  ))}
-                </div>
-              )}
-              {winner && (
-                <div className="rf-sparks" aria-hidden="true">
-                  {Array.from({ length: 48 }, (_, i) => (
-                    <i
-                      key={i}
-                      style={{
-                        "--a": i * 137.5 + "deg",
-                        "--r": 130 + ((i * 31) % 210) + "px",
-                        animationDelay: (i % 5) * 0.06 + "s",
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
+              {winner && <Celebration theme={theme} />}
               {players.length > 0 && (
                 <Wheel
-                  winter={winter}
+                  theme={theme}
+                  running={!!spin && !winner}
                   players={players}
                   winner={winner}
                   endedAt={spin ? spin.end - event.offset : 0}
@@ -624,7 +720,7 @@ export default function Raffle({ me, users = [], ask }) {
             <aside>
               <section>
                 <h2>
-                  {winter ? <Gift size={20} /> : <Trophy size={20} />}
+                  {themed ? <Gift size={20} /> : <Trophy size={20} />}
                   獎項列表
                   {me.admin && (
                     <Button
