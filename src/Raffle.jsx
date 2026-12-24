@@ -1,3 +1,5 @@
+import { useWinter } from "./Winter.jsx";
+import { SnowCorners, Wreath } from "./RaffleWinter.jsx";
 import { wheelSound, wheelLatency } from "./sounds.js";
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
 import { Trash2, Plus, Trophy, Users, Sparkles, Gift, ScrollText } from "lucide-react";
@@ -28,7 +30,7 @@ const colors = [
   "#8ddbc4",
 ];
 const tau = 2 * Math.PI;
-function Wheel({ players, wheel, winner, endedAt }) {
+function Wheel({ winter, players, wheel, winner, endedAt }) {
   const canvas = useRef(null);
   useLayoutEffect(() => {
     const c = canvas.current.getContext("2d");
@@ -115,6 +117,7 @@ function Wheel({ players, wheel, winner, endedAt }) {
   }, [players, winner, endedAt]);
   return (
     <div className="rf-orbit">
+      {winter && <div className="rf-comets" aria-hidden="true" />}
       <div className="rf-disc">
         <canvas
           ref={(node) => {
@@ -133,7 +136,7 @@ function Wheel({ players, wheel, winner, endedAt }) {
             }}
           />
         ))}
-        <div className="rf-axis">✵</div>
+        <div className="rf-axis">{winter ? <Wreath /> : "✵"}</div>
         <div className="rf-tip" />
       </div>
     </div>
@@ -150,6 +153,7 @@ async function digest(input) {
 }
 
 export default function Raffle({ me, users = [], ask }) {
+  const winter = useWinter();
   const [event, setEvent] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -344,6 +348,7 @@ export default function Raffle({ me, users = [], ask }) {
     const queued = new Set();
     const pointer = wheel.current.parentNode.querySelector(".rf-tip");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const trails = !reduced && wheel.current.closest(".rf-orbit").querySelector(".rf-comets");
     let lastHit = -Infinity;
     function animate() {
       const now = clock();
@@ -372,8 +377,9 @@ export default function Raffle({ me, users = [], ask }) {
       if (previousTime < duration && now >= duration && now-duration < .25) wheelSound("stop");
       previousTime = now;
       const progress = Math.min(1, (t * 1000) / (spin.end - spin.start));
-      wheel.current.style.transform =
-        "rotate(" + (startAngle + travel(t, times) * spin.speed) + "turn)";
+      const turns = startAngle + travel(t, times) * spin.speed;
+      wheel.current.style.transform = "rotate(" + turns + "turn)";
+      if (trails) trails.style.transform = "rotate(" + turns * .35 + "turn)";
       bar.current.style.width = progress * 100 + "%";
       if (progress < 1) frame = requestAnimationFrame(animate);
       else if (!event.winner) timer = setTimeout(() => load(), 180);
@@ -413,9 +419,9 @@ export default function Raffle({ me, users = [], ask }) {
     load(action, action === "add" ? { name, sponsorId } : { value: Number(value) });
   };
   return (
-    <div className="raffle" ref={stage}>
+    <div className={winter ? "raffle rf-christmas" : "raffle"} ref={stage}>
       <header>
-        <h1>抽獎專區</h1>
+        <h1>抽獎專區{winter && <span className="rf-holiday"><Gift size={15}/>聖誕限定</span>}</h1>
         {active && (
           <>
             <span>{event.week} 起 · 語音超過 20 小時</span>
@@ -451,7 +457,7 @@ export default function Raffle({ me, users = [], ask }) {
         <p>讀取中…</p>
       ) : !active ? (
         <div className="rf-empty">
-          <Gift size={50} />
+          {winter ? <><SnowCorners /><Wreath /></> : <Gift size={50} />}
           <h2>{event.announcement ? "抽獎已結算" : "尚未有活動"}</h2>
           {event.announcement && <a href={event.announcement} target="_blank" rel="noreferrer">查看 Discord 領獎公告 ↗</a>}
           {me.admin && (
@@ -509,11 +515,23 @@ export default function Raffle({ me, users = [], ask }) {
                 (winner ? " won" : "")
               }
             >
+              {winter && <SnowCorners />}
               <div className="rf-title">
                 {winner
                   ? "恭喜 " + winner.name
                   : event.prizes[0] || "等待新增獎項"}
               </div>
+              {winter && winner && (
+                <div className="rf-snowfall" aria-hidden="true">
+                  {Array.from({length: 24}, (_, i) => (
+                    <span key={i} style={{
+                      left: (i % 2 ? 82 : 2) + (i * 7 % 16) + "%",
+                      animationDelay: (i * 113 % 1250) + "ms",
+                      animationDuration: (1800 + i * 131 % 900) + "ms"
+                    }}>{i % 3 ? "✦" : "❄"}</span>
+                  ))}
+                </div>
+              )}
               {winner && (
                 <div className="rf-sparks" aria-hidden="true">
                   {Array.from({ length: 48 }, (_, i) => (
@@ -530,6 +548,7 @@ export default function Raffle({ me, users = [], ask }) {
               )}
               {players.length > 0 && (
                 <Wheel
+                  winter={winter}
                   players={players}
                   winner={winner}
                   endedAt={spin ? spin.end - event.offset : 0}
@@ -602,7 +621,7 @@ export default function Raffle({ me, users = [], ask }) {
             <aside>
               <section>
                 <h2>
-                  <Trophy size={20} />
+                  {winter ? <Gift size={20} /> : <Trophy size={20} />}
                   獎項列表
                   {me.admin && (
                     <Button

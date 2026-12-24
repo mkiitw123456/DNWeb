@@ -554,3 +554,146 @@
   .rf-stage.starting .rf-disc { animation:rf-charge .62s ease-in-out infinite alternate; }
   @keyframes rf-charge { to { filter:drop-shadow(0 0 15px #ffd68d80); } }
 }
+
+/* Christmas palette stays local to the raffle and leaves the pointer and player colors intact. */
+.rf-christmas header .rf-holiday {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  vertical-align:middle;
+  margin-left:14px;
+  border-radius:20px;
+  padding:4px 11px;
+  color:#ffe4aa;
+  background:#782639;
+  border:1px solid #ce9d66;
+  letter-spacing:.08em;
+}
+.rf-christmas .rf-time div:first-child {background:linear-gradient(105deg,#7e223a,#ba4250)}
+.rf-christmas .rf-time div:nth-child(2) {background:linear-gradient(105deg,#136558,#188475)}
+.rf-christmas .rf-stage, .rf-christmas .rf-empty {
+  background:radial-gradient(ellipse at 50% 52%,#24685d,#102f35 53%,#081924 94%);
+  border:1px solid #af9057;
+  box-shadow:inset 0 0 0 4px #0c242c,inset 0 0 0 5px #d9b46b45;
+}
+.rf-christmas .rf-empty {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  color:#ffe4ad;
+  border-radius:18px;
+  padding:30px 0;
+}
+.rf-christmas .rf-empty a {color:#fff1c8}
+.rf-empty .rf-wreath {width:128px}
+.rf-axis .rf-wreath {width:100%;height:100%}
+.rf-christmas .rf-axis {background:radial-gradient(#205046,#081c23 69%)}
+.rf-christmas .rf-disc {
+  background:repeating-conic-gradient(#ffdb8a 0 .32deg,transparent .32deg 3.75deg),#0c322e;
+  box-shadow:0 0 0 5px #0b2828,0 0 0 6px #d7b372,0 0 38px #ffcc6638;
+}
+.rf-christmas .rf-disc i:nth-of-type(4n+2)::before {
+  background:#ff8290;
+  box-shadow:0 0 6px 2px #df2949,0 0 14px #ef3640;
+}
+.rf-christmas .rf-disc i:nth-of-type(4n)::before {
+  background:#bfffd3;
+  box-shadow:0 0 6px 2px #2ec494,0 0 14px #0ce592;
+}
+.rf-scenery,.rf-scenery > div {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+}
+.rf-scenery > div:last-child {transform:scaleX(-1)}
+.rf-ornaments,.rf-pines {position:absolute;left:0}
+.rf-ornaments {top:0;width:min(18%,128px)}
+.rf-pines {bottom:0;width:min(23%,184px)}
+.rf-christmas .rf-title {max-width:66%}
+.rf-christmas .rf-controls {
+  position:relative;
+  max-width:100%;
+  padding:5px 9px;
+  background:#081c23e8;
+  border-radius:14px;
+  overflow-wrap:anywhere;
+}
+.rf-christmas .rf-controls:empty {visibility:hidden}
+.rf-christmas .rf-layout button.primary {
+  background:linear-gradient(110deg,#98213a,#b93447);
+  border-color:#edc785;
+  box-shadow:0 0 16px #dc484533;
+}
+.rf-christmas .rf-layout aside section {background:linear-gradient(125deg,#173334,#101e27)}
+.rf-christmas .rf-sparks i:nth-child(4n+1) {background:#ff5e6e}
+.rf-christmas .rf-sparks i:nth-child(4n+2) {background:#65ffc0}
+@media (prefers-reduced-motion:no-preference) {
+  .rf-ornaments {transform-origin:50% 0;animation:rf-sway 4s ease-in-out infinite alternate}
+  .rf-scenery > div:last-child .rf-ornaments {animation-delay:-3s}
+}
+@keyframes rf-sway {from {transform:rotate(-2deg)} to {transform:rotate(3deg)}}
+.rf-christmas .rf-tip {height:10.5%}
+
+.rf-comets, .rf-snowfall { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .running .rf-comets {
+    display: block;
+    pointer-events: none;
+    position: absolute;
+    inset: -4%;
+    border-radius: 50%;
+    background: conic-gradient(
+      transparent 0deg, #ffd78b 76deg, #fffbe1 82deg, transparent 84deg,
+      transparent 120deg, #74ffd6 196deg, #f0fffb 202deg, transparent 204deg,
+      transparent 240deg, #ff8090 316deg, #fff5d8 322deg, transparent 324deg
+    );
+    mask-image: radial-gradient(closest-side, transparent 91%, #0004 93%, black 94%, #0004 95%, transparent 100%);
+  }
+  .rf-christmas .won .rf-orbit::before,
+  .rf-christmas .won .rf-orbit::after {
+    inset: 0;
+    border: 2px solid #fff4be;
+    box-shadow: 0 0 18px #ffca55, inset 0 0 14px #ffca55;
+    animation: rf-halo 1.25s cubic-bezier(.15,.6,.2,1) both;
+    pointer-events: none;
+  }
+  .rf-christmas .won .rf-orbit::after {
+    animation-delay: .22s;
+    border-color: #b3ffe0;
+    box-shadow: 0 0 16px #51edbc;
+  }
+  .rf-snowfall {
+    display: block;
+    position: absolute;
+    inset: 0 0 80px;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 2;
+  }
+  .rf-snowfall span {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    color: #ffe4a0;
+    font-size: clamp(11px, 1.3vw, 19px);
+    text-shadow: 0 0 8px #ffc658;
+    animation: rf-flurry linear both;
+  }
+  .rf-snowfall span:nth-child(3n+1) {
+    color: #e3faff;
+    text-shadow: 0 0 7px #aaddff;
+  }
+}
+@keyframes rf-halo {
+  0% { opacity: 0; transform: scale(.97); }
+  12% { opacity: .95; }
+  100% { opacity: 0; transform: scale(1.37); }
+}
+@keyframes rf-flurry {
+  0% { opacity: 0; transform: translate(-5px, -6%); }
+  22% { opacity: .95; }
+  52% { transform: translate(10px, 49%); }
+  76% { opacity: .72; }
+  100% { opacity: 0; transform: translate(-8px, 100%); }
+}
