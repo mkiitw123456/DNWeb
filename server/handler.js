@@ -211,6 +211,11 @@ async function accessUser(token, raffleRevision = null) {
     fail("登入已過期，請重新登入",401);
   return user;
 }
+export async function authorizeRaidWatch(req) {
+  const token = session(req);
+  if (!token) fail("請登入", 401);
+  await accessUser(token);
+}
 export async function plazaMember(req) {
   const token=session(req);
   if (!token) fail("請登入",401);
@@ -356,6 +361,8 @@ async function dispatch(req,res,meter) {
         });
         return res.status(200).json({owners:await raidGuildOwners(owners)});
       }
+      if (type === "guildPanel.state" && payload.page === "raids" && usePostgres())
+        return res.status(200).json(await pgTransaction(c => guildPanel(c,token,"raids",true)));
       if (type === "state" || (type === "guildPanel.state" && ["raids","characters"].includes(payload.page))) {
         cookie(res,viewer);
         if (usePostgres()) {

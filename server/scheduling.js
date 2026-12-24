@@ -204,7 +204,7 @@ export function schedulingAction(s, u, type, p, now) {
       fail("出團時間或副本已變更，或已開團",409);
     if (p.characterId === null) {
       if (!Number.isInteger(p.index) || old.slots[p.index]?.ownerId !== u.id || p.index === 0)
-        fail("只能退出自己的席位，車頭請聯絡管理員",403);
+        fail("無法退出此席位，請聯絡管理員",403);
     } else {
       if (!s.characters.some(c => c.id === p.characterId && c.ownerId === u.id))
         fail("只能選擇自己的角色",403);

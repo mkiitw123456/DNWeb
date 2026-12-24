@@ -1,3 +1,4 @@
+import { raidEvents, notifyRaids } from "./raid-events.js";
 import { usePostgres, pgTransaction, guildDoc, putDoc } from "./postgres.js";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { initialState } from "./domain.js";
@@ -76,6 +77,7 @@ export async function transact(fn, { backup = false } = {}) {
     if (removed.length || Object.keys(changed).length) {
       await c.query("update documents set body = (body - $1::text[]) || $2::jsonb where path='dnweb/state'",
         [removed, JSON.stringify(changed)]);
+      if (Object.hasOwn(changed, "raids")) await notifyRaids(c);
     }
     return result;
   });
@@ -112,12 +114,14 @@ export async function transact(fn, { backup = false } = {}) {
     const folder = process.env.LOCAL_DATA_DIR || ".local";
     await mkdir(folder, { recursive: true });
     const state = await localState(folder);
+    const oldRaids = JSON.stringify(state.raids);
     const original = backup ? JSON.stringify(state) : null;
     const result = await fn(state);
     if (backup)
       await writeFile(`${folder}/${backupId}.json`, original, { flag: "wx" });
     await writeFile(`${folder}/state.tmp`, JSON.stringify(state));
     await rename(`${folder}/state.tmp`, `${folder}/state.json`);
+    if (oldRaids !== JSON.stringify(state.raids)) raidEvents.emit("change");
     return result;
   });
   queue = operation.catch(() => {});

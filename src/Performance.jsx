@@ -8,7 +8,7 @@ export function PerformanceSettings() {
         <span>
           <strong>場景流暢度</strong>
           <small>
-            套用於公會宅邸、水族箱和觀星台，儲存在這台瀏覽器。高流暢模式會增加耗電量。
+            套用於水族箱和觀星台，儲存在這台瀏覽器。高流暢模式會增加耗電量。
           </small>
         </span>
         <select

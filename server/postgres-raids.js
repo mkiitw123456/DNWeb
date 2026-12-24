@@ -1,3 +1,4 @@
+import { notifyRaids } from "./raid-events.js";
 import { validatePlayTimes } from "../shared/play-times.js";
 import { fail } from "./domain.js";
 import { audit, raidView, schedulingAction } from "./scheduling.js";
@@ -89,6 +90,7 @@ export async function saveRaidSeat(client, token, p, now = Date.now(), restricte
       (e->>'status' in ('pending','sending') and (e->>'createdAt')::bigint>$6)))
     where path='dnweb/state'`, [String(row.idx),String(p.index),JSON.stringify(raid.slots[p.index]),JSON.stringify(meta),
     JSON.stringify(state.deliveries),now-86400000]);
+  await notifyRaids(client);
   if (p.selfService === true) return {user,jobs,state:{raidPatch:raidView(state,raid,user.admin)}};
   return {user,jobs,state:{seatPatch:{id:raid.id,index:p.index,slot:raidView(state,raid,user.admin).slots[p.index],...meta}}};
 }

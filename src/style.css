@@ -2330,4 +2330,4 @@ dialog.member-schedule { width:min(610px,94vw); }
 .schedule-days time { font-size:18px; font-variant-numeric:tabular-nums; color:var(--accent); }
 .schedule-days button span { display:grid; gap:4px; overflow-wrap:anywhere; white-space:normal; }
 
-.raid-recruit {display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.65rem .85rem;background:var(--accent-soft);border-radius:10px;margin:.7rem 0;overflow-wrap:anywhere}
+.raid-recruit {display:flex;justify-content:flex-end;margin:.7rem 0}

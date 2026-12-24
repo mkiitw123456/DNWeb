@@ -1,3 +1,5 @@
+import { WebSocket } from "ws";
+import { once } from "node:events";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -571,7 +573,7 @@ test("editor create retries are scoped to actor and type and replay neither writ
     400,
   );
 });
-test("concurrent self-service joins allocate different seats from one snapshot",async()=>{
+test("concurrent self-service joins allocate different seats and notify other viewers",async(t)=>{
   const members=[];
   for(const username of ["LeadTank","JoinA","JoinB"]) {
     const {cookie}=await approved({username,password:"test"});
@@ -585,9 +587,17 @@ test("concurrent self-service joins allocate different seats from one snapshot",
     dungeonId,slots:[tank.id,...Array(7).fill(null)]},tank.cookie);
   assert.equal(created.status,200);
   const raid=created.data.raids.find(r=>r.slots[0]?.characterId===tank.id);
+  const watch = new WebSocket("ws://127.0.0.1:5174/api/raid-live", {
+    origin:"http://127.0.0.1:5174", headers:{cookie:tank.cookie},
+  });
+  t.after(() => watch.terminate());
+  const signal = AbortSignal.timeout(5000);
+  assert.equal(String((await once(watch,"message",{signal}))[0]),"ready");
+  const changed = once(watch,"message",{signal});
   const results=await Promise.all(players.map(player=>call("raid.seat",{
     selfService:true,partial:true,id:raid.id,revision:raid.revision,startsAt:raid.startsAt,dungeonId,
     index:1,characterId:player.id},player.cookie)));
+  assert.equal(String((await changed)[0]),"changed");
   assert.deepEqual(results.map(r=>r.status),[200,200]);
   const saved=(await call("state",{},tank.cookie)).data.raids.find(r=>r.id===raid.id);
   assert.deepEqual(saved.slots.filter(Boolean).map(x=>x.characterId).sort(),members.map(x=>x.id).sort());

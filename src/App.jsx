@@ -1,3 +1,4 @@
+import { watchRaids } from "./watchRaids.js";
 import {WinterTrim} from "./Winter.jsx";
 import { FpsBadge } from "./Performance.jsx";
 import {changeView} from "./changeView.js";
@@ -87,7 +88,7 @@ function pendingRecord(type, payload) {
     .map(key => [key, key === "max" ? Number(payload[key]) : payload[key]]));
   return { collection, fields };
 }
-const hiddenPages = new Set(["competitions"]);
+const hiddenPages = new Set(["competitions", "plaza"]);
 
 export default function App() {
   const [confirmed, setData] = useState(null),
@@ -123,7 +124,7 @@ export default function App() {
   const revision = useRef(0);
   const refreshShell = useRef(null);
   const panelScope = useRef(null);
-  panelScope.current = !data?.raidOnly && data?.storage === "Supabase" && ["characters","raids"].includes(page)
+  panelScope.current = data?.storage === "Supabase" && (page === "raids" || (!data.raidOnly && page === "characters"))
     ? {page, memberId:data.me.id, admin:!!data.me.admin} : null;
   const tail = useRef(Promise.resolve());
   const writes = useRef([]);
@@ -197,7 +198,7 @@ export default function App() {
         return;
       const current = ++revision.current;
       const expected = authVersion.current;
-      (initial === true ? initialSession : scope ? request("guildPanel.state",{page:scope.page}) : request("state"))
+      return (initial === true ? initialSession : scope ? request("guildPanel.state",{page:scope.page}) : request("state"))
         .then((d) => {
           if (live && current === revision.current) {
             if (d?.panel) {
@@ -215,6 +216,7 @@ export default function App() {
             setSessionChecked(true);
           }
         })
+        .then(() => live && current === revision.current)
         .catch((e) => {
           if (live && current === revision.current) {
             if (scope && e.status === 403) return refresh(false,null);
@@ -224,6 +226,7 @@ export default function App() {
             }
             if (e.message !== "請先登入") setError(e.message);
           }
+          return false;
         })
         .finally(() => {
           if (live) setLoading(false);
@@ -246,6 +249,10 @@ export default function App() {
       window.removeEventListener("focus", poll);
     };
   }, [request, hasPending, invalidate]);
+  useEffect(() => {
+    if (page !== "raids" || !data?.me.id) return;
+    return watchRaids(() => refreshShell.current?.());
+  }, [page, data?.me.id]);
   useFeedback(error);
   async function mutate(type, payload, message = "已儲存", precedingSeat = null) {
     if (
@@ -558,9 +565,8 @@ export default function App() {
                 onClick={() => {
                   if (page === id) return;
                   changeView(() => setPage(id), pageModules[id]);
-                  if (!data.raidOnly && data.storage === "Supabase" && ["raids","characters"].includes(id))
+                  if (id === "characters" && !data.raidOnly && data.storage === "Supabase")
                     refreshShell.current?.(false,{page:id,memberId:data.me.id,admin:!!data.me.admin});
-                  else if (id === "raids") refreshShell.current?.();
                 }}
               >
                 <Icon size={19} strokeWidth={1.7} />

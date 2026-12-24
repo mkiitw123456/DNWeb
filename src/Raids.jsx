@@ -480,11 +480,10 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   {mine(r, data.me.id) ? " · 你在這一團" : ""}
                 </small>
               </header>
-              {!r.settledAt && r.startsAt > today && <div className="raid-recruit">
-                <span>車頭 <strong>{r.slots[0]?.name || "待安排"}</strong></span>
+              {!r.settledAt && r.startsAt > today && r.slots[0]?.ownerId !== data.me.id && <div className="raid-recruit">
                 {!mine(r,data.me.id) ? <Button primary disabled={!r.slots.includes(null) || !!r.savingSeats}
                   onClick={()=>setJoining(r)}>{r.slots.includes(null) ? "加入隊伍" : "已滿團"}</Button>
-                  : r.slots[0]?.ownerId !== data.me.id && <Button disabled={!!r.savingSeats} onClick={async()=>{
+                  : <Button disabled={!!r.savingSeats} onClick={async()=>{
                     if(await ask("確定要退出這一團嗎？")) await changeSeat(r,null,r.slots.findIndex(x=>x?.ownerId===data.me.id));
                   }}>退出隊伍</Button>}
               </div>}
@@ -681,7 +680,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           {!own.length && <p>請先到角色資訊新增角色。</p>}
           {own.map(c=>{
             const runs = raidAvailability(c,data.dungeons.find(d=>d.id===joinRaid.dungeonId),joinRaid.startsAt,raids,joinRaid.id);
-            const reason = joinRaid.startsAt !== joining.startsAt || joinRaid.dungeonId !== joining.dungeonId ? "排班已變更，請重新選擇"
+            const reason = mine(joinRaid,data.me.id) ? "你已在這一團" : joinRaid.startsAt !== joining.startsAt || joinRaid.dungeonId !== joining.dungeonId ? "排班已變更，請重新選擇"
               : !joinRaid.slots.includes(null) ? "已滿團" : !runs.remaining ? runs.reservedBy || "場次已用完"
               : fullLegend(c) && joinRaid.slots.filter(fullLegend).length >= 3 ? "全身 L 名額已滿" : "";
             return <button key={c.id} className="member-choice" disabled={!!reason || busy} onClick={()=>{
@@ -692,7 +691,12 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
           })}
         </div>
       </Modal>}
-      {quick && (
+      {quick && (!raids.some(r => r.id === quick.raid.id && !r.settledAt && r.revision === quick.raid.revision)) ? (
+        <Modal title="排班已更新" onClose={() => setQuick(null)}>
+          <p>這一團的名單已變更，請重新選擇座位。</p>
+          <Button onClick={() => setQuick(null)}>回到排班</Button>
+        </Modal>
+      ) : quick && (
         <CharacterPicker
           guildOwners={guildOwners}
           data={data}

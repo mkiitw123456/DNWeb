@@ -1,3 +1,4 @@
+import { notifyRaids } from "./raid-events.js";
 import { pgTransaction, usePostgres } from "./postgres.js";
 import { transact } from "./store.js";
 
@@ -34,8 +35,10 @@ export async function recordRaidReply({customId, discordId, interactionId}, now 
       or raid->'declines' @> jsonb_build_array(jsonb_build_object('key',$1::text))) for update of documents`,[key,discordId]);
     const before = JSON.stringify(row?.raid);
     const result = apply(row?.raid,row?.users || []);
-    if (row && before !== JSON.stringify(row.raid))
+    if (row && before !== JSON.stringify(row.raid)) {
       await c.query("update documents set body=jsonb_set(body,array['raids',$1::text],$2::jsonb) where path='dnweb/state'",[String(row.idx),JSON.stringify(row.raid)]);
+      await notifyRaids(c);
+    }
     const jobs=[];
     if (choice==="no" && row && before!==JSON.stringify(row.raid)) {
       const {rows:[state]}=await c.query(`select
