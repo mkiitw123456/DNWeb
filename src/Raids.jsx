@@ -1,4 +1,5 @@
 import MemberSchedule from "./MemberSchedule.jsx";
+import { calendarRaidWeek, defaultRaidTime, unplayedRoster, weekLabel } from "./unplayedRoster.js";
 import useSubmitDialog from "./useSubmitDialog.js";
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
@@ -8,6 +9,8 @@ import {
   taipeiDay,
   taipeiTime,
   dateInput,
+  periods,
+  raidWeekStart,
   raidCalendarDays,
   mine,
   searchRoster,
@@ -16,7 +19,6 @@ import {
   raidDungeons,
   raidRoleChangeError,
   raidRosterError,
-  remainingRaidRuns,
 } from "../shared/scheduling.js";
 import { fullLegend, gearSlots } from "../shared/gear.js";
 import { playTimeAt } from "../shared/play-times.js";
@@ -30,6 +32,15 @@ const statusLabel = {
   unconfigured: "尚未設定出團 Webhook",
 };
 const gradeColors = { A: "#d8751f", S: "#9353d6", L: "#a82348" };
+const weekDate = week => taipeiDay(raidWeekStart(week)).slice(5).replace("-", "/");
+function RaidWeekHint({startsAt, now}) {
+  if (!Number.isFinite(startsAt)) return null;
+  const week = periods(startsAt).week;
+  return <p className="raid-week-hint" role="status">
+    <strong>{weekLabel(week,periods(now).week)}場次</strong>
+    <span>{weekDate(week)} 09:00 至 {weekDate(week+1)} 08:59</span>
+  </p>;
+}
 function RoleHint({slots}) {
   const {missing, error} = raidComposition(slots);
   if (error) return <small className="error">{error}</small>;
@@ -47,7 +58,7 @@ function memberHint(member, scheduleHint) {
   const note = member?.note?.trim();
   return [note && `角色備註：${note}`, scheduleHint].filter(Boolean).join("\n") || undefined;
 }
-function MemberCard({ member, professions, subtitle, guildOwners, nickname }) {
+function MemberCard({ member, professions, subtitle, guildOwners, nickname, bookings }) {
   const profession = professions.find((p) => p.id === member.professionId);
   const gear = member.gear || {};
   return (
@@ -71,6 +82,12 @@ function MemberCard({ member, professions, subtitle, guildOwners, nickname }) {
           </span>;
         })}
       </span>}
+      {bookings?.map(b => (
+        <span className="raid-booking" data-selected={b.relevant} key={b.id}>
+          <CalendarDays size={13} aria-hidden="true" />
+          <span>{b.label}已排 · {b.date} {b.dungeon}</span>
+        </span>
+      ))}
     </span>
   );
 }
@@ -149,7 +166,7 @@ export function CharacterPicker({
         }}
       />
       <p className="hint">
-        {unscheduled ? "同一帳號每團限選一位角色。第一席為帶隊坦。" : onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "顯示本週此副本已用 0 場、已開啟公會安排的角色。已排班的角色也會列出。"}
+        {unscheduled ? "同一帳號每團限選一位角色。第一席為帶隊坦。" : onPick ? "會員角色須有可用場次，同一帳號每團限選一位。臨時人員可直接選取。" : "列出所選週次已用 0 場的角色。其他週或其他副本的排班也會顯示，不占本次查詢的場次。"}
       </p>
       <div className="roster-search-results">
         {guests.map(c => {
@@ -161,11 +178,11 @@ export function CharacterPicker({
           </button>;
         })}
         {groups.flatMap((u) => {
-          const schedule = !unscheduled && playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
+          const schedule = onPick && !unscheduled && playTimeAt(u.id === data.me.id ? data.me.playTimes : u.playTimes, startsAt);
           const conflict = schedule?.matches === false;
           const Row = onPick ? "button" : "div";
           return u.characters.map((c) => {
-            const { remaining, reservedBy } = availability(c);
+            const { remaining, reservedBy, bookings } = availability(c);
             return (
             <Row
               className={onPick && conflict ? "member-choice time-conflict" : "member-choice"}
@@ -178,8 +195,10 @@ export function CharacterPicker({
                 guildOwners={guildOwners}
                 nickname={u.nickname || u.username}
                 member={c}
+                bookings={bookings}
                 professions={data.professions}
                 subtitle={
+                  !onPick ? (remaining ? "可排 " + remaining + " 場" : "已排滿") :
                   unscheduled ? reservedBy || (chosenOwners.has(u.id) ? "已在團內" : "") : reservedBy ||
                   "剩 " +
                     remaining +
@@ -195,13 +214,41 @@ export function CharacterPicker({
         {!groups.length && !guests.length && (
           <p className="hint">
             {selectedProfessions.length
-              ? "沒有符合條件且仍有此副本場次的角色。"
+              ? onPick ? "沒有符合條件且仍有此副本場次的角色。" : "沒有符合查詢條件的角色。"
               : "勾選職業即可查看會員角色。"}
           </p>
         )}
       </div>
     </Modal>
   );
+}
+function UnplayedPlayers({data, guildOwners, raids, today, selectedDay, onClose}) {
+  const [dungeonId, setDungeonId] = useState(data.dungeons[0]?.id);
+  const current = periods(today).week;
+  const calendarWeek = calendarRaidWeek(selectedDay,today);
+  const [chosenWeek, setChosenWeek] = useState(null);
+  const selected = Math.max(current, chosenWeek ?? calendarWeek);
+  const weeks = [current,current+1];
+  if (calendarWeek > current+1) weeks.push(calendarWeek);
+  const [onlyFree, setOnlyFree] = useState(false);
+  const dungeon = data.dungeons.find(d => d.id === dungeonId) || data.dungeons[0];
+  if (!dungeon) return null;
+  const result = unplayedRoster(data.roster, dungeon, raids, today, selected, onlyFree);
+  return <CharacterPicker data={data} guildOwners={guildOwners} {...result} onClose={onClose}>
+    <div className="unplayed-fields">
+      <Field label="副本"><select value={dungeon.id} onChange={e => setDungeonId(e.target.value)}>
+        {data.dungeons.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+      </select></Field>
+      <Field label="週次（週六 09:00 重置）"><select value={selected}
+        onChange={e => setChosenWeek(Number(e.target.value))}>
+        {weeks.map(week => <option key={week} value={week}>{weekLabel(week,current)} · {weekDate(week)} 起</option>)}
+      </select></Field>
+    </div>
+    <label className="unplayed-filter">
+      <input type="checkbox" checked={onlyFree} onChange={e=>setOnlyFree(e.target.checked)} />
+      只看{weekLabel(selected,current)}尚未排「{dungeon.name}」的角色
+    </label>
+  </CharacterPicker>;
 }
 export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [] }) {
   const [includeAll,setIncludeAll] = useState(false);
@@ -253,11 +300,17 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
     quick && data.dungeons.find((d) => d.id === quick.raid.dungeonId);
   const quickRuns = (c) => raidAvailability(c,quickDungeon,quick.raid.startsAt,raids,quick.raid.id);
   const quickAvailability = (c) => seatAvailability(c,quick.raid.slots,quick.index,quickRuns(c));
-  const [unplayedId, setUnplayedId] = useState(null);
-  const unplayedDungeon = data.dungeons.find(d => d.id === unplayedId);
+  const [showUnplayed, setShowUnplayed] = useState(false);
   const users = data.raidUsers ?? data.users;
   const nicknames = new Map(users.map(u => [u.id, u.nickname || u.username]));
   const today = Date.now();
+  const currentWeek = periods(today).week;
+  const [, setWeekTick] = useState(0);
+  useEffect(() => {
+    // Re-evaluate open pickers at reset even if no guild data changed.
+    const timer = setTimeout(() => setWeekTick(n=>n+1), Math.max(0,raidWeekStart(currentWeek+1)-Date.now())+50);
+    return () => clearTimeout(timer);
+  }, [currentWeek]);
   const days = raidCalendarDays(today);
   const raids = (data.raids || [])
     .filter(r => !r.settledAt || today - r.settledAt < 3 * 86400000)
@@ -281,7 +334,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
   const add = () => {
     raidDialog.open({
       submissionId: crypto.randomUUID(),
-      startsAt: selectedDay && selectedDay > taipeiDay() ? selectedDay + "T20:00" : dateInput(Date.now() + 3600000),
+      startsAt: defaultRaidTime(selectedDay,Date.now()),
       dungeonId: data.dungeons[0]?.id || "",
       slots: Array(8).fill(null),
     });
@@ -327,7 +380,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       {data.me.admin && <div className="raid-admin-tools">
         <Button aria-pressed={includeAll} onClick={()=>setIncludeAll(v=>!v)}>{includeAll ? "選人範圍：所有角色" : "選人範圍：公會安排"}</Button>
         <Button onClick={()=>setSearchOpen(true)}><Search size={16}/> 查詢個人排班</Button>
-        <Button disabled={!data.dungeons.length} onClick={() => setUnplayedId(data.dungeons[0].id)}>查看還沒打的玩家</Button>
+        <Button disabled={!data.dungeons.length} onClick={() => setShowUnplayed(true)}>查看還沒打的玩家</Button>
         <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>
       </div>}
       {data.me.admin && searchOpen && <MemberSchedule users={users} roster={data.roster} raids={raids}
@@ -355,14 +408,8 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
         </form>
       </Modal>}
 
-      {data.me.admin && unplayedDungeon && <CharacterPicker data={data} guildOwners={guildOwners}
-        available={data.roster.filter(c => !c.guest && remainingRaidRuns(c, unplayedDungeon, today) === unplayedDungeon.max && unplayedDungeon.max > 0)}
-        availability={c => raidAvailability(c, unplayedDungeon, today, raids)}
-        startsAt={today} onClose={() => setUnplayedId(null)}>
-        <Field label="副本"><select value={unplayedId} onChange={e => setUnplayedId(e.target.value)}>
-          {data.dungeons.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select></Field>
-      </CharacterPicker>}
+      {data.me.admin && showUnplayed && <UnplayedPlayers data={data} guildOwners={guildOwners}
+        raids={raids} today={today} selectedDay={selectedDay} onClose={() => setShowUnplayed(false)} />}
       {guildError && <p className="hint" role="status">暫時無法確認 Discord 公會身分，排班仍可使用。</p>}
       <section className="raid-calendar" aria-label="我的出團日曆">
         <div className="section-title">
@@ -418,7 +465,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   onClick={() => {
                     raidDialog.open({
                       submissionId: crypto.randomUUID(),
-                      startsAt: dateInput(Date.now() + 3600000),
+                      startsAt: defaultRaidTime(selectedDay,Date.now()),
                       dungeonId: data.dungeons.find(d => d.name.includes("硬核"))?.id || t.dungeonId,
                       slots: [...t.slots],
                       fromTemplate: true,
@@ -482,7 +529,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                   {r.joinNow &&
                   ["sent", "pending", "sending"].includes(r.notification)
                     ? "直接進隊"
-                    : taipeiDay(r.startsAt) +
+                    : weekLabel(periods(r.startsAt).week,currentWeek) + " · " + taipeiDay(r.startsAt) +
                       " · " +
                       taipeiTime(r.startsAt) +
                       (r.startsAt < Date.now() ? " · 已開團" : "")}
@@ -690,6 +737,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
       )}
       {joinRaid && <Modal title={"加入隊伍 · "+joinRaid.dungeonName} onClose={()=>setJoining(null)}>
         <p>{taipeiDay(joinRaid.startsAt)} · {taipeiTime(joinRaid.startsAt)}　選擇自己的角色</p>
+        <RaidWeekHint startsAt={joinRaid.startsAt} now={today} />
         <RoleHint slots={joinRaid.slots} />
         <div className="roster-search-results">
           {!own.length && <p>請先到角色資訊新增角色。</p>}
@@ -739,6 +787,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             );
           }}
         >
+          <RaidWeekHint startsAt={quick.raid.startsAt} now={today} />
           <RoleHint slots={quick.raid.slots} />
         </CharacterPicker>
       )}
@@ -907,6 +956,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
                 </select>
               </Field>
             </div>
+            <RaidWeekHint startsAt={startsAt} now={today} />
             {!data.me.admin && <Field label="帶隊賢者">
               <select required value={draft.slots[0] || ""} onChange={e=>setDraft({...draft,slots:[e.target.value,...Array(7).fill(null)]})}>
                 <option value="">{tanks.length ? "選擇自己的賢者" : "請先到角色資訊新增賢者"}</option>
@@ -1013,6 +1063,7 @@ export default function Raids({ data: state, mutate, busy, ask, pendingSeats = [
             setPicker(null);
           }}
         >
+          <RaidWeekHint startsAt={startsAt} now={today} />
           <RoleHint slots={draftMembers} />
         </CharacterPicker>
       )}

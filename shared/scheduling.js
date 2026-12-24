@@ -86,6 +86,10 @@ export function periods(now = Date.now()) {
   const day = Math.floor((now - 3600000) / 86400000);
   return { day, week: Math.floor((day - 2) / 7) };
 }
+// Inverse of periods().week. Week zero began Saturday 1970-01-03 09:00 in Taiwan.
+export function raidWeekStart(week) {
+  return (week * 7 + 2) * 86400000 + 3600000;
+}
 export function remainingRaidRuns(character, dungeon, startsAt) {
   if (!character || !dungeon || !Number.isFinite(startsAt)) return 0;
   const used = character.week === periods(startsAt).week ? character.runs?.[dungeon.id] || 0 : 0;

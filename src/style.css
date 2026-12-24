@@ -2256,6 +2256,27 @@ button.primary:disabled {
 .member-choice .raid-member strong { grid-column: 3; }
 .member-choice .raid-member small { grid-column: 4; }
 .member-choice .raid-gear { grid-column: 3/-1; column-gap: 14px; }
+.unplayed-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.unplayed-fields .field { margin-bottom: 10px; align-content: end; }
+.unplayed-fields select { min-width: 0; padding-inline: 7px; }
+.raid-week-hint {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  margin: 0 0 14px; padding: 8px 10px; border-radius: 8px;
+  font-size: .8rem; font-variant-numeric: tabular-nums; background: var(--accent-soft);
+}
+.raid-week-hint strong { color: var(--accent); }
+.unplayed-filter { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: .83rem; overflow-wrap: anywhere; }
+.unplayed-filter input { flex: none; }
+.member-choice .raid-booking {
+  grid-column: 3/-1; display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding-block: 3px; font-size: .8rem; line-height: 1.5; color: var(--text);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.raid-booking svg { flex: none; color: var(--accent); }
+.raid-booking[data-selected="true"] { color: var(--accent); font-weight: 600; }
+@media (max-width: 520px) {
+  .member-choice .raid-booking { grid-column: 1/-1; }
+}
 .member-choice.time-conflict .raid-member { border-color: transparent; }
 .raid-guild-star { position:absolute; top:-7px; left:2px; color:#ffcf45; background:var(--surface); border-radius:50%; font-size:14px; line-height:1; text-shadow:0 1px 1px #61440b; }
 .member-choice .raid-guild-star { position:static; grid-column:1; grid-row:1; }
