@@ -252,7 +252,7 @@ export function CharacterPicker({
         </div>
       </fieldset>
       <Field
-        label="搜尋暱稱、ID、帳號或角色名稱"
+        label={!onPick && !data.me.admin ? "搜尋暱稱或角色名稱" : "搜尋暱稱、ID、帳號或角色名稱"}
         placeholder="輸入任意片段，不分大小寫"
         value={query}
         onChange={(e) => {
@@ -316,7 +316,27 @@ export function CharacterPicker({
     </Modal>
   );
 }
-function UnplayedPlayers({data, guildOwners, raids, today, selectedDay, onClose}) {
+function UnplayedPlayers({data, guildOwners, onClose, ...props}) {
+  const [result,setResult] = useState(null);
+  const [error,setError] = useState("");
+  const [attempt,setAttempt] = useState(0);
+  useEffect(() => {
+    if (data.me.admin) return;
+    let live = true;
+    apiRequest("raid.unplayed.state",{}).then(value => {
+      if (live) setResult(value);
+    }).catch(e => { if (live) setError(e.message); });
+    return () => { live = false; };
+  },[data.me.admin, data.me.id, attempt]);
+  if (!data.me.admin && !result) return <Modal title="還沒打的玩家" onClose={onClose}>
+    {error ? <><p role="alert">{error}</p><Button onClick={()=>{setError("");setAttempt(n=>n+1);}}>重新查詢</Button></>
+      : <p role="status">正在查詢公會安排的角色…</p>}
+  </Modal>;
+  return <UnplayedList {...props} onClose={onClose}
+    data={data.me.admin ? data : {...data,roster:result.roster,raidUsers:result.raidUsers}}
+    guildOwners={!data.me.admin && result.owners ? new Set(result.owners) : guildOwners}/>;
+}
+function UnplayedList({data, guildOwners, raids, today, selectedDay, onClose}) {
   const [dungeonId, setDungeonId] = useState(data.dungeons[0]?.id);
   const current = periods(today).week;
   const calendarWeek = calendarRaidWeek(selectedDay,today);
@@ -329,6 +349,7 @@ function UnplayedPlayers({data, guildOwners, raids, today, selectedDay, onClose}
   if (!dungeon) return null;
   const result = unplayedRoster(data.roster, dungeon, raids, today, selected, onlyFree);
   return <CharacterPicker data={data} guildOwners={guildOwners} {...result} onClose={onClose}>
+    {!data.me.admin && <p className="hint">只顯示已開啟公會安排的角色。請勾選下方職業查看名單。</p>}
     <div className="unplayed-fields">
       <Field label="副本"><select value={dungeon.id} onChange={e => setDungeonId(e.target.value)}>
         {data.dungeons.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -496,12 +517,14 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
         onAdd={add}
         addLabel="新增出團"
       />
-      {data.me.admin && <div className="raid-admin-tools">
+      <div className="raid-admin-tools">
+        {data.me.admin && <>
         <Button aria-pressed={includeAll} onClick={()=>setIncludeAll(v=>!v)}>{includeAll ? "選人範圍：所有角色" : "選人範圍：公會安排"}</Button>
         <Button onClick={()=>setSearchOpen(true)}><Search size={16}/> 查詢個人排班</Button>
+        </>}
         <Button disabled={!data.dungeons.length} onClick={() => setShowUnplayed(true)}>查看還沒打的玩家</Button>
-        <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>
-      </div>}
+        {data.me.admin && <Button onClick={() => guestDialog.open({name:"", professionId:""})}>新增臨時人員</Button>}
+      </div>
       {data.me.admin && searchOpen && <MemberSchedule users={users} roster={data.roster} raids={raids}
         onClose={()=>setSearchOpen(false)} onVisit={raid=>{
           setScope("all");
@@ -527,7 +550,7 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
         </form>
       </Modal>}
 
-      {data.me.admin && showUnplayed && <UnplayedPlayers data={data} guildOwners={guildOwners}
+      {showUnplayed && <UnplayedPlayers data={data} guildOwners={guildOwners}
         raids={raids} today={today} selectedDay={selectedDay} onClose={() => setShowUnplayed(false)} />}
       {guildError && <p className="hint" role="status">暫時無法確認 Discord 公會身分，排班仍可使用。</p>}
       <section className="raid-calendar" aria-label="我的出團日曆">

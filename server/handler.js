@@ -359,6 +359,36 @@ async function dispatch(req,res,meter) {
       }) : await readState(s=>resetRunPreview(s,payload.id));
       return res.status(200).json(preview);
     }
+    if (type === "raid.unplayed.state") {
+      // Load the public scheduling roster only while the read-only picker is open.
+      const rows = usePostgres() ? await pgTransaction(async c => (await c.query(`
+        select ch->>'id' as id, ch->>'name' as name, ch->>'professionId' as "professionId",
+          ch->'gear' as gear, ch->'week' as week, ch->'runs' as runs,
+          u->>'id' as "ownerId", coalesce(nullif(u->>'nickname',''),u->>'username') as nickname,
+          u->>'discordId' as "discordId"
+        from documents d cross join lateral jsonb_array_elements(d.body->'characters') ch
+        join lateral jsonb_array_elements(d.body->'users') u on u->>'id'=ch->>'ownerId'
+        where d.path='dnweb/state' and ch->'raidOptIn'='true'::jsonb and u->'active'='true'::jsonb
+          and coalesce(u->>'review',case when u->'admin'='true'::jsonb then 'approved' end)='approved'
+      `)).rows) : await readState(s => {
+        const users = new Map(s.users.filter(u=>u.active && reviewStatus(u)==="approved").map(u=>[u.id,u]));
+        return s.characters.filter(c=>c.raidOptIn === true && users.has(c.ownerId)).map(c=>{
+          const u = users.get(c.ownerId);
+          return {...c, nickname:u.nickname || u.username, discordId:u.discordId};
+        });
+      });
+      const users = new Map();
+      const roster = rows.map(({id,ownerId,name,professionId,gear,week,runs,nickname,discordId}) => {
+        users.set(ownerId,{id:ownerId,nickname,active:true,discordId});
+        // Only the zero vs. nonzero distinction is needed for this view.
+        const used = Object.fromEntries(Object.entries(runs || {}).filter(([,n])=>n>0).map(([key])=>[key,1]));
+        return {id,ownerId,name,professionId,gear,week,runs:used};
+      });
+      const members = [...users.values()];
+      const owners = await raidGuildOwners(members).catch(()=>null);
+      return res.status(200).json({roster, owners,
+        raidUsers:members.map(({id,nickname,active})=>({id,nickname,active}))});
+    }
     if (type === "dividend.state") {
       const groups = usePostgres()
         ? await pgTransaction(async c => (await c.query("select body->'dividends' as groups from documents where path='dnweb/state'")).rows[0]?.groups)

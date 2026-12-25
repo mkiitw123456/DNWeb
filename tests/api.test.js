@@ -680,6 +680,21 @@ test("a non-VIP outside the raid can edit, notify and settle without gaining ros
     return data;
   }
   const tank = await ok("character.save", {name:"HelperTank", professionId:"paladin"}, admin.cookie);
+  const query = "raid.unplayed.state";
+  assert.equal((await call(query, {})).status,401);
+  const findTank = view => view.roster.find(c=>c.id===tank.savedRecordId);
+  assert.ok(!findTank(await ok(query,{includeAll:true})));
+  await ok("character.quickSave",{id:tank.savedRecordId,details:{raidOptIn:true,note:"Private note"}},admin.cookie);
+  const rosterView = await ok(query,{});
+  const exposed = findTank(rosterView);
+  assert.equal(exposed.name,"HelperTank");
+  assert.equal(exposed.note,undefined);
+  assert.equal(exposed.raidOptIn,undefined);
+  assert.ok(rosterView.raidUsers.some(u=>u.id===exposed.ownerId));
+  assert.ok(rosterView.raidUsers.every(u=>!("discordId" in u) && !("playTimes" in u) && !("password" in u)));
+  assert.ok(rosterView.owners.includes(exposed.ownerId));
+  assert.equal((await call("character.quickSave",{id:exposed.id,details:{raidOptIn:false}},helper.cookie)).status,403);
+  await ok("character.quickSave",{id:tank.savedRecordId,details:{raidOptIn:false}},admin.cookie);
   const slots = [tank.savedRecordId, ...Array(7).fill(null)];
   const [first, second] = admin.data.dungeons;
   const create = async (dungeonId, startsAt) => {
