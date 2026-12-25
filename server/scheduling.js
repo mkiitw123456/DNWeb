@@ -59,7 +59,8 @@ export function dividendView(groups, viewer) {
     group.members.some(m => m.ownerId === viewer.id)).map(group => ({
     id: group.id, dungeonName: group.dungeonName, startsAt: group.startsAt,
     members: group.members.map(m => m.name),
-    items: group.items.map(({id, name, sale, status, attemptAt}) => ({
+    items: group.items.map(({id, name, sale, status, attemptAt, receipts}) => ({
+      ...(sale && {legacy:!sale.trackReceipts, received:group.members.map((_,i) => receipts?.[i]?.at || null)}),
       id, name, sale, status,
       retry: !!viewer.admin && !!sale && deliveryRetryable({status, attemptAt}),
     })),
@@ -70,11 +71,30 @@ function dividendAction(s, u, type, p, now) {
   const group = s.dividends?.find(g => g.id === p.id);
   const item = group?.items.find(i => i.id === p.itemId);
   if (!item) fail("找不到分紅物品", 404);
+  if (type === "dividend.receive") {
+    const i = p.index;
+    if (!item.sale || !Number.isInteger(i) || !group.members[i] || typeof p.received !== "boolean")
+      fail("請選擇已售出物品及領取人");
+    const receipt = item.receipts?.[i];
+    if (!!receipt === p.received || (receipt?.at || null) !== p.previous)
+      fail("領取紀錄已變更，請更新後再確認", 409);
+    item.receipts ??= {};
+    if (p.received) item.receipts[i] = {at:now, by:u.id};
+    else delete item.receipts[i];
+    const content = [
+      "【分紅" + (p.received ? "已領取" : "更正為未領取") + "】" + escape(group.members[i].name),
+      escape(group.dungeonName) + " · <t:" + Math.floor(group.startsAt/1000) + ":f>",
+      escape(item.name) + " · " + item.sale.share.toLocaleString("zh-TW") + " 金幣",
+      "登記人：" + escape(u.nickname || u.username),
+    ].join("\n");
+    queueDelivery(s, "important", {content, allowed_mentions:{parse:[]}}, {actorId:u.id, targetId:group.id}, now);
+    return true;
+  }
   if (type === "dividend.sell") {
     if (item.sale) fail("此物品已售出，請更新清單", 409);
     const split = splitGold(p.amount);
     if (!split) fail("請輸入 1 到 1 兆的整數金額");
-    item.sale = {...split, soldAt:now};
+    item.sale = {...split, soldAt:now, trackReceipts:true};
     item.soldBy = u.id;
   } else if (!item.sale || !deliveryRetryable(item, now)) {
     fail("目前無法重送通知", 409);
@@ -136,7 +156,7 @@ function transferSeat(s, u, p, now) {
 
 export function schedulingAction(s, u, type, p, now) {
   if (
-    !["dividend.sell", "dividend.retry", "dungeon.resetRuns"].includes(type) &&
+    !["dividend.sell", "dividend.retry", "dividend.receive", "dungeon.resetRuns"].includes(type) &&
     !type.startsWith("raid.") &&
     !type.startsWith("raidTemplate.") &&
     !["user.role", "discordSettings.save", "delivery.retry"].includes(type)
@@ -236,6 +256,14 @@ export function schedulingAction(s, u, type, p, now) {
   }
   const old = p.id ? s.raids.find((r) => r.id === p.id) : null;
   if (p.id && !old) fail("找不到出團排班", 404);
+  if (type === "raid.note") {
+    if (!old) fail("找不到出團排班", 404);
+    if (typeof p.note !== "string" || p.note.length > 300) fail("備註最多 300 字");
+    if (p.previous !== (old.note || "")) fail("備註已被其他管理員更新，請重新開啟確認", 409);
+    old.note = p.note.trim();
+    old.updatedAt = now;
+    return true;
+  }
   if (rescheduling) {
     if (!old || !isRaidLeader(raidView(s, old).slots, u.id))
       fail("只有本團帶隊的賢者可以修改時間", 403);
@@ -631,6 +659,7 @@ export function audit(s, u, type, p, now = Date.now()) {
     "raid.guestAdd": "新增排班臨時人員",
     "raidTemplate.save": "儲存常用出團名單",
     "raidTemplate.delete": "刪除常用出團名單",
+    "raid.note": "修改出團備註",
     "raid.save": p.id ? "修改出團排班" : "建立出團排班",
     "dividend.sell": "登記分紅物品售出",
     "dividend.retry": "重送分紅通知",
@@ -654,6 +683,7 @@ export function audit(s, u, type, p, now = Date.now()) {
     [
       "state",
       "activity.state",
+      "dividend.receive", // A single dedicated TIP message is queued by dividendAction.
       "activity.history",
       "activity.report",
       "discord.members",

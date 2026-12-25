@@ -678,7 +678,7 @@ async function dispatch(req,res,meter) {
           .map((e) => e.id);
         if (type === "delivery.retry") eventIds.push(payload.id);
         const jobs = claimDeliveries(s, eventIds);
-        if (type === "raid.transfer" || type === "raid.reschedule") {
+        if (type === "raid.transfer" || type === "raid.reschedule" || type === "raid.note") {
           const changed = type === "raid.transfer" ? [payload.fromId, payload.id] : [payload.id];
           const raidPatches = changed.map(id => raidView(s, s.raids.find(r => r.id === id), actor.admin));
           return { state: {raidPatches}, user: {...u}, jobs };

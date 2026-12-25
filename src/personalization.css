@@ -24,7 +24,7 @@ dialog button.primary {
 }
 .app .sidebar button.active,
 .app .tabs button.active {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .app .tabs button.active {
   border-bottom-color: var(--accent);
@@ -57,12 +57,12 @@ dialog {
 }
 .app .activity-icon {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .app .activity-foot > span,
 .app .rank,
 .app .discord-link {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .app .weekly-board li {
   border-bottom-color: var(--border);
@@ -305,7 +305,7 @@ dialog {
 }
 .tour-panel > small {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .tour-panel p {
   font-size: 13px;
@@ -595,7 +595,7 @@ input[type="checkbox"]::after {
   gap: 18px;
 }
 .settings-option > svg:first-child {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .settings-option > svg:last-child {
   margin-left: auto;
@@ -786,13 +786,13 @@ input[type="checkbox"]::after {
   animation: feedback-in 0.2s ease-out both;
 }
 .feedback-banner.error {
-  color: #ffe4e6;
-  background: #371f27;
+  color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 8%, var(--surface));
   border-color: #ee6e80;
 }
 .feedback-banner.success {
-  color: #dcfce7;
-  background: #18342a;
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, var(--surface));
   border-color: #55c58b;
 }
 .feedback-banner span {
@@ -831,7 +831,7 @@ input[type="checkbox"]::after {
 }
 .version-notice > svg {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .version-notice p {
   font-size: 12px;
@@ -905,7 +905,7 @@ input[type="checkbox"]::after {
 }
 .calendar-today {
   font-size: 10px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .calendar-selected-date {
   margin-top: 28px;
@@ -1154,3 +1154,24 @@ input[type="checkbox"]::after {
 .sound-settings input[type="checkbox"]::after {
   display: none;
 }
+
+/* Each independently configurable surface needs its own foreground. */
+.app .sidebar {
+  --accent-ink: var(--sidebar-accent, var(--accent));
+  --text: var(--sidebar-text, var(--canvas-text));
+  --muted: var(--sidebar-muted, var(--panel-muted));
+}
+:is(.raid-card, .raid-week button, .dividend-group, .compact-character, .activity-card,
+  .weekly-board, .admin-panel, .activity-rule, .quiz-editor, .adjustment-form,
+  .feedback-banner, dialog, .member-choice .raid-member) {
+  --accent-ink: var(--panel-accent, var(--accent));
+  --text: var(--panel-text, var(--canvas-text));
+  --muted: var(--panel-muted, #a0a2b0);
+  --green: color-mix(in srgb, #15975a 55%, var(--text));
+  --negative: color-mix(in srgb, #db324e 58%, var(--text));
+}
+.raid-card, .raid-week button, .dividend-group, .compact-character, .member-choice .raid-member { color:var(--text); }
+:is(.app,dialog) :is(input,textarea,select) { color:var(--canvas-text,var(--text)); }
+
+.theme-type-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.theme-grid.theme-inks { grid-template-columns:repeat(3,minmax(0,1fr)); margin:10px 0; gap:10px; }

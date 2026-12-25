@@ -1,6 +1,6 @@
 .usage-panel{min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
 .usage-options,.usage-stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
-.usage-options [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.usage-options [aria-pressed=true]{border-color:var(--accent);color: var(--accent-ink, var(--accent))}
 .usage-options small{margin-left:auto}
 .usage-stats>div{flex:1 1 155px;padding:16px;border:1px solid var(--border);border-radius:12px}
 .usage-stats strong{display:block;font-size:1.3rem;margin-top:8px}

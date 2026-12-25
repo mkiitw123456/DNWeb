@@ -16,7 +16,7 @@
 .lobby-eyebrow {
   font-size: 11px;
   letter-spacing: 0.15em;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .lobby-date {
   text-align: right;
@@ -63,7 +63,7 @@
 .welcome-link {
   padding: 0;
   border: 0;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   min-height: 30px;
 }
 .welcome-emblem {
@@ -74,7 +74,7 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   margin-right: 15px;
 }
 .welcome-emblem svg {
@@ -183,7 +183,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   flex-shrink: 0;
 }
 .activity-quiz .activity-icon {
@@ -221,7 +221,7 @@
 }
 .activity-foot > span {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .activity-foot button {
   font-size: 12px;
@@ -272,7 +272,7 @@
 }
 .rank {
   font-size: 13px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-variant-numeric: tabular-nums;
 }
 .weekly-board li > div {
@@ -308,7 +308,7 @@
 .board-empty {
   padding: 35px 0;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .board-empty p {
   font-size: 12px;
@@ -343,7 +343,7 @@
   flex-shrink: 0;
 }
 .discord-link {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 12px;
   white-space: nowrap;
   display: flex;
@@ -362,7 +362,7 @@
   padding: 8px 0 16px;
 }
 .activity-play > svg {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   margin: 20px;
 }
 .activity-play h3,
@@ -390,7 +390,7 @@
   border-color: var(--accent);
 }
 .result-points {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 48px;
   padding-top: 20px;
 }
@@ -426,11 +426,11 @@
   font-size: 11px;
 }
 .history-row > strong {
-  color: #b7d7bd;
+  color: var(--green);
   font-size: 23px;
 }
 .history-row > strong.negative {
-  color: #f2a4a4;
+  color: var(--negative);
 }
 .history-dot {
   width: 8px;
@@ -451,7 +451,7 @@
 .lobby-loading {
   padding: 80px 20px;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .lobby-loading h1 {
   font-size: 25px;
@@ -503,9 +503,9 @@
   margin-bottom: 18px;
 }
 .activity-success {
-  background: #213a30;
-  color: #b3e1c8;
-  border: 1px solid #3c6050;
+  background: color-mix(in srgb, var(--green) 10%, var(--surface));
+  color: var(--green);
+  border: 1px solid var(--green);
   padding: 12px;
   border-radius: 8px;
   font-size: 13px;
@@ -560,7 +560,7 @@
   background: var(--surface);
 }
 .report-summary b {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   margin-left: 5px;
 }
 .adjustment-form {

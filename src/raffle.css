@@ -41,7 +41,7 @@
   min-height: 58vh;
 }
 .rf-empty svg {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .rf-time {
   display: flex;
@@ -547,10 +547,28 @@
   padding:13px 4px; border-bottom:1px solid var(--border); overflow-wrap:anywhere;
 }
 .rf-pairs span { color:var(--muted); }
-.rf-empty a { color:var(--accent); }
+.rf-empty a { color: var(--accent-ink, var(--accent)); }
 @media (prefers-reduced-motion:no-preference) {
   .rf-disc canvas { transition:rotate .26s ease-out; }
   .rf-stage.starting .rf-disc canvas { rotate:-4deg; transition:rotate .4s ease-out; }
   .rf-stage.starting .rf-disc { animation:rf-charge .62s ease-in-out infinite alternate; }
   @keyframes rf-charge { to { filter:drop-shadow(0 0 15px #ffd68d80); } }
 }
+
+/* Keep seasonal art on the wheel and apply the player's palette to lists. */
+.raffle .rf-layout aside section {
+  --gold: var(--panel-accent, var(--accent));
+  background: var(--surface);
+  color: var(--panel-text);
+  border-color: var(--border);
+}
+.raffle .rf-layout aside :is(h2, .rf-member, .rf-prize > button:first-child) {
+  color: var(--panel-text);
+  border-color: var(--border);
+}
+.raffle .rf-layout aside :is(small, .rf-donor, .rf-prize > button:first-child:enabled small) { color:var(--panel-muted); }
+.raffle .rf-layout aside .rf-prize > button:first-child:enabled:hover,
+.raffle .rf-layout aside .rf-prize > button:first-child.current,
+.raffle .rf-layout aside .current { background:var(--accent-soft); color:var(--panel-text); }
+.raffle .rf-layout aside .rf-number { color:var(--gold); }
+.raffle .rf-layout aside .rf-members > div > div { border-color:var(--border); }

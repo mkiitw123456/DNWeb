@@ -168,7 +168,7 @@ dialog.activity-modal .modal-header button {
   position: absolute;
   right: -14px;
   top: 40px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   text-shadow:
     -164px 34px var(--accent),
     -20px -30px var(--accent);
@@ -180,7 +180,7 @@ dialog.activity-modal .modal-header button {
   justify-content: center;
   gap: 10px;
   margin: 0 0 22px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .star-earned strong {
   font-family: Georgia, serif;
@@ -205,7 +205,7 @@ dialog.activity-modal .modal-header button {
   left: calc(50% - 18px);
   width: 36px;
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .star-reward-story h3 {
   margin: 6px 0 12px;
@@ -320,7 +320,7 @@ button.star-collect:hover {
   height: 88px;
   top: 148px;
   left: calc(50% - 140px);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   fill: currentColor;
   opacity: 0.6;
   pointer-events: none;
@@ -336,7 +336,7 @@ dialog.activity-modal::after {
   position: absolute;
   bottom: 7px;
   left: 14px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 10px;
 }
 @media (max-width: 600px) {

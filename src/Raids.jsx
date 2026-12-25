@@ -390,6 +390,8 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
     [selectedDay, setSelectedDay] = useState(() => taipeiDay()),
     [step, setStep] = useState(1),
     [picker, setPicker] = useState(null);
+  const noteDialog = useSubmitDialog();
+  const note = noteDialog.draft;
   const raidDialog = useSubmitDialog();
   const { draft, setDraft } = raidDialog;
   const templateDialog = useSubmitDialog();
@@ -537,7 +539,7 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
           <h2>
             <CalendarDays size={18} /> 我的出團日曆
           </h2>
-          <small>前三天及從今天起十天 · 紅色表示有安排到你</small>
+          <small>前三天及從今天起十天 · 底色標示你有出團的日期</small>
         </div>
         <div className="raid-week">
           {days.map((day, i) => {
@@ -563,7 +565,7 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
                       }).format(new Date(day + "T12:00:00+08:00"))}
                 </span>
                 <strong>{day.slice(5).replace("-", "/")}</strong>
-                <small>{own.length ? `${own.length} 場出團` : "無排班"}</small>
+                <small>{own.length ? `${own.length} 場` : "無排班"}</small>
               </button>
             );
           })}
@@ -661,7 +663,11 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
                   {mine(r, data.me.id) ? " · 你在這一團" : ""}
                 </small>
                 {!r.settledAt && <RoleHint slots={r.slots} />}
+                {data.me.admin && <Button className="raid-note-edit" onClick={() => noteDialog.open({
+                  id:r.id, previous:r.note || "", note:r.note || "", label:raidTime(r)+" · "+r.dungeonName
+                })}>{r.note ? "編輯備註" : "新增備註"}</Button>}
               </header>
+              {r.note && <div className="raid-note"><strong>出團備註</strong>{r.note}</div>}
               <RaidRecruit raid={r} raids={raids} now={today} data={data} own={own} pending={changing}
                 onTime={() => setTimeEdit(r)} onJoin={() => setJoining(r)}
                 onTransfer={options => setTransfer({target:r, options})}
@@ -885,6 +891,23 @@ export default function Raids({ data: state, mutate, busy, isSaving, ask, pendin
               subtitle={reason || "剩 "+runs.remaining+" 場"} /></button>;
           })}
         </div>
+      </Modal>}
+      {note && <Modal title="出團備註" onClose={noteDialog.close}>
+        <form onSubmit={e => {
+          e.preventDefault();
+          noteDialog.submit(() => mutate("raid.note", {id:note.id, note:note.note, previous:note.previous}, "已更新出團備註"));
+        }}>
+          <p>{note.label}</p>
+          <Field label="所有人都看得到，留空儲存即可移除">
+            <textarea rows={5} maxLength={300} value={note.note}
+              onChange={e => noteDialog.setDraft({...note,note:e.target.value})}/>
+          </Field>
+          <div className="form-actions">
+            <small>{note.note.length} / 300</small>
+            <Button type="button" onClick={noteDialog.close}>取消</Button>
+            <Button primary disabled={busy || note.note.trim() === note.previous}>儲存備註</Button>
+          </div>
+        </form>
       </Modal>}
       {quick && (!raids.some(r => r.id === quick.raid.id && !r.settledAt && r.revision === quick.raid.revision)) ? (
         <Modal title="排班已更新" onClose={() => setQuick(null)}>

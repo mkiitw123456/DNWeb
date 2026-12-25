@@ -42,6 +42,7 @@ export function normalizeTheme(value = {}) {
     "border",
     "accent",
     "gradientEnd",
+    "text", "muted", "buttonText",
   ])
     if (validHex(value[k])) out[k] = value[k];
   out.gradient = value.gradient === true;
@@ -50,40 +51,72 @@ export function normalizeTheme(value = {}) {
     : 135;
   return out;
 }
-function light(hex) {
+function luminance(hex) {
   const c = hex
     .slice(1)
     .match(/../g)
     .map((x) => parseInt(x, 16) / 255)
     .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-  return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722 > 0.35;
+  return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+}
+function readable(bg, preferred, kind = "text") {
+  const level = luminance(bg);
+  const light = level > 0.179;
+  const fallback = kind === "buttonText" ? (light ? "#101714" : "#ffffff")
+    : kind === "muted" ? (light ? "#575f59" : "#a0a2b0")
+    : light ? "#202523" : "#ececf2";
+  for (const color of [preferred, fallback]) {
+    if (!color) continue;
+    const ink = luminance(color);
+    if ((Math.max(ink,level)+0.05)/(Math.min(ink,level)+0.05) >= 4.5) return color;
+  }
+  return light ? "#000000" : "#ffffff";
+}
+// Keep bright button fills intact, adapting only accent text on each surface.
+function accentInk(bg, color) {
+  const end = luminance(bg) > 0.179 ? 0 : 255;
+  const channels = color.slice(1).match(/../g).map(x => parseInt(x,16));
+  for (let i=0; i<20; i++) {
+    const candidate = "#" + channels.map(x =>
+      Math.round(x+(end-x)*i/20).toString(16).padStart(2,"0")).join("");
+    if (readable(bg,candidate) === candidate) return candidate;
+  }
+  return readable(bg);
 }
 export function applyTheme(value) {
   const t = normalizeTheme(value),
     root = document.documentElement;
   const vars = {
     canvas: t.background,
+    "canvas-text": readable(t.background,t.text),
+    "sidebar-text": readable(t.sidebar,t.text),
+    "sidebar-muted": readable(t.sidebar,t.muted,"muted"),
     surface: t.surface,
     sidebar: t.sidebar,
     border: t.border,
     accent: t.accent,
+    "canvas-accent": accentInk(t.background,t.accent),
+    "canvas-muted": readable(t.background,t.muted,"muted"),
+    "accent-ink": "var(--canvas-accent)",
+    "panel-accent": accentInk(t.surface,t.accent),
+    "sidebar-accent": accentInk(t.sidebar,t.accent),
     "accent-soft": t.accent + "20",
     hover: t.accent + "18",
-    text: light(t.background) ? "#202523" : "#ececf2",
-    muted: light(t.background) ? "#575f59" : "#a0a2b0",
-    "panel-text": light(t.surface) ? "#202523" : "#ececf2",
-    "panel-muted": light(t.surface) ? "#575f59" : "#a0a2b0",
+    text: readable(t.background,t.text),
+    muted: readable(t.background,t.muted,"muted"),
+    "panel-text": readable(t.surface,t.text),
+    "panel-muted": readable(t.surface,t.muted,"muted"),
     "panel-background": t.gradient
       ? `linear-gradient(${t.angle}deg,${t.surface},${t.gradientEnd})`
       : t.surface,
-    "button-text": light(t.accent) ? "#101714" : "#ffffff",
+    "button-text": readable(t.accent,t.buttonText,"buttonText"),
     "page-background": t.gradient
       ? `linear-gradient(${t.angle}deg,${t.background},${t.gradientEnd})`
       : t.background,
   };
   for (const [k, v] of Object.entries(vars))
     root.style.setProperty("--" + k, v);
-  root.style.colorScheme = light(t.background) ? "light" : "dark";
+  root.style.colorScheme = luminance(t.background) > 0.179 ? "light" : "dark";
 }
 export function loadTheme(uid) {
   try {
@@ -113,7 +146,7 @@ export default function ThemeSettings({ userId, onClose }) {
       }}
     >
       <p className="muted">
-        配色只儲存在這台瀏覽器，不寫入 Firebase。清除網站資料後會恢復預設。
+        配色只儲存在這台瀏覽器。清除網站資料後會恢復預設。
       </p>
       <div className="theme-presets">
         {Object.entries(presets).map(([name, t]) => (
@@ -146,6 +179,21 @@ export default function ThemeSettings({ userId, onClose }) {
           />
         ))}
       </div>
+      <div className="theme-type-heading">
+        <strong>文字顏色</strong>
+        <Button onClick={() => {
+          setTheme(({text, muted, buttonText, ...rest}) => rest);
+          setMessage("");
+        }}>恢復自動字色</Button>
+      </div>
+      <div className="theme-grid theme-inks">
+        {[["text","主要文字"],["muted","次要文字"],["buttonText","按鈕文字"]].map(([key,label]) =>
+          <Field key={key} type="color" label={label}
+            value={theme[key] || readable(key === "buttonText" ? theme.accent : theme.background,null,key)}
+            onChange={e => change(key,e.target.value)} />
+        )}
+      </div>
+      <p className="hint">字色與底色太接近時，會自動換成較清楚的字色。</p>
       <label className="switch-row">
         背景使用漸層
         <input

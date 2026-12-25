@@ -7,8 +7,8 @@
     "Microsoft JhengHei",
     "Noto Sans TC",
     sans-serif;
-  color: #ececf2;
-  background: #14151a;
+  color: var(--text);
+  background: var(--canvas);
   font-synthesis: none;
   color-scheme: dark;
   --text: #ececf2;
@@ -22,7 +22,8 @@
   --accent: #8b7cf8;
   --accent-soft: #8b7cf81a;
   --gold: var(--accent);
-  --green: #85d6af;
+  --green: color-mix(in srgb, #15975a 55%, var(--text));
+  --negative: color-mix(in srgb, #db324e 58%, var(--text));
   --radius: 10px;
 }
 * {
@@ -182,7 +183,7 @@ small {
 }
 .sidebar button.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   border-color: var(--accent-soft);
 }
 .sidebar nav button:hover,
@@ -192,7 +193,7 @@ small {
 }
 .sidebar button.active:hover {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -330,7 +331,7 @@ small {
   overflow-wrap: anywhere;
 }
 .member-filters button.selected {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -615,7 +616,7 @@ small {
   height: 44px;
   border: 1px solid var(--accent-soft);
   border-radius: 10px;
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   background: var(--accent-soft);
 }
 .item-info {
@@ -833,9 +834,9 @@ small {
   color: var(--green);
 }
 .payout.claimed .avatar {
-  background: #23483a;
-  color: #a9e4c8;
-  border-color: #37604f;
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+  color: var(--green);
+  border-color: var(--green);
 }
 .claim-label {
   font-size: 12px;
@@ -1129,7 +1130,7 @@ legend {
   width: 56px;
   height: 56px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   border: 1px solid var(--accent-soft);
   border-radius: 14px;
   margin-bottom: 22px;
@@ -1189,10 +1190,10 @@ legend {
   width: 100%;
 }
 .error {
-  color: #f5b4b9 !important;
-  background: #42232b;
+  color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 8%, var(--surface));
   padding: 12px 14px;
-  border: 1px solid #743a47;
+  border: 1px solid color-mix(in srgb, var(--negative) 54%, var(--border));
   border-radius: 7px;
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -1723,7 +1724,7 @@ legend {
   margin: 14px 0;
 }
 .bounty-category {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 12px;
 }
 @media (max-width: 600px) {
@@ -1844,7 +1845,7 @@ legend {
   font-size: 14px;
 }
 .onboarding .eyebrow {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 12px;
   letter-spacing: 0.1em;
 }
@@ -1856,7 +1857,7 @@ legend {
   margin: 24px 0;
 }
 .onboarding-steps li::marker {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 700;
 }
 .onboarding-steps strong {
@@ -1882,7 +1883,7 @@ legend {
 /* Scheduling and numeric status */
 .compact-run.completed-runs > span,
 .compact-run.completed-runs input {
-  color: #ff737f;
+  color: var(--negative);
 }
 .compact-run:not(.completed-runs) > span,
 .compact-run:not(.completed-runs) input {
@@ -1926,12 +1927,12 @@ legend {
   font-size: 19px;
 }
 .raid-week button.has-raid {
-  color: #ff8d98;
-  background: #38212a;
-  border-color: #82414e;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: var(--accent);
 }
 .raid-week button.has-raid small {
-  color: #ffadb5;
+  color: color-mix(in srgb, var(--accent) 30%, var(--text));
 }
 .raid-week button.selected {
   outline: 2px solid var(--accent);
@@ -1969,7 +1970,7 @@ legend {
   font-size: 22px;
 }
 .raid-date {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-size: 14px;
 }
 .raid-slots {
@@ -2264,7 +2265,7 @@ button.primary:disabled {
   margin: 0 0 14px; padding: 8px 10px; border-radius: 8px;
   font-size: .8rem; font-variant-numeric: tabular-nums; background: var(--accent-soft);
 }
-.raid-week-hint strong { color: var(--accent); }
+.raid-week-hint strong { color: var(--accent-ink, var(--accent)); }
 .unplayed-filter { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: .83rem; overflow-wrap: anywhere; }
 .unplayed-filter input { flex: none; }
 .member-choice .raid-booking {
@@ -2272,8 +2273,8 @@ button.primary:disabled {
   padding-block: 3px; font-size: .8rem; line-height: 1.5; color: var(--text);
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
-.raid-booking svg { flex: none; color: var(--accent); }
-.raid-booking[data-selected="true"] { color: var(--accent); font-weight: 600; }
+.raid-booking svg { flex: none; color: var(--accent-ink, var(--accent)); }
+.raid-booking[data-selected="true"] { color: var(--accent-ink, var(--accent)); font-weight: 600; }
 @media (max-width: 520px) {
   .member-choice .raid-booking { grid-column: 1/-1; }
 }
@@ -2299,7 +2300,7 @@ button.primary:disabled {
 .raid-profession-options img { flex:none; object-fit:contain; }
 .raid-profession-options span { min-width:0; overflow-wrap:anywhere; }
 .raid-profession-options svg { flex:none; margin-left:auto; }
-.raid-profession-options button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+.raid-profession-options button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); color: var(--accent-ink, var(--accent)); }
 
 .play-times fieldset { display: grid; gap: 12px; min-width: 0; border: 0; padding: 0; }
 .play-days { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 8px; }
@@ -2319,7 +2320,7 @@ button.primary:disabled {
 .drop-choices { display:flex; gap:10px; margin:14px 0; }
 .drop-choices button { flex:1; }
 .drop-choices button[aria-pressed="true"] {
-  color:var(--accent); background:var(--accent-soft); border-color:var(--accent);
+  color: var(--accent-ink, var(--accent)); background:var(--accent-soft); border-color:var(--accent);
 }
 
 @media (max-width: 640px) {
@@ -2348,7 +2349,7 @@ dialog.member-schedule { width:min(610px,94vw); }
   background:var(--canvas); border:1px solid var(--border); border-radius:10px;
 }
 .schedule-days button:hover { background:var(--accent-soft); border-color:var(--accent); }
-.schedule-days time { font-size:18px; font-variant-numeric:tabular-nums; color:var(--accent); }
+.schedule-days time { font-size:18px; font-variant-numeric:tabular-nums; color: var(--accent-ink, var(--accent)); }
 .schedule-days button span { display:grid; gap:4px; overflow-wrap:anywhere; white-space:normal; }
 
 .raids-page .raid-slots .raid-member {grid-template-columns:auto minmax(0,1fr)}
@@ -2367,3 +2368,7 @@ dialog.member-schedule { width:min(610px,94vw); }
 .raid-move-source input {width:16px;height:16px;flex:none;accent-color:var(--accent)}
 .raid-move-source small {display:block;margin:5px 0 0}
 .raid-move-target {background:var(--accent-soft);font-weight:600}
+
+.raid-card header .raid-note-edit { display:flex; margin-inline-start:auto; padding:5px 10px; font-size:13px; min-height:32px; }
+.raid-note { margin:14px 18px; padding:10px 14px; border-inline-start:3px solid var(--accent); background:var(--accent-soft); border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.65; }
+.raid-note strong { display:block; font-size:12px; color:var(--muted); }

@@ -4,7 +4,7 @@
 .engagement-scroll th,.engagement-scroll td { padding:.7rem .8rem; text-align:right; border-bottom:1px solid var(--border,currentColor); }
 .engagement-scroll :is(th,td):first-child {text-align:left;}
 .engagement-scroll th button { background:transparent; color:inherit; border:0; cursor:pointer; padding:.3rem 0; font:inherit; }
-.engagement-scroll th[aria-sort="ascending"],.engagement-scroll th[aria-sort="descending"] { color:var(--accent); }
+.engagement-scroll th[aria-sort="ascending"],.engagement-scroll th[aria-sort="descending"] { color: var(--accent-ink, var(--accent)); }
 .engagement-scroll small {display:block;opacity:.7;}
 .engagement-weight { display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px; margin:16px 0; }
 .engagement-weight label { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }

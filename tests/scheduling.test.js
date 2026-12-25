@@ -669,3 +669,42 @@ test("fourth full L blocked on join, admin assignment, full roster save and late
     }
   }
 });
+
+test("raid notes are public, admin-only and do not change roster revision or invites", () => {
+  const {s,owner,a,draft} = fixture();
+  action(s,owner,"raid.save",draft);
+  const r=s.raids[0], revision=r.revision;
+  const note={id:r.id,previous:"",note:"分隊\n準時出發"};
+  assert.throws(()=>action(s,a,"raid.note",note),{status:403});
+  action(s,owner,"raid.note",note);
+  assert.equal(publicState(s,a).raids[0].note,note.note);
+  assert.equal(r.revision,revision);
+  assert.throws(()=>action(s,owner,"raid.note",note),{status:409});
+  action(s,a,"raid.save",{...draft,id:r.id,revision,note:"override"});
+  assert.equal(r.note,note.note);
+  action(s,owner,"raid.note",{id:r.id,previous:note.note,note:""});
+  assert.equal(r.note,"");
+});
+
+test("receipts are per item and seat, reject stale changes and send only TIP", () => {
+  const {s,owner,a,draft} = fixture(), now=Date.now();
+  action(s,owner,"raid.save",{...draft,startsAt:new Date(now).toISOString()},now);
+  const {id,revision}=s.raids[0];
+  action(s,owner,"raid.settle",{id,revision,drops:["盾","長劍"]},now);
+  const itemId=s.dividends[0].items[0].id;
+  const payload={id,itemId,index:0,previous:null,received:true};
+  assert.throws(()=>action(s,owner,"dividend.receive",payload,now));
+  action(s,owner,"dividend.sell",{id,itemId,amount:10000},now);
+  assert.throws(()=>action(s,a,"dividend.receive",payload,now),{status:403});
+  const count=s.deliveries.length;
+  action(s,owner,"dividend.receive",payload,now);
+  audit(s,owner,"dividend.receive",payload,now);
+  assert.deepEqual(s.deliveries.slice(count).map(e=>e.channel),["important"]);
+  assert.match(s.deliveries.at(-1).message.content,/完全不同的名字/);
+  const view=()=>dividendView(s.dividends,a)[0].items;
+  assert.deepEqual(view()[0].received,[now,null]);
+  assert.equal(view()[1].received,undefined);
+  assert.throws(()=>action(s,owner,"dividend.receive",payload,now),{status:409});
+  action(s,owner,"dividend.receive",{...payload,previous:now,received:false},now);
+  assert.deepEqual(view()[0].received,[null,null]);
+});

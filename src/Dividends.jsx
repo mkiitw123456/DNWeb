@@ -18,7 +18,7 @@ function Breakdown({ sale, count }) {
 const states = {sent:"已送出 Discord 通知", sending:"通知傳送中", pending:"等待通知",
   failed:"通知失敗", unconfigured:"尚未設定出團 Webhook"};
 
-export default function Dividends({data, request, mutate, onUnauthorized}) {
+export default function Dividends({data, request, mutate, ask, onUnauthorized}) {
   const [groups, setGroups] = useState(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -54,6 +54,20 @@ export default function Dividends({data, request, mutate, onUnauthorized}) {
       reload();
     }
   }
+  async function receive(group, item, index) {
+    const previous = item.received?.[index] || null;
+    const name = group.members[index];
+    const question = previous ? "將「"+name+"」改回未領取？" : "確認「"+name+"」已領取 "+money(item.sale.share)+" 金幣？";
+    if (saving || !await ask(group.dungeonName+" · "+item.name+"／"+question+" 這筆紀錄會通知 TIP。")) return;
+    setSaving(true);
+    try {
+      await mutate("dividend.receive", {id:group.id, itemId:item.id, index, received:!previous, previous},
+        previous ? "已更正為未領取" : "已登記領取");
+    } finally {
+      setSaving(false);
+      reload();
+    }
+  }
   const visible = groups?.map(g => ({...g, items:g.items.filter(i => !!i.sale === sold)}))
     .filter(g => g.items.length);
   return <section className="dividends">
@@ -69,7 +83,7 @@ export default function Dividends({data, request, mutate, onUnauthorized}) {
       : !visible.length ? <Empty title={sold ? "尚無售出紀錄" : "目前沒有待售物品"}/>
       : visible.map(group => <article key={group.id} className="dividend-group">
         <header><h2>{group.dungeonName}</h2><span>{taipeiDay(group.startsAt)} · {taipeiTime(group.startsAt)}</span></header>
-        <div className="dividend-members">{group.members.map((name,i) => <span key={i}>{name}</span>)}</div>
+        {!sold && <div className="dividend-members">{group.members.map((name,i) => <span key={i}>{name}</span>)}</div>}
         {group.items.map(item => <div className="dividend-item" key={item.id}>
           <div className="dividend-bar">
             <strong><Coins size={18}/> {item.name}</strong>
@@ -79,8 +93,19 @@ export default function Dividends({data, request, mutate, onUnauthorized}) {
           </div>
           {item.sale && <>
             <Breakdown sale={item.sale} count={group.members.length}/>
+            <strong>領取進度 · {item.received?.filter(Boolean).length || 0} / {group.members.length} 人</strong>
+            <ul className="receipt-list">
+              {group.members.map((name,i) => {
+                const at = item.received?.[i];
+                return <li key={i} className={at ? "received" : ""}>
+                  <div><b>{name}</b><small>{at ? "✓ 已領取 · "+taipeiDay(at).slice(5)+" "+taipeiTime(at) : item.legacy ? "尚未登記" : "未領取"}</small></div>
+                  {data.me.admin && <Button disabled={saving} aria-label={name+(at ? " 更正" : " 確認領取")}
+                    onClick={() => receive(group,item,i)}>{at ? "更正" : "確認領取"}</Button>}
+                </li>;
+              })}
+            </ul>
             <div className="dividend-bar">
-              <small className={item.status === "sent" ? "sent" : "error"}>{states[item.status]}</small>
+              <small className={item.status === "sent" ? "sent" : ["failed","unconfigured"].includes(item.status) ? "error" : "muted"}>售出通知 · {states[item.status]}</small>
               {item.retry && <Button disabled={saving} onClick={() => save(group,item)}>重送通知</Button>}
             </div>
           </>}
