@@ -1,5 +1,4 @@
 import { raidChannel } from "./raid-events.js";
-import { fullLegend } from "../shared/gear.js";
 import { isDeepStrictEqual } from "node:util";
 import { action, fail } from "./domain.js";
 import { claimDeliveries } from "./deliveries.js";
@@ -52,17 +51,6 @@ export async function saveCharacterFields(client, token, type, payload, {selfOnl
   };
   const before = { ...row.person };
   const state = action(s, user, type, payload, now);
-  if (!fullLegend(before) && fullLegend(row.person)) {
-    const {rows} = await client.query(`
-      select 1 from documents, lateral jsonb_array_elements(body->'raids') r
-      where path='dnweb/state' and r->>'settledAt' is null and (r->>'startsAt')::bigint > $2
-        and r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',$1::text))
-        and (select count(*) from jsonb_array_elements(body->'characters') c
-          where c->'gear' @> '{"equipment":"L","weapon":"L","accessory":"L"}'::jsonb
-          and r->'slots' @> jsonb_build_array(jsonb_build_object('characterId',c->'id'))) >= 3 limit 1
-    `,[row.person.id,now]);
-    if (rows.length) fail("已報名的隊伍已有 3 位全身 L，請先調整排班",409);
-  }
   const fields = Object.fromEntries(Object.entries(row.person).filter(([key, value]) =>
     !isDeepStrictEqual(before[key], value)));
   audit(s, user, type, payload, now);

@@ -399,7 +399,7 @@ test("raid API enforces delegation, persists templates and records creation logs
     dungeonId: owner.data.dungeons[0].id,
     slots: [created.data.characters[0].id, ...Array(7).fill(null)],
   };
-  assert.equal((await call("raid.save", draft, a.cookie)).status, 403);
+  assert.equal((await call("raid.save", draft, b.cookie)).status, 403);
   assert.equal(
     (await call("user.role", { id: b.data.me.id, admin: true }, owner.cookie))
       .status,

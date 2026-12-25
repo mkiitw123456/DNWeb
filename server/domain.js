@@ -10,7 +10,7 @@ import {
 } from "node:crypto";
 import { discordEnabled } from "./discord.js";
 import { kaliProfessions, professionIcons } from "../shared/professions.js";
-import { fullLegend, gearGrades, gearSlots } from "../shared/gear.js";
+import { gearGrades, gearSlots } from "../shared/gear.js";
 import { communityAction } from "./community.js";
 import {
   deliveryRetryable,
@@ -84,17 +84,6 @@ function applyGear(current, changes) {
     if (grade !== null && !gearGrades.includes(grade))
       fail("裝備階級須為 A、S 或 L");
     gear[slot] = grade;
-  }
-  return gear;
-}
-function raidCheckedGear(s,c,changes,now) {
-  const gear = applyGear(c?.gear,changes);
-  if (c && !fullLegend(c) && fullLegend({gear})) {
-    const blocked = s.raids?.some(r => !r.settledAt && r.startsAt > now &&
-      r.slots.some(slot => slot?.characterId === c.id) &&
-      r.slots.filter(slot => slot && !slot.guest &&
-        fullLegend(s.characters.find(x => x.id === slot.characterId))).length >= 3);
-    if (blocked) fail("已報名的隊伍已有 3 位全身 L，請先調整排班",409);
   }
   return gear;
 }
@@ -651,7 +640,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
       ownerId,
       professionId,
       name: text(p.name, "角色名稱"),
-      gear: raidCheckedGear(s,old,p.gear,now),
+      gear: applyGear(old?.gear,p.gear),
       runs: old?.runs || {},
       quantities: old?.quantities || {},
       week: periods(now).week,
@@ -670,11 +659,11 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
         fail("請擇一使用單一部位或多部位更新");
       if (!p.gear || !Object.keys(p.gear).length)
         fail("請至少選擇一個要更新的裝備部位");
-      c.gear = raidCheckedGear(s,c,p.gear,now);
+      c.gear = applyGear(c?.gear,p.gear);
       return { id: c.id, gear: c.gear };
     }
     if (typeof p.slot !== "string") fail("裝備部位不正確");
-    c.gear = raidCheckedGear(s,c,{ [p.slot]: p.grade },now);
+    c.gear = applyGear(c?.gear,{ [p.slot]: p.grade });
     return;
   }
   if (type === "character.quickSave") {
@@ -707,7 +696,7 @@ export function action(s, u, type, p, now = Date.now(), verified = {}) {
       )
         fail("角色更新內容無效");
       if (field === "gear") {
-        changes.gear = raidCheckedGear(s,c,edits,now);
+        changes.gear = applyGear(c?.gear,edits);
         continue;
       }
       const counts = { ...c[field] };

@@ -95,13 +95,15 @@ test("moving a raid across Saturday 09:00 checks every member's reservations in 
   denied(() => run("a", "raid.reschedule", {...change, startsAt:iso(nextWeek)}));
 });
 
-test("a first-seat priest can leave but a later-seat paladin cannot leave or transfer", () => {
-  const {a, run, move, leave, denied} = fixture([]);
-  denied(() => leave("a", 2));
-  denied(() => run("a", "raid.transfer", {...move, characterId:"a"}));
-  leave("p", 0);
-  assert.equal(a.slots[0], null);
-  assert.equal(a.slots[2].characterId, "a");
+test("paladins can leave or switch to a team with another paladin", () => {
+  const {a, b, run, move} = fixture();
+  run("a","raid.transfer",{...move,characterId:"a"});
+  assert.equal(a.slots[2],null);
+  assert.equal(b.slots[1].characterId,"a");
+  const other = fixture();
+  other.leave("a",2);
+  other.leave("p",0);
+  assert.ok(other.a.slots.every(slot=>!slot));
 });
 
 test("transfer moves exactly one member, discarding their old RSVP without consuming a run", () => {
@@ -127,11 +129,10 @@ test("wrong owner, stale snapshots and expired source never release the original
   denied(() => run("p", "raid.transfer", move, a.startsAt));
 });
 
-test("incompatible week, dungeon, role cap or full team leave both rosters untouched", () => {
+test("incompatible week, dungeon or full team leave both rosters untouched", () => {
   for (const options of [
     [["b"], nextWeek],
     [["b"], now + 2 * hour, "other"],
-    [["b","p2","p3"]],
     [["b","m","p2","h","i","j","k","l"]],
   ]) {
     const {run, move, denied} = fixture(...options);
@@ -139,7 +140,7 @@ test("incompatible week, dungeon, role cap or full team leave both rosters untou
   }
 });
 
-test("the server checks current runs and equipment before moving the member", () => {
+test("the server checks current runs but allows four full L characters before moving the member", () => {
   const {s, run, move, denied} = fixture(["b","m","h"]);
   const priest = s.characters.find(c => c.id === "p");
   priest.runs.hard = 1;
@@ -149,5 +150,12 @@ test("the server checks current runs and equipment before moving the member", ()
     if (["p","b","m","h"].includes(c.id))
       c.gear = {equipment:"L", weapon:"L", accessory:"L"};
   }
-  denied(() => run("p", "raid.transfer", move));
+  run("p", "raid.transfer", move);
+});
+
+test("the final vacancy protects the healer slot without losing a failed transfer's original seat", () => {
+  const {run, move, denied, b} = fixture(["b","m","h","i","j","k","l"]);
+  denied(() => run("a","raid.transfer",{...move,characterId:"a"}));
+  run("p","raid.transfer",move);
+  assert.equal(b.slots[7].professionId,"priest");
 });

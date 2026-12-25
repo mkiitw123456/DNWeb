@@ -43,34 +43,23 @@ test("hardcore is the preferred nest without mutating global order or dropping a
   assert.deepEqual(raidDungeons([]),[]);
 });
 
-test("empty rosters and five arbitrary flexible seats reserve the three mandatory roles in any order", () => {
+test("only the last seat requires a healer, tank and warrior are recommendations", () => {
   const {s,save,join} = setup();
   save([]);
-  for (const i of [3,4,5,6,7]) join(i);
-  const raid = s.raids[0];
-  assert.equal(raidComposition(raid.slots).missing.length,3);
+  for (const i of [3,4,5,6,7,0,12]) join(i);
+  assert.throws(()=>join(1), /祭司/);
   join(2);
-  assert.throws(()=>join(10), /保留位置/);
-  join(8);
-  assert.throws(()=>join(1), /賢者/);
-  join(0);
-  assert.equal(raid.slots[7].professionId,"paladin");
-  assert.deepEqual(raidComposition(raid.slots),{missing:[],error:""});
+  assert.deepEqual(raidComposition(s.raids[0].slots),{missing:["傭兵或劍聖"],error:""});
+  save([2,10,11,3,4,5,6,7],true);
+  assert.equal(raidComposition(s.raids[0].slots).error,"");
 });
 
-test("two healers and two warriors are allowed, including a mix of swordsman and mercenary", () => {
+test("no upper limits on paladins, warriors or priests", () => {
   const {s,save,join,seat} = setup();
   save([0,1,2]);
-  join(8);
-  join(10);
-  for (const [i,re] of [[12,/賢者/],[9,/傭兵或劍聖/],[11,/祭司/]]) {
-    assert.throws(()=>join(i),re);
-    assert.throws(()=>seat(5,"c"+i),re);
-    assert.throws(()=>save([0,1,2,8,10,i],true),re);
-  }
-  assert.equal(s.raids[0].revision,3);
-  seat(3,"c9");
-  seat(4,"c11");
+  for (const i of [8,10,12,9,11]) join(i);
+  seat(5,"c3");
+  save([0,1,2,8,10,12,9,11],true);
   assert.deepEqual(raidComposition(s.raids[0].slots),{missing:[],error:""});
 });
 
@@ -95,7 +84,7 @@ test("guest roles use the same limits and a legacy team can be repaired through 
   assert.throws(()=>seat(7,"g"),/祭司/);
   seat(7,"g2");
   const slots=s.raids[0].slots;
-  assert.match(raidRoleChangeError(slots,1,{professionId:"hunter"}),/傭兵/);
+  assert.equal(raidRoleChangeError(slots,1,{professionId:"hunter"}),"");
   s.characters[3].professionId = "paladin";
   s.characters[4].professionId = "paladin";
   seat(7,null);
@@ -106,21 +95,21 @@ test("guest roles use the same limits and a legacy team can be repaired through 
   assert.deepEqual(raidComposition(s.raids[0].slots),{missing:[],error:""});
 });
 
-test("partial PostgreSQL save uses the current roster on lock, rejecting a second tank before write",async()=>{
+test("partial PostgreSQL save uses the current roster on lock, protecting the healer seat before write",async()=>{
   const {s,save}=setup();
-  save([0,1,2]);
+  save([0,1,3,4,5,6,7]);
   const raid=s.raids[0], actor=s.users[13];
   let queries=0;
   const client={query:async sql=>{
     assert.match(sql,/for update of documents/i);
     queries++;
     return {rows:[{actor,raid,person:s.characters[12],owner:actor,dungeon:s.dungeons[0],
-      seated:s.characters.slice(0,3),members:s.users.slice(1,4)}]};
+      seated:s.characters,members:s.users}]};
   }};
   await assert.rejects(saveRaidSeat(client,{id:actor.id,version:actor.version},{
     selfService:true,id:raid.id,index:0,characterId:"c12",revision:0,
     startsAt:raid.startsAt,dungeonId:raid.dungeonId,
-  },now),/賢者/);
+  },now),/祭司/);
   assert.equal(queries,1);
-  assert.equal(raid.slots.filter(Boolean).length,3);
+  assert.equal(raid.slots.filter(Boolean).length,7);
 });

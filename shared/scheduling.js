@@ -37,27 +37,16 @@ export function raidDungeons(dungeons) {
   return hardcore ? [hardcore, ...dungeons.filter(d => d !== hardcore)] : dungeons;
 }
 
-const raidRoles = [
-  { label: "賢者", ids: ["paladin"], max: 1 },
-  { label: "傭兵或劍聖", ids: ["mercenary", "swordsman", "warrior"], max: 2 },
-  { label: "祭司", ids: ["priest"], max: 2 },
-];
-
-// The roster can be saved and filled in any order. Each missing role reserves
-// one vacancy, never a fixed seat. Unknown jobs can only fill flexible seats.
+// Only the last vacancy is reserved. Tank and warrior counts are suggestions.
 export function raidComposition(slots) {
-  const missing = [];
   const occupied = slots.filter(Boolean);
-  let error = "";
-  for (const {label, ids, max} of raidRoles) {
-    const count = occupied.filter(c => ids.includes(c.professionId)).length;
-    if (!count) missing.push(label);
-    if (count > max && !error) error = label + (ids.length > 1 ? "合計" : "") + "最多 " + max + " 位";
-  }
-  const vacancies = 8 - occupied.length;
-  if (!error && missing.length > vacancies)
-    error = "需保留位置給" + missing.join("、");
-  return {missing, error};
+  const has = (...ids) => occupied.some(c => !c.unavailable && ids.includes(c.professionId));
+  const missing = [];
+  if (!has("paladin")) missing.push("賢者");
+  if (!has("mercenary","swordsman","warrior")) missing.push("傭兵或劍聖");
+  const needsHealer = !has("priest");
+  if (needsHealer) missing.push("祭司");
+  return {missing, error: needsHealer && occupied.length >= 8 ? "滿團至少需要 1 位祭司，請保留最後一席給補師" : ""};
 }
 
 export function raidRoleChangeError(slots, index, candidate) {
@@ -65,12 +54,7 @@ export function raidRoleChangeError(slots, index, candidate) {
   return raidComposition(slots.map((slot, i) => i === index ? candidate : slot)).error;
 }
 
-export function raidRosterError(slots, previous = []) {
-  // Removing people from a legacy lineup must never require fixing all of its
-  // old conflicts in one operation.
-  const retained = slots.filter(Boolean);
-  if (retained.length < previous.filter(Boolean).length &&
-      retained.every(c => previous.some(slot => slot?.characterId === (c.characterId ?? c.id)))) return "";
+export function raidRosterError(slots) {
   return raidComposition(slots).error;
 }
 
